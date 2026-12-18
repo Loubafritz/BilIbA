@@ -653,14 +653,15 @@ const NET = {
     }
   },
 
-  leaveGracefully() {
+  leaveGracefully(fromUnload = false) {
     const myName = (BILIBA_ME.name || 'Joueur').slice(0, 16);
     if (this.role === 'CLIENT' && this.connected) {
       this._hostLeftNotified = true;
       this.sendEvent({ type: 'LEAVE', name: myName });
     } else if (this.role === 'HOST') {
       this.unpublishPublicRoom(this.roomCode, true);
-      if (this.peers.size > 0) this.broadcastEvent({ type: 'HOST_LEFT', name: myName });
+      // mayReturn : page rechargée (pas fermée exprès) → les clients réessaient le même code (core/rejoin.js).
+      if (this.peers.size > 0) this.broadcastEvent(fromUnload ? { type: 'HOST_LEFT', name: myName, mayReturn: true, code: String(this.roomCode || '') } : { type: 'HOST_LEFT', name: myName });
     }
   },
 
@@ -1002,13 +1003,14 @@ const NET = {
   },
 
   // --- HOST: 4-DIGIT SHORT ROOM CODE (PUBLIC OR PRIVATE, NO PASSWORD) ---
-  hostCreateShortRoom(isPublic = true) {
+  hostCreateShortRoom(isPublic = true, forcedCode = '') {
     this.reset();
     this.role = 'HOST';
     this.transport = 'P2P';
     this.roomPass = '';
     this.isPublic = !!isPublic;
-    const code = String(randInt(1000, 9999));
+    // forcedCode : retour après rechargement (core/rejoin.js), l'hôte rouvre le même code.
+    const code = /^[0-9]{4}$/.test(String(forcedCode || '')) ? String(forcedCode) : String(randInt(1000, 9999));
     this.roomCode = code;
     const topic = `cs2d2_rm_${code}`;
     { const rc = BILIBA_UI.byId('hostRoomCode'); if (rc) rc.textContent = code; }
@@ -1776,7 +1778,9 @@ const NET = {
       return;
     }
     if (ev.type === 'HOST_LEFT') {
+      const back = ev.mayReturn ? String(ev.code || this.roomCode || '') : '';
       this.handleHostDisconnected(ev.name || '');
+      if (back && window.BILIBA_REJOIN) window.BILIBA_REJOIN.onHostMayReturn(back);
       return;
     }
     if (ev.type === 'HUB_LAUNCH') {
