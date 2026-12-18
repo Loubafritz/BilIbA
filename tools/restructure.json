@@ -1,0 +1,12 @@
+{
+  "_doc": "Restructuration déclarée pour UNE PR (lue par tools/biliba-check.js). allowShrink : fichiers du cœur qui rétrécissent parce que du code a été DÉPLACÉ. movedMarkers : marqueurs protégés qui ont changé de fichier (toujours vérifiés, dans le nouveau fichier). versionReset : nouvelle numérotation. Vide ce fichier ({}) une fois la PR fusionnée.",
+  "allowShrink": ["cs-source/cs-engine.js"],
+  "movedMarkers": {
+    "cs-source/cs-engine.js": {
+      "sigSubscribe": "core/net.js",
+      "NET_TAB_ID": "core/net.js",
+      "PUB_ROOM_SEEN": "core/net.js",
+      "broadcastPluginState": "core/api.js"
+    }
+  }
+}

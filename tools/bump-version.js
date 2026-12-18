@@ -28,6 +28,12 @@ const today = new Date();
 const iso = today.toISOString().slice(0, 10);
 const fr = iso.split('-').reverse().join('/');
 
+// cœur : core/version.js
+if (fs.existsSync(path.join(ROOT, 'core/version.js'))) {
+  let cv = rd('core/version.js');
+  cv = cv.replace(/BILIBA_VERSION = '[^']*';/, `BILIBA_VERSION = '${NEW}';`);
+  wr('core/version.js', cv);
+}
 // cs-engine
 let ce = rd('cs-source/cs-engine.js');
 ce = ce.replace(/const GAME_VERSION = '[^']*';/, `const GAME_VERSION = '${NEW}';`);

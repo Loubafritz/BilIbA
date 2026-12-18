@@ -6,7 +6,11 @@
     "hub/game-plugins.js",
     "hub/style.css",
     "cs-source/cs-engine.js",
-    "README.md"
+    "README.md",
+    "core/version.js",
+    "core/accounts.js",
+    "core/net.js",
+    "core/api.js"
   ],
   "requiredFiles": [
     "index.html",
@@ -27,7 +31,11 @@
     "breachline/index.html",
     "games/_sdk/biliba-game.js",
     "games/_template/game.json",
-    "games/_template/index.html"
+    "games/_template/index.html",
+    "core/version.js",
+    "core/accounts.js",
+    "core/net.js",
+    "core/api.js"
   ],
   "requiredMarkers": {
     "index.html": [
@@ -41,7 +49,10 @@
       "id=\"krRoot\"",
       "<script src=\"cs-source/cs-engine.js",
       "<script src=\"hub/hub-controller.js",
-      "<script src=\"hub/game-plugins.js"
+      "<script src=\"hub/game-plugins.js",
+      "<script src=\"core/net.js",
+      "<script src=\"core/accounts.js",
+      "<script src=\"core/api.js"
     ],
     "hub/hub-controller.js": [
       "__HUB_LOCK_CFG_START__",
@@ -67,11 +78,35 @@
     ],
     "cs-source/cs-engine.js": [
       "const GAME_VERSION = ",
+      "BILIBA_PLUGINS"
+    ],
+    "core/net.js": [
+      "const NET = {",
       "sigSubscribe",
       "NET_TAB_ID",
       "PUB_ROOM_SEEN",
+      "getRelayCloudBase",
+      "hostCreateShortRoom",
+      "joinShortRoom",
+      "publishPublicRoom",
+      "NET.hooks",
+      "window.NET = NET"
+    ],
+    "core/accounts.js": [
+      "const ACCOUNTS = {",
+      "ACCOUNTS_DB_KEY",
+      "__HUB_CLOUD_CFG_START__",
+      "syncLocalGameRecordsToAccount",
+      "sendInviteToOnlineUser",
+      "PROFILE_AUTO_SYNC",
+      "window.ACCOUNTS = ACCOUNTS"
+    ],
+    "core/api.js": [
+      "const BILIBA_CORE = {",
+      "window.CS_BRIDGE = BILIBA_CORE",
       "broadcastPluginState",
-      "BILIBA_PLUGINS"
+      "getPartyState",
+      "getLeaderboardData"
     ]
   }
 }
