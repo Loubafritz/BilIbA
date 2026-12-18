@@ -122,5 +122,10 @@
   window.__bilibaLeave = () => { for (const f of leaveFns.splice(0)) { try { f(); } catch (e) { console.error(e); } } };
   window.addEventListener('pagehide', window.__bilibaLeave);
   window.BILIBA = api;
-  if (inHub) send({ type: 'BG_READY' });
+  if (inHub) {
+    send({ type: 'BG_READY' });
+    // (v1.5) Le salon n'a pas répondu (message perdu pendant le chargement) : on redemande.
+    let tries = 0;
+    const again = setInterval(() => { if (api.partyReceived || ++tries > 20) { clearInterval(again); return; } send({ type: 'BG_READY' }); }, 700);
+  }
 })();

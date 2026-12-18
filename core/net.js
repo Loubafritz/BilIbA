@@ -1765,6 +1765,12 @@ const NET = {
       if (window.ARCADE_HUB) window.ARCADE_HUB.refreshPartyUI();
       // If match already started, hot-restart round or auto-start if offline 2P
       if (this.hooks.onPeerHello) this.hooks.onPeerHello(peer);
+      // (v1.5) Arrivé pendant que l'hôte est déjà dans un jeu multijoueur : il y entre aussi
+      // (sinon il restait sur le menu et l'hôte lançait la partie sans lui).
+      const curG = window.ACTIVE_GAME || 'hub';
+      if (curG !== 'hub' && window.BILIBA_PLUGINS && window.BILIBA_PLUGINS.isMultiplayer && window.BILIBA_PLUGINS.isMultiplayer(curG)) {
+        this.sendEventTo(peer.cid, { type: 'HUB_LAUNCH', game: curG, late: true });
+      }
       return;
     }
     if (ev.type === 'PROFILE_SYNC' && ev.profile) {

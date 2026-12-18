@@ -1599,9 +1599,15 @@ const HUB_AP = (() => {
     }
   }
 
+  // (v1.5) jeux masqués par un admin : invisibles pour tous, sauf pour les admins (marqués « MASQUÉ »)
+  function hiddenGames() {
+    try { const p = window.CS_BRIDGE && window.CS_BRIDGE.getPolicy ? window.CS_BRIDGE.getPolicy() : null; return (p && Array.isArray(p.hiddenGames)) ? p.hiddenGames : []; } catch (_) { return []; }
+  }
   function filteredGames() {
-    if (curFilter === 'all') return GAMES;
-    return GAMES.filter(g => g.categories.includes(curFilter));
+    const hid = isAdmin() ? [] : hiddenGames();
+    const vis = hid.length ? GAMES.filter(g => !hid.includes(g.id)) : GAMES;
+    if (curFilter === 'all') return vis;
+    return vis.filter(g => g.categories.includes(curFilter));
   }
 
   function launchGameById(id) {
@@ -1693,7 +1699,8 @@ const HUB_AP = (() => {
     grid.innerHTML = list.map(g => {
       const on = g.id === selectedId;
       const locked = g.adminOnly && !adm;
-      const adminTag = g.adminOnly ? ('<span class="ap-g-tag admin">' + (adm ? '👑 ADMIN' : '🔒 ADMIN') + '</span>') : '';
+      const adminTag = (g.adminOnly ? ('<span class="ap-g-tag admin">' + (adm ? '👑 ADMIN' : '🔒 ADMIN') + '</span>') : '')
+        + ((adm && hiddenGames().includes(g.id)) ? '<span class="ap-g-tag admin hx-hidden-tag">🙈 MASQUÉ</span>' : '');
       return '<button type="button" class="ap-g-card' + (on ? ' selected' : '') + (locked ? ' locked-admin' : '') + '" data-gid="' + g.id + '" style="--card-accent:' + g.accent + ';" aria-pressed="' + on + '">'
         + '<div class="ap-g-thumb">' + g.artSvg + adminTag + '</div>'
         + '<div class="ap-g-meta">'
@@ -2192,13 +2199,13 @@ document.getElementById('hubCloudClearBtn').onclick = () => {
   ARCADE_HUB.refreshAdminUI();
 };
 
-/* -------------------- GITHUB AUTO-UPDATE CHECKER (v1.4) -------------------- */
+/* -------------------- GITHUB AUTO-UPDATE CHECKER (v1.5) -------------------- */
 const HUB_UPDATER = (() => {
   const REPO = 'Loubafritz/biliba-game';
   // (v1) version.json du site lui-même : marche aussi quand le dépôt GitHub est privé.
   const SITE_MANIFEST_URL = 'version.json';
   const SITE_PLAY_URL = 'https://loubafritz.github.io/biliba-game/';
-  const LOCAL_VER = (window.CS_BRIDGE && window.CS_BRIDGE.version) ? window.CS_BRIDGE.version : 'v1.4';
+  const LOCAL_VER = (window.CS_BRIDGE && window.CS_BRIDGE.version) ? window.CS_BRIDGE.version : 'v1.5';
   const RAW_MANIFEST_URL = 'https://raw.githubusercontent.com/' + REPO + '/main/version.json';
   const RELEASES_API_URL = 'https://api.github.com/repos/' + REPO + '/releases/latest';
   const RELEASES_WEB_URL = 'https://github.com/' + REPO + '/releases';

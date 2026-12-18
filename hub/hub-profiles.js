@@ -51,19 +51,44 @@
   }
   setInterval(() => { const g = window.ACTIVE_GAME || 'hub'; if (g !== cur.game) onGameChange(g); }, 1000);
   // Dernière connexion : petit envoi direct (sans relire toute la base) toutes les 4 minutes.
-  function touchSeen() {
-    const a = acc(); if (!a || document.hidden) return;
+  function touchSeen(leaving) {
+    const a = acc(); if (!a || (document.hidden && !leaving)) return;
     a.lastSeenAt = Date.now();
     try { A().saveDB(); } catch (_) {}
     const base = A() && A().getCloudUrl ? A().getCloudUrl() : '';
     if (!base || !window.CLOUD_AUTH || !CLOUD_AUTH.session || CLOUD_AUTH.key() !== a.key) return;
     fetch(base + '/arcade_hub_v26/accounts/' + encodeURIComponent(a.key) + '.json', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lastSeenAt: a.lastSeenAt })
+      method: 'PATCH', keepalive: !!leaving, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lastSeenAt: a.lastSeenAt })
     }).catch(() => {});
   }
   setTimeout(touchSeen, 8000);
   setInterval(touchSeen, 4 * 60e3);
-  window.addEventListener('pagehide', () => { try { if (cur.game !== 'hub') onGameChange('hub'); } catch (_) {} });
+  window.addEventListener('pagehide', () => { try { if (cur.game !== 'hub') onGameChange('hub'); touchSeen(true); } catch (_) {} });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) touchSeen(true); });
+
+  /* ---------------- Compte resté connecté sans session sécurisée (v1.5) ----------------
+     Depuis la v1.3, la base n'accepte que les écritures d'un compte connecté à Firebase.
+     Un compte resté « connecté » depuis avant n'a pas cette session : rien de ce qu'il fait
+     n'est sauvegardé (dernière connexion, records…). On lui demande son mot de passe une fois. */
+  let askedRelogin = false;
+  function secureCheck() {
+    const a = acc(); const CA = window.CLOUD_AUTH;
+    if (!a || !CA || askedRelogin) return;
+    if (window.HUB_LOCK && window.HUB_LOCK.isUnlocked && !window.HUB_LOCK.isUnlocked()) return; // écran d'accès encore affiché
+    if (CA.isFor && CA.isFor(a.key)) return;
+    try { if (A().getImpersonator && A().getImpersonator()) return; } catch (_) {}
+    askedRelogin = true;
+    const name = a.name;
+    try { A().logout(); } catch (_) {}
+    try { if (window.ARCADE_HUB && ARCADE_HUB.refreshAll) ARCADE_HUB.refreshAll(); } catch (_) {}
+    const m = $('hubAcctModal'); if (m) m.classList.add('open');
+    try { if (typeof window.switchHubAuthTab === 'function') window.switchHubAuthTab('login'); } catch (_) {}
+    const u = $('hubAuthUser'); if (u) u.value = name;
+    const st = $('hubAcctStatus');
+    if (st) { st.style.display = 'block'; st.className = 'hub-status-msg err'; st.textContent = '🔐 Reconnecte-toi une fois (pseudo + mot de passe) pour que ta progression soit bien sauvegardée.'; }
+    const pw = $('hubAuthPin'); if (pw) setTimeout(() => pw.focus(), 50);
+  }
+  setInterval(secureCheck, 6000);
 
   /* ---------------- Outils d'affichage ---------------- */
   function ago(t) {
@@ -187,7 +212,7 @@
     const totMs = ids.reduce((s, k) => s + (Number(playMs[k]) || 0), 0);
     ids.sort((x, y) => ((playMs[y] || 0) - (playMs[x] || 0)) || ((plays[y] || 0) - (plays[x] || 0)));
     const fav = ids[0];
-    const lastSeen = Math.max(Number(a.lastSeenAt) || 0, Number(a.lastLoginAt) || 0);
+    const lastSeen = Math.max(Number(a.lastSeenAt) || 0, Number(a.lastLoginAt) || 0, Number(a.updatedAt) || 0);
     let status;
     if (u) status = `<span class="bp-dot on"></span>En ligne · ${u.game && u.game !== 'hub' ? 'joue à <b>' + esc(gname(u.game)) + '</b>' : 'dans le menu'}${u.inRoom ? ' · en salon' + (u.room ? ' public #' + esc(u.room) : ' privé') : ''}${u.spec ? ' · regarde une partie' : ''}`;
     else status = `<span class="bp-dot"></span>Hors ligne · vu ${a.key ? esc(ago(lastSeen)) : 'récemment'}`;

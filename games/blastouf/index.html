@@ -1836,9 +1836,10 @@ function updTags(){const me=G.me;
   for(const [p,el] of tagEls)if(!G.players.includes(p)){el.remove();tagEls.delete(p)}
 }
 // ---------- démarrage ----------
-buildMenu();
+// (v4) Branché au salon AVANT tout le reste : si le menu plante (vieux réglages…), le jeu reste en ligne.
+try{bfBridge()}catch(e){console.warn('BF bridge',e)}
+try{buildMenu()}catch(e){console.warn('BF menu, réglages remis à zéro',e);Object.assign(sel,JSON.parse(JSON.stringify(DEF_SEL)));try{lsSet('blastouf-sel','')}catch(_){}buildMenu()}
 requestAnimationFrame(frame);
-bfBridge();
 if(TEST){window.__T={sel,startMatch,beginMatch,NET,MAPS,SKINS,makeWorld,pathTo,get G(){return G}};
   window.__auto=()=>{G.autoMe=true;G.me.ai={t:0,path:null,pathT:0,tgt:null,react:0,err:0,strafe:1,strT:0,stuckT:0,lx:0,lz:0,seenT:0,last:null,wantJump:0,role:'att'}};
 }
