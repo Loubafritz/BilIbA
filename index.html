@@ -14,7 +14,7 @@
   </script>
 <title>Biliba</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23f59e0b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%230b1220' font-family='sans-serif' font-weight='900'%3EB%3C/text%3E%3C/svg%3E" />
-<link rel="stylesheet" href="hub/style.css?v=1.2">
+<link rel="stylesheet" href="hub/style.css?v=1.3">
 </head>
 <body>
 <script>
@@ -94,15 +94,16 @@ print(round(dichotomie(lambda x: x**3 + x - 3, 1.0, 2.0), 5))</div>
 </div>
 
 <!-- Cœur Biliba (v1) : version & identité, comptes, salon multi, API unique -->
-<script src="hub/admin-tools.js?v=1.2"></script>
-<script src="core/version.js?v=1.2"></script>
-<script src="core/accounts.js?v=1.2"></script>
-<script src="core/net.js?v=1.2"></script>
-<script src="core/api.js?v=1.2"></script>
-<script src="core/rejoin.js?v=1.2"></script>
+<script src="hub/admin-tools.js?v=1.3"></script>
+<script src="core/version.js?v=1.3"></script>
+<script src="core/cloud-auth.js?v=1.3"></script>
+<script src="core/accounts.js?v=1.3"></script>
+<script src="core/net.js?v=1.3"></script>
+<script src="core/api.js?v=1.3"></script>
+<script src="core/rejoin.js?v=1.3"></script>
 
 <!-- =========================================================================
-     BILIBA — MENU ARCADE POP UNIFIÉ (CLAIR & SOMBRE) (v1.2)
+     BILIBA — MENU ARCADE POP UNIFIÉ (CLAIR & SOMBRE) (v1.3)
      ========================================================================= -->
 <div id="gameHub" class="open">
   <div class="ap-wrap">
@@ -111,7 +112,7 @@ print(round(dichotomie(lambda x: x**3 + x - 3, 1.0, 2.0), 5))</div>
     <header class="ap-topbar">
       <div class="ap-top-left">
         <a class="ap-brand-badge" href="#" id="apBrandHome" aria-label="Biliba Accueil">
-          <span class="ap-brand-dot"></span> Biliba <span class="ap-ver-tag">v1.2</span>
+          <span class="ap-brand-dot"></span> Biliba <span class="ap-ver-tag">v1.3</span>
         </a>
         <nav class="ap-nav-pills" role="tablist" aria-label="Navigation principale">
           <button type="button" class="ap-nav-pill active" data-apview="games" role="tab" aria-selected="true">Jeux</button>
@@ -616,8 +617,9 @@ print(round(dichotomie(lambda x: x**3 + x - 3, 1.0, 2.0), 5))</div>
 <!-- Fall Guys 3D (ancien, réservé admin) : jeu plugin games/fall-guys/ (v1) -->
 <!-- Turbo Tacot, Bouée Prout, Roulé-Boulé, Guimauves, Panique en Cuisine et Kofi Rythmique : jeux plugins dans games/<id>/ (v1) -->
 
-<script src="hub/hub-controller.js?v=1.2"></script>
+<script src="hub/hub-controller.js?v=1.3"></script>
 <!-- Jeux plugins : un dossier games/<id>/ = un jeu, découvert automatiquement (voir games/README.md) -->
-<script src="hub/game-plugins.js?v=1.2"></script>
+<script src="hub/game-plugins.js?v=1.3"></script>
+<script src="hub/hub-extras.js?v=1.3"></script>
 </body>
 </html>

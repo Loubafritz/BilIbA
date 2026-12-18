@@ -46,6 +46,20 @@ async function setupContext(ctx, opt) {
     const fp = path.join(root, 'version.json');
     return route.fulfill({ status: 200, contentType: 'application/json', body: fs.readFileSync(fp) });
   });
+  // Firebase Authentication simulée (aucun compte réel créé) : signUp / signInWithPassword / update / jeton.
+  if (!store.authUsers) store.authUsers = {};
+  await ctx.route(/https:\/\/(identitytoolkit|securetoken)\.googleapis\.com\/.*/, async route => {
+    const req = route.request(); const url = req.url();
+    let body = {}; try { body = JSON.parse(req.postData() || '{}'); } catch (_) {}
+    const ok = j => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) });
+    const ko = m => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 400, message: m } }) });
+    const tok = u => ({ localId: u.uid, email: u.email, idToken: 'fake-id-' + u.uid, refreshToken: 'fake-rt-' + u.uid, expiresIn: '3600' });
+    if (/securetoken/.test(url)) { const uid = String(req.postData() || '').split('fake-rt-')[1] || 'x'; return ok({ id_token: 'fake-id-' + uid, refresh_token: 'fake-rt-' + uid, user_id: uid, expires_in: '3600' }); }
+    if (/accounts:signUp/.test(url)) { if (store.authUsers[body.email]) return ko('EMAIL_EXISTS'); const u = store.authUsers[body.email] = { uid: 'u' + Math.random().toString(36).slice(2, 12), email: body.email, pwd: body.password }; return ok(tok(u)); }
+    if (/accounts:signInWithPassword/.test(url)) { const u = store.authUsers[body.email]; if (!u || u.pwd !== body.password) return ko('INVALID_LOGIN_CREDENTIALS'); return ok(tok(u)); }
+    if (/accounts:update/.test(url)) { const u = Object.values(store.authUsers).find(x => 'fake-id-' + x.uid === body.idToken); if (!u) return ko('INVALID_ID_TOKEN'); if (body.password) u.pwd = body.password; return ok(tok(u)); }
+    return ko('UNSUPPORTED');
+  });
   const vendor = opt.vendor || '/tmp/tools/vendor';
   await ctx.route(/https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net)\/.*three.*\.js/, route => {
     const url = route.request().url();

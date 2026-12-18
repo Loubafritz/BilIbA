@@ -147,9 +147,14 @@ if (exists('games')) {
 
 /* ---------- 5. Secrets en clair ---------- */
 const SECRET_RE = /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|xox[baprs]-[A-Za-z0-9-]{10,}/;
+// Exception unique : la clé Web PUBLIQUE de Firebase (identifiant du projet, faite pour être dans le site),
+// seulement dans core/cloud-auth.js, sur la ligne « const PUBLIC_WEB_API_KEY = '…' ».
+const PUBLIC_KEY_RE = /^const PUBLIC_WEB_API_KEY = 'AIza[0-9A-Za-z_-]{35}';$/m;
 for (const f of FILES) {
   if (!/\.(js|html|json|md|css|txt)$/.test(f)) continue;
-  const m = SECRET_RE.exec(rd(f));
+  let txt = rd(f);
+  if (f === 'core/cloud-auth.js') txt = txt.replace(PUBLIC_KEY_RE, '');
+  const m = SECRET_RE.exec(txt);
   if (m) err(`Secret probable en clair dans ${f} (« ${m[0].slice(0, 8)}… ») — ne jamais publier de clé/mot de passe`);
 }
 
