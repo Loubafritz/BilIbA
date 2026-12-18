@@ -1,0 +1,23 @@
+{
+  "id": "tours-bonbons",
+  "name": "Tours de Bonbons",
+  "short": "Tours Bonbons",
+  "genre": "Tower defense",
+  "desc": "Tower defense coop en 3D : construis des tours en bonbons, tape les fourmis à la spatule et protège le gâteau ! 9 tours, 5 modes, 6 cartes, jusqu'à 6 en salon.",
+  "emoji": "🎂",
+  "players": "1–6",
+  "multiplayer": true,
+  "categories": ["p2p", "fun"],
+  "accent": "#FF8A3D",
+  "accentSoft": "#FFEEDF",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 17,
+  "author": "Mattheo",
+  "challenges": [
+    { "id": "victoire", "title": "🎂 Gâteau sauvé", "desc": "Gagne une partie Défense de Tours de Bonbons.", "target": 1, "badge": "🎂 Pâtissier" },
+    { "id": "vagues", "title": "🐜 Mur de bonbons", "desc": "Repousse 20 vagues de fourmis.", "target": 20, "badge": "🍭 Bâtisseur" },
+    { "id": "spatule", "title": "🥄 Coup de spatule", "desc": "Écrase 50 insectes à la spatule.", "target": 50, "badge": "🥄 Écrabouilleur" }
+  ]
+}

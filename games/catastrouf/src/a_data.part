@@ -1,0 +1,255 @@
+// =====================================================================
+//  DONNÉES : outils, SDK, skins, cartes, catastrophes, modes, sauvegarde
+// =====================================================================
+const $=id=>document.getElementById(id);
+const cl=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), rint=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[Math.floor(Math.random()*a.length)];
+const wrapA=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
+const fmtT=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const TEST=/[?&]test/.test(location.search);
+// générateur pseudo-aléatoire à graine : la carte est identique chez l'hôte et chez les clients
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+
+// ---------- SDK Biliba (si le fichier est ouvert seul sans le dossier _sdk, on crée un SDK « solo » minimal) ----------
+if(!window.BILIBA){const h={party:[],state:[],input:[],event:[],peerLeft:[],records:[]};const SOLO={role:'SOLO',myCid:'solo',myNick:'Joueur',players:[{cid:'solo',name:'Joueur',isHost:true}]};
+  const P='catastrouf_';const st={get(k){try{return localStorage.getItem(P+k)}catch(e){return null}},set(k,v){try{localStorage.setItem(P+k,String(v))}catch(e){}},remove(k){try{localStorage.removeItem(P+k)}catch(e){}},getJSON(k,d=null){try{const v=JSON.parse(localStorage.getItem(P+k)||'null');return v==null?d:v}catch(e){return d}},setJSON(k,v){try{localStorage.setItem(P+k,JSON.stringify(v))}catch(e){}}};
+  window.BILIBA={inHub:false,gameId:'catastrouf',party:SOLO,account:{name:'Joueur',isGuest:true,skin:'kofi'},worldRecords:{},storage:st,on(k,f){if(h[k])h[k].push(f);return this},off(){return this},onParty(f){f(SOLO);return this},
+    isHost:()=>false,isClient:()=>false,isSolo:()=>true,isSpectator:()=>false,sendState(){},sendInput(){},sendEvent(){},sendEventTo(){},result(){},submitRecord(){},challenge(){},addProgress(){},setSkin(){},toast(){},refreshHub(){},setSummary(){},returnToHub(){history.back()},onLeave(){return this}}}
+const B=window.BILIBA;
+const store=B.storage;
+
+// ---------- Skins (Kofi obligatoire et par défaut) ----------
+const SKINS=[
+ {id:'kofi',    name:'Kofi',               skin:'#3b2416',top:'#22a447',bot:'#1b8a3b',shoe:'#167a33',look:'kofi',   desc:'Locks noires, tout en vert, sac à dos rouge. Le roi de la survie, rien ne lui fait peur.'},
+ {id:'pepette', name:'Pépette',            skin:'#ffd2b0',top:'#ffd23f',bot:'#ff5fa2',shoe:'#2b1d4f',look:'pepette',desc:'Couettes roses, rire impossible à retenir.'},
+ {id:'capitaine',name:'Capitaine Moustache',skin:'#f2b48c',top:'#2f4a9e',bot:'#1e2f66',shoe:'#111',   look:'capitaine',desc:'Une moustache qui a vu des tempêtes.'},
+ {id:'nounours',name:'Gros Nounours',      skin:'#a8673a',top:'#a8673a',bot:'#8a5229',shoe:'#5a3418',look:'nounours',desc:'Costume d’ours tout doux.'},
+ {id:'citron',  name:'Ninja Citron',       skin:'#ffe14d',top:'#ffe14d',bot:'#2b1d4f',shoe:'#2b1d4f',look:'citron',  desc:'Acide, rapide et silencieux.'},
+ {id:'astro',   name:'Astro Pipo',         skin:'#ffd2b0',top:'#f4f4ff',bot:'#c9c9e0',shoe:'#ff8a3d',look:'astro',   desc:'A perdu sa fusée, garde son casque.'},
+ {id:'mamie',   name:'Mamie Turbo',        skin:'#f6c9a8',top:'#9b59d0',bot:'#5b3a8a',shoe:'#7a4a2a',look:'mamie',   desc:'Lunettes, chignon et flair légendaire.'},
+ {id:'biscuit', name:'Biscuit-3000',       skin:'#b9c3cf',top:'#8fa1b3',bot:'#6b7c8f',shoe:'#3c4656',look:'robot',   desc:'Robot pâtissier reconverti.'},
+ {id:'patate',  name:'Pirate Patate',      skin:'#e7b98a',top:'#e8e0d0',bot:'#5a3a1a',shoe:'#2b1d1d',look:'pirate',  desc:'Bandana rouge et cache-œil.'},
+ {id:'glacon',  name:'Glaçon le Yéti',     skin:'#e8f6ff',top:'#e8f6ff',bot:'#cfe9fb',shoe:'#8fc6ea',look:'yeti',    desc:'Poilu, glacé, jamais enrhumé.'},
+ {id:'minou',   name:'Minou Pixel',        skin:'#ffb067',top:'#ff8a3d',bot:'#2b1d4f',shoe:'#fff',   look:'chat',    desc:'Oreilles de chat, pas de bruit.'},
+ {id:'dino',    name:'Dino Fred',          skin:'#ffd2b0',top:'#8f6bff',bot:'#6a48d6',shoe:'#ffd23f',look:'dino',    desc:'Capuche de dino à pics.'},
+ {id:'detective',name:'Inspecteur Loupe',  skin:'#f2c49c',top:'#c9a46a',bot:'#7a5a3a',shoe:'#3a2a1a',look:'detective',desc:'Chapeau, imper et grosse loupe.'},
+ {id:'fantome', name:'Boubou le Fantôme',  skin:'#ffffff',top:'#ffffff',bot:'#f0f0ff',shoe:'#e0e0f0',look:'fantome', desc:'Un drap, deux trous, zéro peur.'},
+ {id:'pompier', name:'Pimpon le Pompier',  skin:'#c98a5e',top:'#e8322e',bot:'#2b2b33',shoe:'#2b2b33',look:'pompier', desc:'Casque jaune et veste rouge : les catastrophes, c’est son métier.'},
+ {id:'meteo',   name:'Mimi Météo',         skin:'#ffd2b0',top:'#ffd23f',bot:'#5cc6ff',shoe:'#ff5fa2',look:'meteo',   desc:'Ciré jaune et parapluie-chapeau. Elle avait prévenu !'},
+];
+const BOT_NAMES=['Pistache','Gribouille','Zébulon','Praline','Moustique','Biscotte','Cornichon','Paillette','Bidule','Chouquette','Frimousse','Tartine','Pompon','Grelot','Caramel','Noisette','Bigoudi','Patapouf','Crumble','Saucisson'];
+
+// ---------- Cartes ----------
+// Grille : 1 case = 2 m.  -  mer   , sable   . herbe/sol   : chemin/pavé   o mare (eau)   S départ
+// 1..9 bloc/escalier de n×0,5 m   a..l bâtiment (a 2,5 m … l 12 m, toit plat accessible)   L échelle (grimper : avance contre elle)
+// H abri (toit à 2,5 m, on passe dessous)   T arbre   R rocher (1,5 m)   F feu de camp (réchauffe pendant le blizzard)
+const BLD_H={a:2.5,b:3,c:3.5,d:4,e:4.5,f:5,g:6,h:7,i:8,j:9,k:10,l:12};
+const MAPS=[
+ {id:'ile',name:'Île Pépouze',ic:'🏝️',desc:'Un petit village de pêcheurs, un phare et des palmiers. La mer tout autour !',
+  sky:['#7fd0ff','#e6f7ff'],sea:'#3aa8ff',grass:'#8fd86a',sand:'#ffe2a0',path:'#e8d2a8',plat:'#c98d5a',rock:'#a8a8b8',tree:'palm',
+  walls:['#ffd6e7','#fff1c4','#d6ecff','#e3f7d0','#ffffff'],roofs:['#ff6b6b','#5cc6ff','#ff9a3d','#9b59d0'],
+  grid:[
+  '--------------------------',
+  '------,,,,,,,,,,,,,-------',
+  '----,,,,....T....,,,,-----',
+  '---,,...T.......T..,,,----',
+  '--,,..aaa:::::bbb..T.,,---',
+  '--,,..aaa:...:bbb....,,---',
+  '-,,.T.aL1:...:23b..T..,,--',
+  '-,,...:::::S:::::::...,,--',
+  '-,,.T.:..HH.o..HH.:.T.,,--',
+  '-,,...:..HH.oo.HH.:...,,--',
+  '-,,...:S.....o....:S..,,--',
+  '-,,.T.:..123..cccL:...,,--',
+  '-,,...:.....4.ccc.:.T.,,--',
+  '-,,..ddd....5.ccc.:...,,--',
+  '-,,..ddd....6.....:.F.,,--',
+  '--,,.dLd.T....T...:..,,---',
+  '--,,..F......S.......,,---',
+  '---,,,..T......jj..,,,----',
+  '----,,,,,,,,,,,jL,,,,-----',
+  '------,,,,,,,,,22,,-------',
+  '--------------------------']},
+ {id:'ville',name:'Bourg-Gadoue',ic:'🏙️',desc:'Des immeubles, des ruelles, un marché couvert et une grande tour à échelle.',
+  sky:['#9fd8ff','#f0f8ff'],sea:'#4aa0e0',grass:'#9bd86a',sand:'#d9d2c8',path:'#c8c2d8',plat:'#b9a8d8',rock:'#a8a8b8',tree:'round',
+  walls:['#ffd6a8','#d6ecff','#ffe0f0','#e8e0ff','#fff3c4','#dff7e8'],roofs:['#5a4d78','#ff6b6b','#3a8ad8','#2f9e47'],
+  grid:[
+  '--------------------------',
+  '-,,,,,,,,,,,,,,,,,,,,,,,,-',
+  '-,::::::::::::::::::::::,-',
+  '-,:ccc:eeL:...T...:ddd:,-',
+  '-,:ccc:eee:.o..o..:dLd:,-',
+  '-,:cLc:eee:...S...:ddd:,-',
+  '-,:123::::::::::::::21:,-',
+  '-,::::HHHH:ff:HHHH:::::,-',
+  '-,:bb:HHHH:fL:HHHH:gg::,-',
+  '-,:bL:::::S::::::::gL::,-',
+  '-,:bb:123:::::::lll:g::,-',
+  '-,::::::4:::S:::lll::::,-',
+  '-,:T.T:::5::::::lLl:F::,-',
+  '-,:...:aaa::cc::::::::,--',
+  '-,:.o.:aLa::cL::::eee::,-',
+  '-,:T.T:aaa::cc:S::eLe::,-',
+  '-,::::::::::::::::::::::,-',
+  '-,,,,,,,,,,,,,,,,,,,,,,,,-',
+  '--------------------------']},
+ {id:'camping',name:'Camping des Flots',ic:'🏕️',desc:'Tentes, feux de camp, un grand lac et une tour de guet en bois.',
+  sky:['#8fe0ff','#fff4d8'],sea:'#2f9ed8',grass:'#7fcf5a',sand:'#f2d9a0',path:'#d8b880',plat:'#a8673a',rock:'#9aa8b0',tree:'pine',
+  walls:['#c98d5a','#e8c07a','#a8673a'],roofs:['#2f9e47','#ff6b6b','#ffd23f'],
+  grid:[
+  '--------------------------',
+  '--,,,,,,,,,,,,,,,,,,,,,,--',
+  '-,,.T..T....T...T..T..,,,-',
+  '-,.T.HH...F...HH..T..T.,,-',
+  '-,...HH.......HH.......,,-',
+  '-,.T.....::::::....bbb.,,-',
+  '-,..F...:oooooo:...bLb.,,-',
+  '-,......:oooooo:.S..1..,,-',
+  '-,.S..T.:oooooo:........,-',
+  '-,......:oooooo:..HH..T,,-',
+  '-,.T....::::::::..HH.F.,,-',
+  '-,...123456789.........,,-',
+  '-,.T..........9....T...,,-',
+  '-,..HH..T.....9..HH....,,-',
+  '-,..HH....F...9..HH..S.,,-',
+  '-,.T.....S...99..T...T.,,-',
+  '-,,..T......T....T..,,,,--',
+  '--,,,,,,,,,,,,,,,,,,,,----',
+  '--------------------------']},
+ {id:'glagla',name:'Station Glagla',ic:'🏔️',desc:'Une montagne en terrasses, des chalets et des sapins. Le sommet est à 4,5 m !',
+  sky:['#bfe4ff','#ffffff'],sea:'#5ab0e8',grass:'#f4f8ff',sand:'#e0ecf8',path:'#d0dcec',plat:'#e4ecf6',rock:'#9aa8b8',tree:'snowpine',snow:1,platTex:'hill',
+  walls:['#c98d5a','#a8673a','#e8c07a'],roofs:['#ffffff','#e8f4ff'],
+  grid:[
+  '--------------------------',
+  '-,,,,,,,,,,,,,,,,,,,,,,,,-',
+  '-,.T..T.....S.....T..T.,,-',
+  '-,..cL.....1111......T.,,-',
+  '-,..cc...1122221.....F.,,-',
+  '-,.T....112333221..aaa.,,-',
+  '-,.....11234443211.aLa.,,-',
+  '-,.F...12345554321.....,,-',
+  '-,.S..1234569654321..S.,,-',
+  '-,.....12345554321.....,,-',
+  '-,.T...11234443211..T..,,-',
+  '-,......112333221...oo.,,-',
+  '-,..HH...1122211....oo.,,-',
+  '-,..HH.T...1111..T.....,,-',
+  '-,.........F......dd...,,-',
+  '-,.T...S......T...Ld..T,,-',
+  '-,,,,,,,,,,,,,,,,,,,,,,,,-',
+  '--------------------------']},
+ {id:'desert',name:'Désert Caramel',ic:'🏜️',desc:'Des mesas, une pyramide à gradins, des cactus et une oasis bien fraîche.',
+  sky:['#ffd9a0','#fff4e0'],sea:'#3ab8d8',grass:'#f2c87a',sand:'#ffe0a8',path:'#e8b870',plat:'#e8a062',rock:'#d08a5a',tree:'cactus',platTex:'rock',
+  walls:['#f2b880','#e89a5a','#ffd2a0'],roofs:['#d0703a','#c85a3a'],
+  grid:[
+  '--------------------------',
+  '-,,,,,,,,,,,,,,,,,,,,,,,,-',
+  '-,..T......S.......T...,,-',
+  '-,.8888........T....666.,-',
+  '-,.8888.T..HH......6666.,-',
+  '-,.88876...HH...T..6666.,-',
+  '-,.T.....T.........5432.,-',
+  '-,.......2222222.......,,-',
+  '-,.S.T...2444442...T...,,-',
+  '-,.......2468642....S..,,-',
+  '-,...oo..2468642.......,,-',
+  '-,..oToo.2444442..T....,,-',
+  '-,...ooT.2222222.......,,-',
+  '-,..T.........1........,,-',
+  '-,......HH..T..234..T..,,-',
+  '-,..F...HH.....R777....,,-',
+  '-,..T....S......777..T.,,-',
+  '-,,,,,,,,,,,,,,,,,,,,,,,,-',
+  '--------------------------']},
+ {id:'ferme',name:'Ferme Biquette',ic:'🚜',desc:'Une grange, un silo géant, des bottes de foin, une mare et des vergers.',
+  sky:['#9fe0ff','#fff8e0'],sea:'#4ab0e8',grass:'#8fd06a',sand:'#d8c090',path:'#c8a070',plat:'#f2d060',rock:'#a8a8b8',tree:'round',
+  walls:['#e8322e','#ff6b6b','#ffffff','#c98d5a'],roofs:['#8a5229','#5a4d78','#c93a3a'],
+  grid:[
+  '--------------------------',
+  '-,,,,,,,,,,,,,,,,,,,,,,,,-',
+  '-,.T.T.T.....S....kL...,,-',
+  '-,.......::::::...kk...,,-',
+  '-,.T.T.T.:....:........,,-',
+  '-,.......:eeee:...33...,,-',
+  '-,.S.....:eeeL:...3.3..,,-',
+  '-,.......:eeee:..33....,,-',
+  '-,..2222.::::::.......F,,-',
+  '-,..2..2..........HHHH.,,-',
+  '-,..2..2..oo..S...HHHH.,,-',
+  '-,..2222.ooo..........,,,-',
+  '-,.......oo...123.T.T..,,-',
+  '-,.T.3.........4.......,,-',
+  '-,..33..F......5..T.T..,,-',
+  '-,.T...S....aaL6.......,,-',
+  '-,.........aaaa...T.T..,,-',
+  '-,,,,,,,,,,,,,,,,,,,,,,,,-',
+  '--------------------------']},
+];
+
+// ---------- Catastrophes ----------
+// tip = conseil affiché à l'annonce. safe = où se mettre (pour les bots et l'aide à l'écran).
+const DIS=[
+ {id:'tornade',  name:'Tornade Tourbilol',     ic:'🌪️',col:'#9aa8c8',tip:'Éloigne-toi des tourbillons ! Ils aspirent tout et recrachent haut.'},
+ {id:'seisme',   name:'Séisme Tremblotte',     ic:'🏚️',col:'#c8a070',tip:'Le sol tremble et se fend : évite les fissures et les chutes de pierres.'},
+ {id:'inondation',name:'Grande Flaque',        ic:'🌧️',col:'#5c8ac8',tip:'L’eau monte, monte… grimpe le plus haut possible !'},
+ {id:'meteores', name:'Pluie de météores',     ic:'☄️',col:'#ff7a3a',tip:'Regarde les cercles rouges au sol et sors-en vite !'},
+ {id:'eruption', name:'Éruption du Mont Bouillon',ic:'🌋',col:'#ff4a2a',tip:'La lave remonte du sol et des bombes de lave tombent : monte et esquive !'},
+ {id:'blizzard', name:'Blizzard Glaglagla',    ic:'❄️',col:'#bfe4ff',tip:'Il gèle ! Mets-toi sous un abri ou près d’un feu de camp.'},
+ {id:'orage',    name:'Orage Zinzin',          ic:'⚡',col:'#6a5aa8',tip:'La foudre frappe ce qui est en hauteur : reste bas ou sous un abri.'},
+ {id:'tsunami',  name:'Vague Scélérate',       ic:'🌊',col:'#2a8ad8',tip:'Une vague géante arrive par un côté : monte au-dessus d’elle !'},
+ {id:'canicule', name:'Canicule Fondante',     ic:'☀️',col:'#ffb43f',tip:'Le soleil cogne : reste à l’ombre d’un abri ou trempe-toi dans l’eau.'},
+ {id:'sable',    name:'Tempête de sable',      ic:'🏜️',col:'#e8b870',tip:'Le vent pousse fort et lance des objets : cache-toi derrière un mur.'},
+ {id:'grele',    name:'Grêlons géants',        ic:'🧊',col:'#a8d8f0',tip:'Des grêlons gros comme des pastèques ! Abrite-toi ou esquive les ombres.'},
+];
+const DIS_I={};DIS.forEach((d,i)=>DIS_I[d.id]=i);
+
+// ---------- Objets bonus ----------
+const ITEMS={
+ ballon:  {name:'Ballon',        ic:'🎈',col:'#ff5a5a',dur:4.5,desc:'Te soulève dans les airs pendant 4 s, puis tu redescends en douceur.'},
+ parapluie:{name:'Parapluie',    ic:'☂️',col:'#ff5fa2',dur:9,  desc:'9 s : protège de tout ce qui tombe du ciel et ralentit ta chute.'},
+ bouee:   {name:'Bouée',         ic:'🛟',col:'#ffd23f',dur:14, desc:'14 s : l’eau ne te fait plus rien et tu nages vite.'},
+ trousse: {name:'Trousse de soin',ic:'🩹',col:'#ffffff',dur:0, desc:'Rend 50 points de vie tout de suite.'},
+ ressort: {name:'Baskets ressort',ic:'👟',col:'#9be564',dur:9, desc:'9 s : tu cours plus vite et tu sautes plus haut.'},
+ thermos: {name:'Thermos magique',ic:'🍵',col:'#b07aff',dur:14, desc:'14 s : ni chaud ni froid, et ta température revient à la normale.'},
+};
+const ITEM_IDS=Object.keys(ITEMS);
+
+// ---------- Modes ----------
+const MODES=[
+ {id:'classic',name:'Survie',       ic:'🆘',desc:'Une catastrophe par manche. Survis pour marquer des points ; tout le monde revient à la manche suivante.',fmts:['p4','p6','p8','p10']},
+ {id:'chaos',  name:'Chaos',        ic:'🤯',desc:'Deux catastrophes en même temps à chaque manche. Bon courage !',fmts:['p4','p6','p8','p10']},
+ {id:'elim',   name:'Dernier debout',ic:'🏆',desc:'Pas de retour : les catastrophes s’enchaînent, de plus en plus fortes, jusqu’à ce qu’il ne reste qu’un survivant.',fmts:['p4','p6','p8','p10']},
+ {id:'teams',  name:'Équipes',      ic:'🤝',desc:'Équipe Volcan contre équipe Glaçon : chaque survivant rapporte des points à son équipe.',fmts:['2v2','3v3','4v4','5v5']},
+ {id:'marathon',name:'Défi Marathon',ic:'🏃',desc:'Solo : enchaîne les catastrophes, de plus en plus fortes. Combien vas-tu en survivre ?',solo:1,fmts:['solo']},
+ {id:'labo',   name:'Labo',         ic:'🧪',desc:'Solo : choisis une catastrophe et entraîne-toi autant que tu veux.',solo:1,fmts:['solo']},
+];
+const FMT_N={p4:4,p6:6,p8:8,p10:10,'2v2':4,'3v3':6,'4v4':8,'5v5':10,solo:1};
+const FMT_NAME={p4:'4 joueurs',p6:'6 joueurs',p8:'8 joueurs',p10:'10 joueurs','2v2':'2 contre 2','3v3':'3 contre 3','4v4':'4 contre 4','5v5':'5 contre 5',solo:'Solo'};
+const TEAM_NAME=['🔴 Volcan','🔵 Glaçon'];
+const MODS=[
+ {id:'none',  name:'Aucun',        ic:'—', desc:'Partie normale.'},
+ {id:'lune',  name:'Gravité lune', ic:'🌙',desc:'Sauts géants et chutes au ralenti pour tout le monde.'},
+ {id:'turbo', name:'Turbo',        ic:'⚡',desc:'Tout le monde court 35 % plus vite.'},
+ {id:'mini',  name:'Mini-survivants',ic:'🐜',desc:'Tout le monde est minuscule : les marches deviennent des montagnes !'},
+ {id:'glisse',name:'Patinoire',    ic:'⛸️',desc:'Tout le sol glisse comme de la glace.'},
+ {id:'nuit',  name:'Nuit noire',   ic:'🌑',desc:'Les catastrophes arrivent de nuit. Chaque survivant a une lampe.'},
+ {id:'fragile',name:'Fragiles',    ic:'🥚',desc:'Tout fait deux fois plus mal.'},
+];
+
+// ---------- Sauvegarde (BILIBA.storage, préfixé « catastrouf_ ») ----------
+const DEF_SEL={mode:'classic',fmt:'p6',map:'ile',skin:'kofi',labo:'tornade',
+  cust:{rounds:5,dur:45,force:1,hp:100,bots:true,diff:1,shove:true,ghosts:true,items:2,fall:true,announce:true,rotate:false,mod:'none',dis:DIS.map(d=>d.id)},
+  set:{name:'',sens:1,inv:false,vol:.8,mus:.5,fs:false,fov:75,hints:true,camd:1}};
+const sel=JSON.parse(JSON.stringify(DEF_SEL));
+try{const s=store.getJSON('sel',null);if(s){for(const k of ['mode','fmt','map','skin','labo'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}
+if(!SKINS.some(s=>s.id===sel.skin))sel.skin='kofi';if(sel.map!=='rand'&&!MAPS.some(m=>m.id===sel.map))sel.map='ile';if(!MODES.some(m=>m.id===sel.mode))sel.mode='classic';
+if(!MODES.find(m=>m.id===sel.mode).fmts.includes(sel.fmt))sel.fmt=MODES.find(m=>m.id===sel.mode).fmts[0];
+if(!Array.isArray(sel.cust.dis))sel.cust.dis=DIS.map(d=>d.id);sel.cust.dis=sel.cust.dis.filter(id=>DIS_I[id]!=null);if(!sel.cust.dis.length)sel.cust.dis=DIS.map(d=>d.id);
+if(DIS_I[sel.labo]==null)sel.labo='tornade';
+const saveSel=()=>store.setJSON('sel',sel);
+const STATS={games:0,wins:0,survived:0,deaths:0,xp:0,bestMarathon:0,items:0,shoves:0,carnet:{}};
+try{Object.assign(STATS,store.getJSON('stats',{})||{});if(typeof STATS.carnet!=='object'||!STATS.carnet)STATS.carnet={}}catch(e){}
+const saveStats=()=>store.setJSON('stats',STATS);
+const level=()=>1+Math.floor(Math.sqrt(STATS.xp/120));

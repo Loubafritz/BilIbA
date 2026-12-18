@@ -1,0 +1,502 @@
+// =====================================================================
+//  PARTIE : joueurs, manches, physique (saut, nage, échelles, chutes),
+//  catastrophes, objets bonus, bousculade, fantômes, bots
+// =====================================================================
+let G=null;
+const SPD=6.2,GRAV=20,JUMP=7.4,STAM_MAX=100;
+const isAuth=()=>!B.isClient();
+const modeDef=()=>MODES.find(m=>m.id===G.cfg.mode);
+const isSoloMode=()=>G&&(G.cfg.mode==='marathon'||G.cfg.mode==='labo');
+const fwd=yaw=>[-Math.sin(yaw),-Math.cos(yaw)];
+const camDir=(yaw,pitch)=>[-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
+function pScale(){return G&&G.cfg.cust.mod==='mini'?.55:1}
+function dims(){const s=pScale();return {r:.36*s,h:1.75*s}}
+// un joueur est simulé ICI ? (moi ; et pour l'hôte : les bots)
+const localSim=p=>p===G.me||(G.auth&&!p.remote);
+const dmgMul=()=>G.cfg.cust.mod==='fragile'?2:1;
+
+// ---------- composition des joueurs ----------
+function buildRoster(cfg,humans){
+  const md=MODES.find(m=>m.id===cfg.mode);const N=md.solo?1:Math.max(FMT_N[cfg.fmt]||4,humans.length);
+  const r=humans.slice(0,10).map(h=>Object.assign({bot:false},h));
+  const names=BOT_NAMES.slice().sort(()=>Math.random()-.5);let bi=0;
+  while(cfg.cust.bots&&!md.solo&&r.length<N)r.push({name:names[bi++%names.length],skin:SKINS[(r.length*5+3)%SKINS.length].id,bot:true});
+  r.forEach((p,i)=>{p.team=cfg.mode==='teams'?i%2:-1});
+  return r}
+function mkPlayer(d,i){
+  const P=buildChar(d.skin);const root=new THREE.Group();root.add(P.root);scene.add(root);
+  const buoy=addM(P.torso,GEO.tor,'#ffd23f',[0,.1,0],[HP,0,0],[.45,.45,.45]);buoy.visible=false;P.buoy=buoy;
+  const s=pScale();root.scale.setScalar(s);
+  return {id:i,name:d.name,skin:d.skin,cid:d.cid||null,bot:!!d.bot,remote:false,team:d.team,alive:true,hp:100,maxhp:100,
+    x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:-.25,face:0,onGround:true,swim:false,climb:false,stam:STAM_MAX,cold:0,heat:0,item:null,eff:{},
+    score:0,surv:0,deaths:0,roundPts:0,dmgRound:0,shoveBy:null,shoveCD:0,bouhCD:0,spin:0,torT:0,hurt:0,dance:false,shoveA:0,fallV:0,moving:0,
+    mesh:{root,P},ai:null,seen:false,stepT:0}}
+
+function startMatch(cfg){
+  endMatch(true);
+  G={cfg,t:0,players:[],me:null,state:'intro',stT:4,round:0,rounds:cfg.cust.rounds,dis:[],falls:[],flies:[],items:[],warnCells:[],nextId:1,auth:isAuth(),mp:!B.isSolo(),
+    water:SEA_LV,lava:SEA_FLOOR-3,wind:[0,0],quake:0,force:cfg.cust.force,marathon:0,elapsed:0,beacon:null,spec:null,specIdx:0,mapId:null,lastAlive:[],winner:null,endA:0};
+  if(isSoloMode())G.rounds=1e9;
+  cfg.roster.forEach((d,i)=>G.players.push(mkPlayer(d,i)));
+  // spectateur Biliba (bouton 👁 du hub) : fantôme libre, comme un joueur arrivé en cours
+  const myCid=(B.isSpectator&&B.isSpectator())?'__spectateur__':B.party.myCid;G.me=G.players.find(p=>!p.bot&&(B.isSolo()?true:p.cid===myCid));
+  if(!G.me){// arrivé en cours de partie : spectateur
+    G.me={id:-1,name:'Spectateur',skin:sel.skin,alive:false,hp:0,maxhp:100,x:0,y:6,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:-.3,face:0,eff:{},score:0,surv:0,deaths:0,spectator:true,mesh:null,cold:0,heat:0,stam:0}}
+  for(const p of G.players)if(!p.bot&&p!==G.me&&G.auth)p.remote=true;
+  for(const p of G.players)if(p.bot&&G.auth)p.ai=newAI();
+  ui.gameStart();music.play('game');
+  if(G.auth)startRound(0);
+}
+function endMatch(silent){
+  if(!G)return;for(const p of G.players)scene.remove(p.mesh.root);clearDisasters();for(const it of G.items)if(it.mesh)scene.remove(it.mesh);if(G.beacon)scene.remove(G.beacon);
+  clearFX();setWeather('');G=null;torch.intensity=0;if(!silent)music.play('menu')}
+function newAI(){return {t:0,think:0,goal:null,path:[],pi:0,stuckT:0,lx:0,lz:0,jumpT:0,shoveT:rnd(3,8),wander:null,dodge:null,useT:0}}
+
+// ---------- manches ----------
+function mapForRound(r){const c=G.cfg;if(c.maps&&c.maps.length)return c.maps[r%c.maps.length];return c.map}
+function pickDisasters(r){const c=G.cfg.cust,mode=G.cfg.mode;
+  if(mode==='labo')return [sel.labo];
+  let pool=c.dis.slice();if(!pool.length)pool=DIS.map(d=>d.id);
+  // éviter de répéter la dernière
+  const last=G.lastDis||[];let cand=pool.filter(x=>!last.includes(x));if(!cand.length)cand=pool;
+  const a=pick(cand);if(mode==='chaos'||(mode==='marathon'&&G.marathon>=6&&Math.random()<.4)||(mode==='elim'&&r>=4&&Math.random()<.5)){const rest=pool.filter(x=>x!==a&&!(a==='inondation'&&x==='eruption')&&!(a==='eruption'&&x==='inondation'));if(rest.length)return [a,pick(rest)]}
+  return [a]}
+function spawnSpots(n){const S=W.spawns.slice().sort(()=>Math.random()-.5);const out=[];for(let i=0;i<n;i++){const b=S[i%S.length];const a=i*2.39996,rr=i<S.length?0:.8+((i/S.length)|0)*.7;out.push([r2(b[0]+Math.cos(a)*rr),r2(b[1]+Math.sin(a)*rr)])}return out}
+function startRound(r){
+  G.round=r;const keep=G.cfg.mode==='elim'||G.cfg.mode==='marathon';
+  const mapId=mapForRound(r);
+  const dis=pickDisasters(r);G.lastDis=dis;
+  const force=G.cfg.cust.force*(G.cfg.mode==='marathon'?1+G.marathon*.12:G.cfg.mode==='elim'?1+r*.18:1);
+  const sp=spawnSpots(G.players.length);
+  const roundEv={e:'round',rd:r,map:mapId,dis,f:r2(force),sp,keep:keep&&r>0?1:0};
+  applyRound(roundEv);
+  if(G.mp)NET.event(roundEv);
+}
+// début de manche (commun hôte / clients)
+function applyRound(ev){
+  clearDisasters();
+  for(const it of G.items)if(it.mesh)scene.remove(it.mesh);G.items=[];
+  if(G.mapId!==ev.map||!W||W.dirty){G.mapId=ev.map;W=makeWorld(ev.map,1);buildMapMeshes(W)}
+  G.round=ev.rd;G.nextDis=ev.dis;G.force=ev.f;G.water=SEA_LV;G.lava=SEA_FLOOR-3;G.wind=[0,0];G.quake=0;
+  G.players.forEach((p,i)=>{const s=ev.sp[i]||[0,0];if(ev.keep&&!p.alive)return;resetPlayer(p,s[0],s[1],ev.keep&&p.alive)});
+  G.state='intro';G.stT=ev.keep?2.5:4;G.elapsed=0;
+  if(G.me&&G.me.spectator){G.me.x=0;G.me.y=8;G.me.z=0}
+  sfx('round',null,true);ui.roundCard();
+}
+function resetPlayer(p,x,z,keepHp){const c=G.cfg.cust;
+  p.alive=true;p.maxhp=c.hp;if(!keepHp)p.hp=p.maxhp;p.x=x;p.z=z;p.y=Math.max(0,groundAt(W,x,z,.3,20));p.vx=p.vy=p.vz=0;p.face=Math.atan2(x,z);if(p===G.me)p.yaw=p.face;p.pitch=-.25;
+  p.cold=0;p.heat=0;p.eff={};p.item=keepHp?p.item:null;p.stam=STAM_MAX;p.spin=0;p.torT=0;p.roundPts=0;p.dmgRound=0;p.shoveBy=null;p.dance=false;p.swim=false;p.climb=false;p.nt=null;p.seen=false;p.fallV=0;
+  if(p.ai)Object.assign(p.ai,newAI());if(p.mesh){p.mesh.root.visible=true;setGhostLook(p,false)}}
+function phaseTo(st){G.state=st;const c=G.cfg.cust;
+  if(st==='warn')G.stT=G.cfg.mode==='labo'?3:5;
+  else if(st==='dis')G.stT=c.dur*(G.cfg.mode==='marathon'?Math.min(1.3,1+G.marathon*.03):1);
+  else if(st==='post')G.stT=G.cfg.mode==='labo'?3:5.5;
+  if(G.mp&&G.auth)NET.event({e:'phase',st,t:r1(G.stT),dis:G.nextDis});
+  phaseFx(st)}
+function phaseFx(st){
+  if(st==='warn'){for(const id of G.nextDis)startDisaster(id);ui.announce();sfx('siren',null,true)}
+  else if(st==='dis'){for(const d of G.dis)d.on=true;banner(G.dis.map(d=>DIS[DIS_I[d.id]].ic).join(' ')+' C’EST PARTI !','tiens bon '+fmtT(G.stT),1600);sfx('go',null,true)}
+  else if(st==='post'){for(const d of G.dis)d.on=false;}}
+function clearDisasters(){if(!G)return;for(const d of G.dis){const X=DISX[d.id];if(X.clear)X.clear(d)}G.dis=[];
+  for(const f of G.falls){if(f.mesh)scene.remove(f.mesh);if(f.warn)scene.remove(f.warn)}G.falls=[];for(const f of G.flies)if(f.mesh)scene.remove(f.mesh);G.flies=[];
+  for(const w of G.warnCells)if(w.mesh)scene.remove(w.mesh);G.warnCells=[];
+  G.water=SEA_LV;G.lava=SEA_FLOOR-3;G.wind=[0,0];G.quake=0;setWeather('');if(W)restoreSky()}
+function restoreSky(){const d=W.def;setSky(d.sky[0],d.sky[1],d.snow?'#e8f0ff':d.sky[1],60,170);hemi.intensity=G&&G.cfg.cust.mod==='nuit'?.18:.62;sun.intensity=G&&G.cfg.cust.mod==='nuit'?.05:.85;hemi.color.set('#ffffff');sun.color.set('#fff6e8');
+  if(G&&G.cfg.cust.mod==='nuit')setSky('#0a0820','#2a2050','#0d0b22',10,60)}
+function startDisaster(id){const X=DISX[id];const d={id,t:0,on:false,st:{},f:G.force};G.dis.push(d);if(X.start)X.start(d);if(X.look)X.look(d)}
+function endRound(){
+  if(G.state==='post'||G.state==='end')return;
+  const alive=G.players.filter(p=>p.alive);const msg=[];
+  for(const p of alive){p.surv++;let pts=10;if(p.dmgRound<1)pts+=3;p.score+=pts;p.roundPts+=pts}
+  if(alive.length===1&&G.players.length>=3&&!isSoloMode()){alive[0].score+=5;alive[0].roundPts+=5}
+  if(G.cfg.mode==='marathon'&&G.me.alive)G.marathon++;
+  phaseTo('post');
+  doFx({f:'roundEnd',al:alive.map(p=>p.id),pts:G.players.map(p=>p.roundPts),ms:G.marathon});
+}
+function doFx(ev){fxApply(ev);if(G&&G.mp&&G.auth)NET.event({e:'fx',ev})}
+function finishMatch(){G.state='end';const r=buildResults();if(G.mp)NET.event({e:'end',r});showResults(r)}
+
+// ---------- boucle de partie ----------
+function gameStep(dt){
+  G.t+=dt;
+  for(const p of G.players){p.hurt=Math.max(0,p.hurt-dt);p.shoveA=Math.max(0,p.shoveA-dt);for(const k in p.eff){p.eff[k]-=dt;if(p.eff[k]<=0)delete p.eff[k]}}
+  if(G.state!=='end')G.stT-=dt;
+  // catastrophes : visuel partout, logique seulement chez l'hôte
+  for(const d of G.dis){const X=DISX[d.id];if(d.on||G.state==='warn')d.t+=d.on?dt:0;if(G.auth&&X.step&&(d.on||X.pre))X.step(d,dt);if(X.vis)X.vis(d,dt)}
+  if(G.water>SEA_LV&&!G.dis.some(d=>d.id==='inondation'&&d.on))G.water=Math.max(SEA_LV,G.water-dt*.8);
+  if(G.lava>SEA_FLOOR-3&&!G.dis.some(d=>d.id==='eruption'&&d.on))G.lava=Math.max(SEA_FLOOR-3,G.lava-dt*.8);
+  updFalls(dt);updFlies(dt);updWarnCells(dt);
+  if(!G.auth){clientStep(dt);return}
+  if(G.state==='intro'&&G.stT<=0){spawnItems();phaseTo('warn')}
+  else if(G.state==='warn'&&G.stT<=0)phaseTo('dis');
+  else if(G.state==='dis'){G.elapsed+=dt;
+    G.tick=(G.tick||0)+dt;if(G.tick>=5){G.tick-=5;for(const p of G.players)if(p.alive){p.score++;p.roundPts++}}
+    if(G.cfg.cust.items>=2){G.itemT=(G.itemT||12)-dt;if(G.itemT<=0){G.itemT=14-G.cfg.cust.items*2;spawnItems(1)}}
+    const alive=G.players.filter(p=>p.alive);
+    if(G.stT<=0)endRound();
+    else if(!alive.length)endRound();
+    else if(G.cfg.mode==='elim'&&alive.length<=1&&G.players.length>1)endRound();
+    else if(G.cfg.mode==='marathon'&&!G.me.alive)endRound();}
+  else if(G.state==='post'&&G.stT<=0){
+    const alive=G.players.filter(p=>p.alive);
+    if(G.cfg.mode==='labo')startRound(G.round+1);
+    else if(G.cfg.mode==='marathon'){if(G.me.alive)startRound(G.round+1);else finishMatch()}
+    else if(G.cfg.mode==='elim'){if(alive.length<=1||G.players.length<=1&&!alive.length)finishMatch();else startRound(G.round+1)}
+    else if(G.round+1>=G.rounds)finishMatch();else startRound(G.round+1)}
+  // joueurs
+  for(const p of G.players){
+    if(p.remote){netPlayer(p,dt);continue}
+    if(!p.alive){if(p===G.me&&!G.autoMe)ghostMove(p,localInput(),dt);continue}
+    let inp=null;if(p===G.me&&!G.autoMe)inp=localInput();else if(p.bot||G.autoMe&&p===G.me)inp=botThink(p,dt);
+    if(inp)simPlayer(p,inp,dt)}
+  // dangers (dégâts) : l'hôte décide pour tout le monde
+  for(const p of G.players)if(p.alive)hazards(p,dt);
+  pickItems();
+  // labo : on revient vite
+  if(G.cfg.mode==='labo'&&!G.me.alive){G.me.respT=(G.me.respT||3)-dt;if(G.me.respT<=0){G.me.respT=3;const s=spawnSpots(1)[0];resetPlayer(G.me,s[0],s[1]);doFx({f:'respawn',i:G.me.id,x:s[0],z:s[1]})}}
+}
+function clientStep(dt){
+  if(G.me.spectator)ghostMove(G.me,localInput(),dt);
+  for(const p of G.players){if(p===G.me){if(!p.alive)ghostMove(p,localInput(),dt);else if(G.autoMe)simPlayer(p,botThink(p,dt),dt);else simPlayer(p,localInput(),dt)}else netPlayer(p,dt)}
+}
+
+// ---------- physique d'un joueur ----------
+function simPlayer(p,inp,dt){
+  const c=G.cfg.cust,D=dims(),s=pScale();
+  let sp=SPD*(c.mod==='turbo'?1.35:1)*(s<1?.85:1);if(p.eff.ressort)sp*=1.4;
+  const sprint=inp.sprint&&p.stam>5&&(inp.mx||inp.mz);if(sprint){sp*=1.45;p.stam=Math.max(0,p.stam-28*dt)}else p.stam=Math.min(STAM_MAX,p.stam+16*dt);
+  p.shoveCD=Math.max(0,p.shoveCD-dt);p.spin=Math.max(0,p.spin-dt);
+  const canAct=G.state!=='end'&&!(p.stunT>0);p.stunT=Math.max(0,(p.stunT||0)-dt);
+  let mx=canAct?inp.mx:0,mz=canAct?inp.mz:0;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}
+  // liquides
+  const wl=G.water,inWater=p.y<wl-.95*s,deep=p.y<wl-1.1*s;p.swim=inWater;
+  if(inWater)sp*=p.eff.bouee?.95:.6;else if(p.y<wl-.4*s)sp*=.8;
+  // sol glissant (blizzard, patinoire)
+  const icy=c.mod==='glisse'||G.dis.some(d=>d.id==='blizzard'&&d.on);
+  const ac=p.swim?3:p.onGround?(icy?2.2:14):(p.eff.ballon||p.eff.parapluie?3:4.5);
+  p.vx+=(mx*sp-p.vx)*Math.min(1,ac*dt);p.vz+=(mz*sp-p.vz)*Math.min(1,ac*dt);
+  if(l>.1){const ta=Math.atan2(-mx,-mz);p.face+=wrapA(ta-p.face)*Math.min(1,dt*12)}
+  // forces des catastrophes (tornade, vague, vent, séisme…)
+  if(p.alive)for(const d of G.dis)if(d.on&&DISX[d.id].local)DISX[d.id].local(d,p,dt);
+  // saut / nage / ballon / échelle
+  const g=(c.mod==='lune'?7:GRAV);let jumpV=JUMP*(c.mod==='lune'?.75:1)*(s<1?.78:1)*(p.eff.ressort?1.32:1);
+  if(canAct&&inp.jump){
+    if(p.onGround&&!p.swim){p.vy=jumpV;p.onGround=false;if(p===G.me)sfx('jump',p)}
+    else if(p.swim&&p.y>wl-1.5*s&&p.jumpCD<=0){p.vy=6.8;p.jumpCD=.5;if(p===G.me)sfx('splash',p)}}
+  p.jumpCD=Math.max(0,(p.jumpCD||0)-dt);
+  if(p.eff.ballon){p.vy+=(3.4-p.vy)*Math.min(1,dt*3)}
+  else if(p.swim){const ty=wl-(p.eff.bouee?.75:1.05)*s;p.vy+=((ty-p.y)*9-p.vy*2.5)*dt;if(p.vy<-3)p.vy=-3}
+  else if(p.climb){p.vy=3.8}
+  else{p.vy-=g*dt;const cap=p.eff.parapluie?-3.2:(p.slowfall>0?-4:-40);if(p.vy<cap)p.vy=cap}
+  p.slowfall=Math.max(0,(p.slowfall||0)-dt);if(p.eff.ballon&&p.eff.ballon<.1)p.slowfall=2.5;
+  const ox=p.x,oz=p.z,ovy=p.vy;
+  p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;
+  const lad=pushOut(W,p,D.r,D.h);
+  p.climb=!!(lad&&l>.1&&p.y<lad.y1-.05&&!p.swim);
+  const gy=groundAt(W,p.x,p.z,D.r,p.y);
+  if(p.y<=gy){
+    if(!p.onGround&&p===G.me&&ovy<-5)sfx('land',p);
+    // dégâts de chute (pas dans l'eau, pas avec parapluie/ballon)
+    if(ovy<-14&&c.fall&&!p.eff.parapluie&&!(gy<wl-.3)){const dmg=Math.round((-ovy-14)*4.2);if(dmg>0){if(G.auth)hurt(p,dmg,'fall');else if(p===G.me)NET.event({e:'fall',i:p.id,d:dmg});if(p===G.me){ui.shakeA=.5}puff(p.x,p.y+.1,p.z,1,'#ffffff',6)}}
+    p.y=gy;p.vy=Math.max(0,p.vy);p.onGround=true}
+  else if(p.y>gy+.08)p.onGround=false;
+  if(p.climb){p.onGround=false}
+  p.moving=Math.hypot(p.x-ox,p.z-oz)/Math.max(dt,1e-4);
+  // pas
+  if(p.onGround&&p.moving>2.5){p.stepT+=dt*p.moving;if(p.stepT>2.8){p.stepT=0;if(p===G.me)sfx('step',p)}}
+}
+// fantôme : vol libre
+function ghostMove(p,inp,dt){const f=fwd(p.yaw);const rx=-f[1],rz=f[0];
+  let mx=inp.mx,mz=inp.mz;const sp=10;p.vx=mx*sp;p.vz=mz*sp;p.vy=((inp.jump?1:0)-(inp.sprint?1:0))*7;
+  p.x+=p.vx*dt;p.y=cl(p.y+p.vy*dt,-1,30);p.z+=p.vz*dt;const L=Math.max(W.half[0],W.half[1])+12;p.x=cl(p.x,-L,L);p.z=cl(p.z,-L,L);if(Math.hypot(mx,mz)>.1)p.face=Math.atan2(-mx,-mz);p.bouhCD=Math.max(0,(p.bouhCD||0)-dt)}
+function netPlayer(p,dt){const t=p.nt;if(!t)return;const f=Math.min(1,dt*12);const ox=p.x,oz=p.z;
+  if(Math.hypot(t.x-p.x,t.z-p.z)>6||Math.abs(t.y-p.y)>4){p.x=t.x;p.y=t.y;p.z=t.z}else{p.x+=(t.x-p.x)*f;p.y+=(t.y-p.y)*f;p.z+=(t.z-p.z)*f}
+  p.face+=wrapA(t.face-p.face)*f;p.vx=t.vx||0;p.vz=t.vz||0;const fl=t.fl|0;p.onGround=!!(fl&1);p.swim=!!(fl&2);p.climb=!!(fl&4);p.spin=fl&8?.2:0;p.dance=!!(fl&16);if(fl&64&&p.shoveA<=0)p.shoveA=.3;
+  p.moving=Math.hypot(p.x-ox,p.z-oz)/Math.max(dt,1e-4)}
+// recul (bousculade, explosions) : appliqué par la machine qui simule ce joueur
+function knock(p,vx,vy,vz){if(!p||!p.alive||!localSim(p))return;p.vx+=vx;p.vz+=vz;p.vy=Math.max(p.vy,0)+vy;p.onGround=false;p.climb=false}
+function boomKnock(x,y,z,r,force){if(!G)return;for(const p of G.players){if(!p.alive||!localSim(p))continue;const dx=p.x-x,dz=p.z-z,dy=(p.y+.8)-y,d=Math.hypot(dx,dy,dz);if(d>r*1.3)continue;const k=(1-d/(r*1.3))*force;const l=Math.hypot(dx,dz)||1;knock(p,dx/l*k,k*.55+2,dz/l*k)}}
+
+// ---------- dégâts ----------
+const CAUSE={tornade:'s’est envolé avec la tornade 🌪️',crack:'est tombé dans une fissure 🏚️',water:'a bu la tasse 🌊',lava:'a fait trempette dans la lave 🌋',fall:'s’est écrasé comme une crêpe 🥞',
+  meteor:'a pris un météore sur la tête ☄️',bolt:'a été foudroyé ⚡',cold:'s’est changé en glaçon ❄️',heat:'a fondu comme une glace ☀️',wave:'a été emporté par la vague 🌊',fly:'s’est pris un objet volant 🏜️',
+  hail:'a été assommé par un grêlon 🧊',debris:'a reçu une brique sur la tête 🧱',lavabomb:'s’est pris une bombe de lave 🌋',sun:'a été grillé par un rayon de soleil 🔆',sea:'s’est noyé 🌊'};
+function hurt(p,dmg,cause){if(!G.auth||!p.alive||G.state==='intro'||G.state==='end')return;if(G.state==='post'&&cause!=='fall')return;
+  dmg*=dmgMul();p.hp-=dmg;p.dmgRound+=dmg;p.hurt=.3;p.lastCause=cause;
+  if(dmg>=6)doFx({f:'hit',i:p.id,a:Math.round(dmg)});
+  if(p.hp<=0)kill(p,cause)}
+function kill(p,cause){if(!p.alive)return;p.alive=false;p.hp=0;p.deaths++;p.item=null;p.eff={};
+  let by=null;if(p.shoveBy&&G.t-p.shoveBy.t<5&&G.cfg.cust.shove){by=G.players[p.shoveBy.id];if(by&&by!==p&&by.alive){by.score+=3;by.roundPts+=3}else by=null}
+  doFx({f:'die',i:p.id,c:cause,by:by?by.id:-1})}
+// dangers continus (eau, lave, froid, chaud…) — hôte
+function hazards(p,dt){const s=pScale();
+  if(p.y<-4){kill(p,'crack');return}
+  for(const d of G.dis)if(d.on&&DISX[d.id].hazard)DISX[d.id].hazard(d,p,dt);
+  if(!p.alive)return;
+  if(p.y<G.lava+.05){hurt(p,55*dt,'lava');if(p.alive&&p.remote&&G.t-(p.lavaFx||0)>.4){p.lavaFx=G.t}}
+  // températures
+  const T=p.eff.thermos;if(T){p.cold=Math.max(0,p.cold-60*dt);p.heat=Math.max(0,p.heat-60*dt)}
+  else{if(!G.dis.some(d=>d.on&&d.id==='blizzard'))p.cold=Math.max(0,p.cold-15*dt);if(!G.dis.some(d=>d.on&&d.id==='canicule'))p.heat=Math.max(0,p.heat-15*dt)}
+  if(p.cold>=100)hurt(p,9*dt,'cold');if(p.heat>=100)hurt(p,9*dt,'heat');
+}
+// ---------- objets bonus ----------
+function spawnItems(n){const c=G.cfg.cust;if(!c.items)return;n=n||Math.round(c.items*.5+G.players.length*.25*c.items)+1;
+  for(let i=0;i<n;i++){const cell=randLand(W);if(!cell)continue;const k=pick(ITEM_IDS);const it={id:G.nextId++,k,x:r2(cell.X+rnd(-.5,.5)),y:r2(cell.h+.9),z:r2(cell.Z+rnd(-.5,.5))};G.items.push(it)}
+  if(G.items.length>14)G.items.splice(0,G.items.length-14)}
+function pickItems(){for(let i=G.items.length-1;i>=0;i--){const it=G.items[i];
+  for(const p of G.players){if(!p.alive||p.item)continue;const D=dims();if(Math.hypot(p.x-it.x,p.z-it.z)<1.1&&Math.abs(p.y+D.h*.5-it.y)<1.6){p.item=it.k;p.score++;p.roundPts++;G.items.splice(i,1);if(it.mesh)scene.remove(it.mesh);doFx({f:'pick',i:p.id,k:it.k,x:it.x,y:it.y,z:it.z});break}}}}
+function useItem(p){if(!p.alive||!p.item)return;const k=p.item;
+  if(!G.auth){if(p===G.me){NET.event({e:'use',i:p.id,k});applyItem(p,k);p.item=null;sfx('use',null,true)}return}
+  p.item=null;applyItem(p,k);doFx({f:'use',i:p.id,k})}
+function applyItem(p,k){const I=ITEMS[k];if(!I)return;if(k==='trousse'){if(G.auth)p.hp=Math.min(p.maxhp,p.hp+50)}else p.eff[k]=I.dur;if(k==='thermos'){p.cold=0;p.heat=0}if(k==='ballon'){p.vy=Math.max(p.vy,2);p.onGround=false}if(G.auth&&p.bot)STATS.items+=0}
+// ---------- bousculade ----------
+function shove(p){if(!p.alive||p.shoveCD>0||!G.cfg.cust.shove||G.state==='end')return;p.shoveCD=.9;p.shoveA=.3;if(p.mesh)p.mesh.P.anim.shove=1;
+  if(!G.auth){NET.event({e:'shove',i:p.id,f:r2(p.face)});sfx('whoosh',p);return}
+  doShove(p)}
+function doShove(p){const f=fwd(p.face);let hit=null,bd=1.9;
+  for(const o of G.players){if(o===p||!o.alive)continue;const dx=o.x-p.x,dz=o.z-p.z,d=Math.hypot(dx,dz);if(d>bd||Math.abs(o.y-p.y)>1.4)continue;if((dx*f[0]+dz*f[1])/(d||1)<.35)continue;bd=d;hit=o}
+  doFx({f:'shove',o:p.id,t:hit?hit.id:-1});
+  if(hit){hit.shoveBy={id:p.id,t:G.t};const kv=[f[0]*10,4.2,f[1]*10];if(hit.remote)NET.eventTo(hit.cid,{e:'kb',i:hit.id,v:kv});else knock(hit,...kv);if(p===G.me)STATS.shoves++}}
+function bouh(p){if(p.alive||!G.cfg.cust.ghosts||p.spectator)return;if(p.bouhCD>0)return;p.bouhCD=4;
+  if(!G.auth){NET.event({e:'bouh',i:p.id,x:r2(p.x),y:r2(p.y),z:r2(p.z),f:r2(p.yaw)});doBouhFx(p.x,p.y,p.z);return}
+  doBouh(p,p.x,p.y,p.z,p.yaw)}
+function doBouhFx(x,y,z){puff(x,y,z,1.4,'#e8e0ff',8);sfx('bouh',{x,y,z})}
+function doBouh(p,x,y,z,yaw){const f=fwd(yaw);let hit=null,bd=5;
+  for(const o of G.players){if(!o.alive)continue;const dx=o.x-x,dz=o.z-z,dy=o.y+.8-y,d=Math.hypot(dx,dy,dz);if(d<bd){bd=d;hit=o}}
+  doFx({f:'bouh',x:r2(x),y:r2(y),z:r2(z),t:hit?hit.id:-1});
+  if(hit){const dx=hit.x-x,dz=hit.z-z,l=Math.hypot(dx,dz)||1;const kv=[dx/l*5,2.5,dz/l*5];if(hit.remote)NET.eventTo(hit.cid,{e:'kb',i:hit.id,v:kv});else knock(hit,...kv)}}
+
+// =====================================================================
+//  OBJETS QUI TOMBENT (météores, grêlons, bombes de lave, débris, éclairs, rayons)
+// =====================================================================
+const FALLK={meteor:{r:3.2,dmg:55,kb:13,T:1.7,size:.9,top:0,col:'#ff3a3a',crater:1},
+  lavabomb:{r:2.4,dmg:38,kb:9,T:1.6,size:.6,top:0,col:'#ff7a1a',arc:1},
+  hail:{r:1.1,dmg:22,kb:4,T:1.0,size:.38,top:1,col:'#5cc6ff'},
+  debris:{r:1.5,dmg:30,kb:6,T:1.2,size:.5,top:1,col:'#ff9a3d'},
+  bolt:{r:2.3,dmg:70,kb:8,T:1.15,size:0,top:1,col:'#ffd23f'},
+  sun:{r:2.2,dmg:26,kb:3,T:1.4,size:0,top:0,col:'#ffb43f'}};
+function groundTopAt(x,z,yMax){return groundAt(W,x,z,.2,yMax==null?40:yMax)}
+function addFall(kind,x,z,opt){const K=FALLK[kind];const y=groundTopAt(x,z);
+  const f={id:G.nextId++,k:kind,x:r2(x),y:r2(y),z:r2(z),t:0,T:K.T*(opt&&opt.slow||1),sx:0,sy:0,sz:0};
+  if(K.arc){const v=volcano?volcano.position:{x:-60,z:-60};f.sx=v.x;f.sy=30;f.sz=v.z}else{const a=rnd(0,6.28);f.sx=x+Math.cos(a)*14;f.sy=y+36;f.sz=z+Math.sin(a)*14}
+  if(G.auth){G.falls.push(f);mkFallVis(f);if(G.mp)NET.event({e:'fx',ev:{f:'fall',d:[f.id,kind,f.x,f.y,f.z,r1(f.T)]}})}
+  return f}
+function mkFallVis(f){const K=FALLK[f.k];f.warn=mkWarn(f.x,f.y,f.z,K.r,K.col);if(K.size)f.mesh=mkRock(f.k==='meteor'?'meteor':f.k==='lavabomb'?'lava':f.k==='hail'?'hail':'debris',K.size);
+  if(f.k==='meteor'||f.k==='lavabomb')sfx('whistle',f)}
+function updFalls(dt){
+  for(let i=G.falls.length-1;i>=0;i--){const f=G.falls[i];f.t+=dt;const K=FALLK[f.k];const k=Math.min(1,f.t/f.T);
+    if(f.warn)updWarn(f.warn,k);
+    if(f.mesh){const kk=K.arc?k:Math.max(0,(k-.25)/.75);const x=lerp(f.sx,f.x,kk),z=lerp(f.sz,f.z,kk);let y=lerp(f.sy,f.y,kk);if(K.arc)y+=Math.sin(kk*PI)*18;f.mesh.position.set(x,y+K.size,z);f.mesh.visible=k>(K.arc?0:.25);f.mesh.rotation.x+=dt*5;
+      if((f.k==='meteor'||f.k==='lavabomb')&&f.mesh.visible&&Math.random()<.7)burst(x,y+K.size,z,['#ff7a1a','#ffd23f','#5a3a2a'],1,1,.25,-2)}
+    if(f.k==='sun'&&k>.6&&!f.beam){f.beam=beam(f.x,f.z,'#ffd23f');scene.add(f.beam);f.beam.position.y=f.y+7}
+    if(f.t>=f.T){if(G.auth){fallImpact(f)}if(f.t>=f.T+(G.auth?0:.6)){removeFall(f,i)}}}}
+function removeFall(f,i){if(f.mesh)scene.remove(f.mesh);if(f.warn)scene.remove(f.warn);if(f.beam)scene.remove(f.beam);if(i==null)i=G.falls.indexOf(f);if(i>=0)G.falls.splice(i,1)}
+function fallImpact(f){const K=FALLK[f.k];if(f.done)return;f.done=1;
+  doFx({f:'boom',k:f.k,x:f.x,y:f.y,z:f.z,id:f.id});
+  for(const p of G.players){if(!p.alive)continue;const D=dims();const dx=p.x-f.x,dz=p.z-f.z,d=Math.hypot(dx,dz);if(d>K.r+D.r)continue;
+    if(K.top&&(p.eff.parapluie||coveredAt(W,p.x,p.z,p.y)))continue;if(f.k!=='bolt'&&p.y>f.y+3)continue;
+    const dmg=K.dmg*(1-.55*cl(d/K.r,0,1));hurt(p,dmg,f.k)}
+  if(K.crater){const c=cellAt(W,f.x,f.z);if(c&&c.h!=null&&c.h>0&&c.kind!=='ladder'){const nh=Math.max(0,c.h-1);NET.cells([[c.i,nh,0]])}}}
+// objets volants horizontaux (tempête de sable)
+function addFly(k,x,z,vx,vz){const f={id:G.nextId++,k,x:r2(x),z:r2(z),vx:r2(vx),vz:r2(vz),t:0,y:0,hit:{}};G.flies.push(f);f.mesh=mkRock(k,.5);if(G.auth&&G.mp)NET.event({e:'fx',ev:{f:'fly',d:[f.id,k,f.x,f.z,f.vx,f.vz]}});return f}
+function updFlies(dt){const L=Math.max(W.half[0],W.half[1])+16;
+  for(let i=G.flies.length-1;i>=0;i--){const f=G.flies[i];f.t+=dt;f.x+=f.vx*dt;f.z+=f.vz*dt;const gy=Math.max(groundTopAt(f.x,f.z,f.y+1.2),G.water);f.y+=(gy+.55-f.y)*Math.min(1,dt*8);
+    f.mesh.position.set(f.x,f.y,f.z);f.mesh.rotation.x+=dt*f.vz*.8;f.mesh.rotation.z-=dt*f.vx*.8;
+    if(G.auth)for(const p of G.players){if(!p.alive||f.hit[p.id])continue;if(Math.hypot(p.x-f.x,p.z-f.z)<1.1&&Math.abs(p.y+.8-f.y)<1.3){f.hit[p.id]=1;hurt(p,18,'fly');const l=Math.hypot(f.vx,f.vz)||1;const kv=[f.vx/l*9,4,f.vz/l*9];if(p.remote)NET.eventTo(p.cid,{e:'kb',i:p.id,v:kv});else knock(p,...kv);doFx({f:'bonk',i:p.id})}}
+    if(Math.abs(f.x)>L||Math.abs(f.z)>L||f.t>12){scene.remove(f.mesh);G.flies.splice(i,1)}}}
+// cases qui vont se fendre (séisme)
+function warnCell(c,T){const m=new THREE.Group();m.position.set(c.X,c.h+.06,c.Z);for(let i=0;i<4;i++){const b=new THREE.Mesh(GEO.box,new THREE.MeshBasicMaterial({color:'#ff3a0a'}));b.scale.set(rnd(.9,1.8),.03,.08);b.rotation.y=rnd(0,3.14);b.position.set(rnd(-.4,.4),0,rnd(-.4,.4));m.add(b)}scene.add(m);G.warnCells.push({c,t:0,T,mesh:m})}
+function updWarnCells(dt){for(let i=G.warnCells.length-1;i>=0;i--){const w=G.warnCells[i];w.t+=dt;w.mesh.children.forEach(b=>b.scale.z=.08+Math.min(1,w.t/w.T)*.3);w.mesh.position.y=w.c.h+.06+Math.sin(w.t*40)*.02;
+  if(w.t>=w.T){scene.remove(w.mesh);G.warnCells.splice(i,1);if(G.auth&&!w.c.crack)NET.cells([[w.c.i,w.c.h,1]])}}}
+// changement de cases (cratères, fissures) : appliqué partout
+function applyCells(list){for(const [i,h,cr] of list){const c=W.cells[i];if(!c)continue;c.h=h;c.crack=cr?1:0;if(c.col)c.col.y1=cr?-30:h;W.dirty=true;refreshCell(W,c);if(cr){puff(c.X,0,c.Z,1.6,'#c8a070',8);burst(c.X,0,c.Z,['#8a6a4a','#c8a070'],12,5,.18,14)}
+  // un joueur posé dessus retombe
+  }}
+
+// =====================================================================
+//  LES CATASTROPHES (start/look : préparation · step : logique hôte · local : forces sur
+//  les joueurs simulés ici · hazard : dégâts (hôte) · vis : visuel · pack/unpack : réseau ·
+//  safe : note d'une case pour les bots et la balise d'aide)
+// =====================================================================
+const half=()=>W.half;
+const ramp=d=>d.f*(.75+.65*cl(d.t/Math.max(10,G.cfg.cust.dur),0,1));
+function landCells(){return W.cells.filter(c=>c.h!=null&&c.h>=0&&!c.tree&&!c.crack)}
+function nearAlive(x,z){let b=null,bd=1e9;for(const p of G.players){if(!p.alive)continue;const d=Math.hypot(p.x-x,p.z-z);if(d<bd){bd=d;b=p}}return b}
+function randAlive(){const a=G.players.filter(p=>p.alive);return a.length?pick(a):null}
+function upwindShield(p,dir){// un mur plus haut que le joueur juste au vent ?
+  const l=Math.hypot(dir[0],dir[1]);if(l<.01)return false;const ux=-dir[0]/l,uz=-dir[1]/l;
+  for(const k of [1.1,2.2]){const c=cellAt(W,p.x+ux*k,p.z+uz*k);if(c&&c.boxes.some(b=>b.y1>p.y+1.4&&b.y0<p.y+.5&&b.k!=='roof'))return true}return false}
+const DISX={
+ tornade:{
+  start(d){const n=1+(d.f>1.2?1:0)+(G.players.length>6?1:0);const [hx,hz]=half();d.st.tor=[];for(let i=0;i<n;i++){const a=rnd(0,6.28);d.st.tor.push({x:Math.cos(a)*hx*.85,z:Math.sin(a)*hz*.85,tx:0,tz:0,re:0})}},
+  look(d){setWeather('');d.meshes=[]},
+  step(d,dt){const [hx,hz]=half();for(const t of d.st.tor){t.re-=dt;if(t.re<=0){t.re=rnd(3,6);const p=Math.random()<.55?randAlive():null;if(p){t.tx=p.x;t.tz=p.z}else{t.tx=rnd(-hx,hx)*.8;t.tz=rnd(-hz,hz)*.8}}
+    const dx=t.tx-t.x,dz=t.tz-t.z,l=Math.hypot(dx,dz)||1;const sp=3.4*d.f;t.x+=dx/l*Math.min(l,sp*dt);t.z+=dz/l*Math.min(l,sp*dt);t.x=cl(t.x,-hx,hx);t.z=cl(t.z,-hz,hz)}},
+  local(d,p,dt){for(const t of d.st.tor){const dx=p.x-t.x,dz=p.z-t.z,dist=Math.hypot(dx,dz);if(dist>7.5)continue;const l=dist||1,k=(7.5-dist)/7.5;
+    p.vx+=(-dx/l*15*k+(-dz/l)*11*k)*d.f*dt;p.vz+=(-dz/l*15*k+(dx/l)*11*k)*d.f*dt;
+    if(dist<2.8&&p.y<22){p.vy+=(36*d.f)*dt;p.onGround=false;p.spin=.4;p.torT=(p.torT||0)+dt;
+      if(p.torT>1.3+Math.random()*.6){p.torT=0;const a=Math.atan2(dz,dx)+rnd(-.5,.5);p.vx=Math.cos(a)*17;p.vz=Math.sin(a)*17;p.vy=9;if(p===G.me)sfx('fling',null,true)}}}},
+  hazard(d,p,dt){for(const t of d.st.tor){if(Math.hypot(p.x-t.x,p.z-t.z)<2.8)hurt(p,7*dt,'tornade')}},
+  vis(d,dt){while(d.meshes.length<d.st.tor.length)d.meshes.push(mkTornado());d.st.tor.forEach((t,i)=>{const m=d.meshes[i];if(t.vx==null){t.vx=t.x;t.vz=t.z}t.vx+=(t.x-t.vx)*Math.min(1,dt*8);t.vz+=(t.z-t.vz)*Math.min(1,dt*8);m.position.set(t.vx,groundTopAt(t.vx,t.vz,3)*.3,t.vz);m.visible=d.on||G.state==='warn';m.scale.setScalar(d.on?1:.35+.65*cl(1-G.stT/5,0,1));updTornado(m,dt);
+    if(d.on&&Math.random()<.3)burst(t.vx+rnd(-3,3),.2,t.vz+rnd(-3,3),['#c8b89a','#a8a090'],1,3,.2,-4)});
+    const me=G.me;let near=1e9;for(const t of d.st.tor)near=Math.min(near,Math.hypot(me.x-t.x,me.z-t.z));ambient.set('wind',d.on?cl(1-near/30,.15,1):0)},
+  clear(d){for(const m of d.meshes||[])scene.remove(m);ambient.set('wind',0)},
+  pack(d){return d.st.tor.map(t=>[r1(t.x),r1(t.z)])},unpack(d,a){a.forEach((v,i)=>{const t=d.st.tor[i]||(d.st.tor[i]={});t.x=v[0];t.z=v[1]});d.st.tor.length=a.length},
+  safe(c,d){let m=1e9;for(const t of d.st.tor)m=Math.min(m,Math.hypot(c.X-t.x,c.Z-t.z));return Math.min(m,22)*.6+(c.covered?3:0)-(c.h>3?2:0)}},
+ seisme:{
+  start(d){d.st.q=0;d.st.ct=1.5;d.st.dt=1;d.st.n=0},
+  look(d){d.sh=0},
+  step(d,dt){d.st.q=Math.min(1,d.t/3)*d.f;d.st.ct-=dt;d.st.dt-=dt;
+    if(d.st.ct<=0&&d.st.n<26*d.f){d.st.ct=rnd(1.2,2.4)/d.f;const near=Math.random()<.6?randAlive():null;let cand=landCells().filter(c=>(c.kind==='grass'||c.kind==='sand'||c.kind==='path')&&c.h===0&&!c.roof&&!G.warnCells.some(w=>w.c===c));
+      if(near)cand=cand.filter(c=>Math.hypot(c.X-near.x,c.Z-near.z)<9);if(cand.length){const c=pick(cand);d.st.n++;doFx({f:'crackw',i:c.i});
+        // la fissure s'étend à une case voisine
+        if(Math.random()<.5){const n=cellXZ(W,c.x+pick([-1,1]),c.z+pick([-1,0,1]));if(n&&n.h===0&&!n.roof&&!n.tree&&(n.kind==='grass'||n.kind==='sand'||n.kind==='path'))doFx({f:'crackw',i:n.i})}}}
+    if(d.st.dt<=0){d.st.dt=rnd(.5,1)/ramp(d);const p=randAlive();if(p)addFall('debris',p.x+rnd(-5,5),p.z+rnd(-5,5))}},
+  local(d,p,dt){const q=G.quake;if(!p.onGround||q<=0)return;p.qT=(p.qT||0)-dt;if(p.qT<=0){p.qT=rnd(.35,.8);const a=rnd(0,6.28),k=2.2*q*(p.y>1.8?1.8:1);p.vx+=Math.cos(a)*k;p.vz+=Math.sin(a)*k;p.vy+=1.2*q}},
+  vis(d,dt){G.quake=d.on?(d.st.q||Math.min(1,d.t/3)*d.f):0;if(d.on){ui.shakeA=Math.max(ui.shakeA,.35*G.quake);if(Math.random()<dt*2)puff(rnd(-W.half[0],W.half[0]),0,rnd(-W.half[1],W.half[1]),1.2,'#d8c8a8',4)}ambient.set('rumble',d.on?.4+G.quake*.5:0)},
+  clear(){ambient.set('rumble',0);G.quake=0},
+  pack(d){return [r2(d.st.q||0)]},unpack(d,a){d.st.q=a[0]},
+  safe(c,d){const warned=G.warnCells.some(w=>w.c===c);return (c.h===0?3:-c.h*.8)-(warned?20:0)-(c.kind==='bld'?3:0)}},
+ inondation:{
+  start(d){d.st.lv=SEA_LV;d.st.top=1+2.5*d.f;d.st.dir=rnd(0,6.28)},
+  look(d){setWeather('rain');setSky('#5a6a88','#9aa8c0','#8a98b0',30,110);hemi.intensity=.5;sun.intensity=.45},
+  step(d,dt){const D=G.cfg.cust.dur;d.st.lv=lerp(SEA_LV,d.st.top,Math.min(1,Math.pow(d.t/(D*.75),.85)))},
+  local(d,p,dt){if(p.swim){p.vx+=Math.cos(d.st.dir)*2.6*dt;p.vz+=Math.sin(d.st.dir)*2.6*dt}},
+  hazard(d,p,dt){if(p.y<G.water-.35*pScale()&&!p.eff.bouee&&G.water>SEA_LV+.3)hurt(p,9*d.f*dt,'water')},
+  vis(d,dt){if(d.on)G.water=Math.max(G.water,d.st.lv);ambient.set('rain',d.on?.6:.2)},
+  clear(){ambient.set('rain',0)},
+  pack(d){return [r2(d.st.lv),r2(d.st.top),r2(d.st.dir)]},unpack(d,a){d.st.lv=a[0];d.st.top=a[1];d.st.dir=a[2]},
+  safe(c,d){return c.h>=d.st.top+.3?8+c.h*.3:c.h*2-(c.kind==='pond'?6:0)}},
+ meteores:{
+  start(d){d.st.ct=.5},look(d){setSky('#3a2a5a','#ff9a6a','#c87a6a',40,140);hemi.intensity=.5;sun.color.set('#ffb080')},
+  step(d,dt){d.st.ct-=dt;if(d.st.ct<=0){d.st.ct=rnd(.35,.75)/ramp(d);const p=Math.random()<.6?randAlive():null;let x,z;
+    if(p){x=p.x+p.vx*1.2+rnd(-2.5,2.5);z=p.z+p.vz*1.2+rnd(-2.5,2.5)}else{const c=pick(landCells());x=c.X+rnd(-1,1);z=c.Z+rnd(-1,1)}addFall('meteor',x,z)}},
+  vis(d){ambient.set('fire',d.on?.25:0)},clear(){ambient.set('fire',0)},
+  safe(c,d){let s=0;for(const f of G.falls){const dd=Math.hypot(c.X-f.x,c.Z-f.z);if(dd<FALLK[f.k].r+1.5)s-=12}const p=nearAlive(c.X,c.Z);return s+(c.h<4?1:0)}},
+ eruption:{
+  start(d){d.st.lv=SEA_FLOOR-3;d.st.top=.55+1.35*d.f;d.st.ct=1},
+  look(d){setWeather('ash');setSky('#5a2a2a','#ff8a4a','#a85a4a',30,120);hemi.color.set('#ffb0a0');sun.color.set('#ff9a6a');sun.intensity=.6;lavaMesh.visible=true},
+  step(d,dt){const D=G.cfg.cust.dur;const k=cl((d.t-D*.18)/(D*.6),0,1);d.st.lv=lerp(SEA_LV+.06,d.st.top,Math.pow(k,.9));if(d.t<D*.18)d.st.lv=SEA_FLOOR-3;
+    d.st.ct-=dt;if(d.st.ct<=0){d.st.ct=rnd(.6,1.1)/ramp(d);const p=Math.random()<.5?randAlive():null;let x,z;if(p){x=p.x+rnd(-3,3);z=p.z+rnd(-3,3)}else{const c=pick(landCells());x=c.X;z=c.Z}addFall('lavabomb',x,z)}},
+  local(d,p,dt){if(p.y<G.lava+.08){p.vy=Math.max(p.vy,8);p.onGround=false;if(p===G.me&&G.t-(p.ouchT||0)>.5){p.ouchT=G.t;sfx('ouch',null,true)}}},
+  vis(d,dt){if(d.on||G.state==='warn')G.lava=Math.max(G.lava,d.st.lv);lavaMesh.visible=G.lava>SEA_FLOOR-2.5;ambient.set('lava',d.on?.5:0);ambient.set('rumble',d.on?.25:0);
+    if(volcano&&Math.random()<dt*6){const v=volcano.position;puff(v.x+rnd(-3,3),29,v.z+rnd(-3,3),5,pick(['#5a4a4a','#8a7a7a','#ff7a3a']),3)}},
+  clear(){ambient.set('lava',0);ambient.set('rumble',0)},
+  pack(d){return [r2(d.st.lv),r2(d.st.top)]},unpack(d,a){d.st.lv=a[0];d.st.top=a[1]},
+  safe(c,d){let s=c.h>=d.st.top+.4?8+c.h*.2:c.h*2.2;for(const f of G.falls){if(Math.hypot(c.X-f.x,c.Z-f.z)<FALLK[f.k].r+1.2)s-=10}return s}},
+ blizzard:{
+  start(d){const a=rnd(0,6.28);d.st.w=[Math.cos(a),Math.sin(a)]},
+  look(d){setWeather('snow');setSky('#c8d8ee','#ffffff','#eef4ff',6,44);hemi.color.set('#e0ecff');hemi.intensity=.78;sun.intensity=.35},
+  step(d,dt){const a=Math.atan2(d.st.w[1],d.st.w[0])+dt*.15;d.st.w=[Math.cos(a),Math.sin(a)];
+    for(const p of G.players){if(!p.alive||p.eff.thermos)continue;let warm=coveredAt(W,p.x,p.z,p.y);let fire=false;for(const [fx,fz] of W.fires)if(Math.hypot(p.x-fx,p.z-fz)<3.6)fire=true;
+      if(fire)p.cold=Math.max(0,p.cold-22*dt);else if(warm)p.cold=Math.max(0,p.cold-12*dt);else p.cold=Math.min(100,p.cold+(6.5+(p.swim?14:0))*d.f*dt)}},
+  local(d,p,dt){if(coveredAt(W,p.x,p.z,p.y)||upwindShield(p,d.st.w))return;const k=2.4*d.f;p.vx+=d.st.w[0]*k*dt*2;p.vz+=d.st.w[1]*k*dt*2},
+  vis(d){G.wind=d.on?[d.st.w[0]*4,d.st.w[1]*4]:[0,0];ambient.set('wind',d.on?.55:0)},clear(){ambient.set('wind',0)},
+  pack(d){return [r2(d.st.w[0]),r2(d.st.w[1])]},unpack(d,a){d.st.w=a},
+  safe(c,d){let f=0;for(const [fx,fz] of W.fires)if(Math.hypot(c.X-fx,c.Z-fz)<3.2)f=10;return Math.max(f,c.covered?9:0)+(c.h===0?.5:0)}},
+ orage:{
+  start(d){d.st.ct=1},look(d){setWeather('rain');setSky('#2a2a4a','#5a5a7a','#3a3a55',25,100);hemi.intensity=.42;sun.intensity=.2;hemi.color.set('#b0b0e0')},
+  step(d,dt){d.st.ct-=dt;if(d.st.ct<=0){d.st.ct=rnd(.6,1.1)/ramp(d);let x,z;
+    if(Math.random()<.55){const al=G.players.filter(p=>p.alive&&!coveredAt(W,p.x,p.z,p.y));if(al.length){al.sort((a,b)=>b.y-a.y);const p=Math.random()<.6?al[0]:pick(al);x=p.x+rnd(-1,1);z=p.z+rnd(-1,1)}}
+    if(x==null){const tall=landCells().filter(c=>c.h>=2);const c=tall.length&&Math.random()<.65?pick(tall):pick(landCells());x=c.X+rnd(-.6,.6);z=c.Z+rnd(-.6,.6)}
+    addFall('bolt',x,z)}},
+  vis(d){ambient.set('rain',d.on?.55:0);if(d.on&&Math.random()<.004){flashL.intensity=.8;sfx('thunder',null,true)}},clear(){ambient.set('rain',0)},
+  safe(c,d){let s=(c.covered?9:0)-c.h*1.6;for(const f of G.falls){if(Math.hypot(c.X-f.x,c.Z-f.z)<FALLK[f.k].r+1.2)s-=12}return s}},
+ tsunami:{
+  start(d){d.st.wv=null;d.st.cd=2;d.st.n=0},look(d){setSky('#6aaee8','#d8f0ff','#bfe0f8',40,150)},
+  pre:false,
+  step(d,dt){const [hx,hz]=half();if(!d.st.wv){d.st.cd-=dt;if(d.st.cd<=0){const ax=Math.random()<.5?0:1,dir=Math.random()<.5?1:-1;const L=(ax?hz:hx)+14;const H=3.3+1.5*d.f+rnd(-.3,.6);d.st.wv={ax,dir,pos:-dir*L,H:r1(H),L,warn:3};d.st.n++;doFx({f:'wavew',ax,dir})}}
+    else{const w=d.st.wv;if(w.warn>0)w.warn-=dt;else w.pos+=w.dir*7.2*Math.min(1.4,d.f)*dt;if(w.dir*w.pos>w.L){d.st.wv=null;d.st.cd=rnd(2,4)}}},
+  local(d,p,dt){const w=d.st.wv;if(!w||w.warn>0)return;const s=(w.ax?p.z:p.x)*w.dir,front=w.pos*w.dir;if(s<front-7||s>front+1.2)return;const top=SEA_FLOOR+w.H;if(p.y>top)return;
+    const sh=upwindShield(p,w.ax?[0,w.dir]:[w.dir,0]);const k=sh?.25:1;if(w.ax)p.vz+=(w.dir*15-p.vz)*Math.min(1,dt*4*k);else p.vx+=(w.dir*15-p.vx)*Math.min(1,dt*4*k);if(!sh){p.vy=Math.max(p.vy,(top-p.y)*1.8);p.onGround=false}},
+  hazard(d,p,dt){const w=d.st.wv;if(!w||w.warn>0)return;const s=(w.ax?p.z:p.x)*w.dir,front=w.pos*w.dir;if(s<front-7||s>front+1.2||p.y>SEA_FLOOR+w.H)return;const sh=upwindShield(p,w.ax?[0,w.dir]:[w.dir,0]);hurt(p,(sh?6:26)*dt,'wave')},
+  vis(d,dt){const w=d.st.wv;if(!w){if(d.mesh)d.mesh.visible=false;ambient.set('wave',0);return}const [hx,hz]=half();
+    if(!d.mesh)d.mesh=mkWave(Math.max(hx,hz)*2+40,w.H);d.mesh.visible=true;setWaveH(d.mesh,w.H);d.mesh.rotation.y=w.ax?(w.dir>0?0:PI):(w.dir>0?HP:-HP);
+    if(w.vp==null)w.vp=w.pos;w.vp+=(w.pos-w.vp)*Math.min(1,dt*8);if(w.ax)d.mesh.position.set(0,0,w.vp-w.dir*3.5);else d.mesh.position.set(w.vp-w.dir*3.5,0,0);
+    const me=G.me;const dist=Math.abs((w.ax?me.z:me.x)-w.vp);ambient.set('wave',cl(1-dist/40,.1,1));
+    if(Math.random()<.6){const t=rnd(-1,1)*(w.ax?hx:hz);const fx=w.ax?t:w.vp,fz=w.ax?w.vp:t;burst(fx,SEA_FLOOR+w.H+.3,fz,['#ffffff','#bfe8ff'],1,3,.3,6)}},
+  clear(d){if(d.mesh)scene.remove(d.mesh);ambient.set('wave',0)},
+  pack(d){const w=d.st.wv;return w?[w.ax,w.dir,r1(w.pos),w.H,r1(w.warn)]:[]},unpack(d,a){if(!a.length){d.st.wv=null;return}const w=d.st.wv||(d.st.wv={});w.ax=a[0];w.dir=a[1];w.pos=a[2];w.H=a[3];w.warn=a[4];w.L=1e9},
+  safe(c,d){const H=d.st.wv?d.st.wv.H:3.8;return c.h>=SEA_FLOOR+H+.2?8+c.h*.2:c.h*2}},
+ canicule:{
+  start(d){d.st.ct=3},look(d){setSky('#ff9a3a','#fff0a0','#ffe0a0',50,150);hemi.color.set('#fff0d0');hemi.intensity=.75;sun.intensity=1.15;sun.color.set('#ffe0a0')},
+  step(d,dt){for(const p of G.players){if(!p.alive||p.eff.thermos)continue;const cov=coveredAt(W,p.x,p.z,p.y),wet=p.y<G.water-.3;
+      if(wet)p.heat=Math.max(0,p.heat-28*dt);else if(cov)p.heat=Math.max(0,p.heat-12*dt);else p.heat=Math.min(100,p.heat+6.5*d.f*dt)}
+    d.st.ct-=dt;if(d.st.ct<=0){d.st.ct=rnd(1.2,2)/d.f;const p=randAlive();if(p&&!coveredAt(W,p.x,p.z,p.y))addFall('sun',p.x+rnd(-1.5,1.5),p.z+rnd(-1.5,1.5))}},
+  vis(d){ambient.set('heat',d.on?.3:0)},clear(){ambient.set('heat',0)},
+  safe(c,d){return c.covered?9:c.kind==='pond'?8:0}},
+ sable:{
+  start(d){d.st.a=rnd(0,6.28);d.st.g=1;d.st.ct=1},look(d){setWeather('sand');setSky('#c8945a','#f2c88a','#d8a870',8,50);hemi.color.set('#ffe0b0');sun.intensity=.5},
+  step(d,dt){d.st.a+=dt*.06;d.st.g=.65+.45*Math.sin(d.t*.7)+.15*Math.sin(d.t*2.3);d.st.ct-=dt;
+    if(d.st.ct<=0){d.st.ct=rnd(.5,.9)/ramp(d);const [hx,hz]=half();const w=[Math.cos(d.st.a),Math.sin(d.st.a)];const L=Math.max(hx,hz)+8;const off=rnd(-1,1)*L;const p=Math.random()<.5?randAlive():null;
+      let sx=-w[0]*L-w[1]*off,sz=-w[1]*L+w[0]*off;if(p){const t=(p.x*w[0]+p.z*w[1])+L;sx=p.x-w[0]*t;sz=p.z-w[1]*t}
+      const sp=rnd(10,14);addFly(pick(['tumble','barrel','crate']),sx,sz,w[0]*sp,w[1]*sp)}},
+  local(d,p,dt){if(coveredAt(W,p.x,p.z,p.y))return;const w=[Math.cos(d.st.a),Math.sin(d.st.a)];if(upwindShield(p,w))return;const k=4.2*d.f*d.st.g;p.vx+=w[0]*k*dt*2.2;p.vz+=w[1]*k*dt*2.2},
+  vis(d){G.wind=d.on?[Math.cos(d.st.a)*6*d.st.g,Math.sin(d.st.a)*6*d.st.g]:[0,0];ambient.set('wind',d.on?.4+.4*(d.st.g||1):0)},clear(){ambient.set('wind',0)},
+  pack(d){return [r2(d.st.a),r2(d.st.g)]},unpack(d,a){d.st.a=a[0];d.st.g=a[1]},
+  safe(c,d){const w=[Math.cos(d.st.a),Math.sin(d.st.a)];const up=cellAt(W,c.X-w[0]*2,c.Z-w[1]*2);return (c.covered?7:0)+(up&&up.h!=null&&up.h>=c.h+1.6?7:0)}},
+ grele:{
+  start(d){d.st.ct=.4},look(d){setWeather('rain');setSky('#7a8aa8','#c8d8e8','#a8b8c8',30,120);hemi.intensity=.55;sun.intensity=.4},
+  step(d,dt){d.st.ct-=dt;if(d.st.ct<=0){d.st.ct=rnd(.12,.26)/ramp(d);const p=Math.random()<.55?randAlive():null;let x,z;if(p){x=p.x+rnd(-5,5);z=p.z+rnd(-5,5)}else{const c=pick(landCells());x=c.X+rnd(-1,1);z=c.Z+rnd(-1,1)}addFall('hail',x,z)}},
+  vis(d){ambient.set('rain',d.on?.35:0)},clear(){ambient.set('rain',0)},
+  safe(c,d){let s=c.covered?10:0;for(const f of G.falls){if(Math.hypot(c.X-f.x,c.Z-f.z)<FALLK[f.k].r+.8)s-=6}return s}},
+};
+
+// =====================================================================
+//  BOTS : choisissent la case la plus sûre (selon la catastrophe), y vont
+//  par le chemin le plus court (sauts, échelles), esquivent les cercles rouges
+// =====================================================================
+function cellSafety(c){let s=0;for(const d of G.dis)if(DISX[d.id].safe)s+=DISX[d.id].safe(c,d);return s}
+function avoidCost(c){let k=0;if(G.warnCells.some(w=>w.c===c))k+=15;for(const f of G.falls)if(Math.hypot(c.X-f.x,c.Z-f.z)<FALLK[f.k].r)k+=6;
+  if(G.lava>SEA_FLOOR&&c.h<G.lava+.1)k+=8;return k}
+function bestCell(p,noise){const start=cellAt(W,p.x,p.z);if(!start)return null;const field=navField(W,start,{avoid:avoidCost});
+  const kd=[.32,.2,.12][G.cfg.cust.diff];let best=null,bs=-1e9;
+  for(const c of W.cells){if(field.dist[c.i]>=1e8)continue;if(navTop(c)==null)continue;const s=cellSafety(c)-field.dist[c.i]*kd+(noise?rnd(-noise,noise):0)-(G.players.some(o=>o!==p&&o.alive&&o.bot&&o.ai&&o.ai.goal===c)?1.5:0);if(s>bs){bs=s;best=c}}
+  return best?{goal:best,path:navPath(W,field,best)}:null}
+function botThink(p,dt){const a=p.ai||(p.ai=newAI());const c=G.cfg.cust,diff=c.diff;
+  const inp={mx:0,mz:0,jump:false,sprint:false};a.t+=dt;a.think-=dt;a.jumpT=Math.max(0,a.jumpT-dt);
+  const active=G.state==='warn'||G.state==='dis';
+  // objets : utilisation
+  if(p.item){a.useT-=dt;if(a.useT<=0){a.useT=.5;const k=p.item;let use=false;
+    if(k==='trousse')use=p.hp<p.maxhp*.55;else if(k==='bouee')use=p.swim||G.water>SEA_LV+.5&&p.y<G.water+.5;else if(k==='ballon')use=(G.water>p.y-.3&&G.water>SEA_LV+.4)||(G.lava>p.y-1.5&&G.lava>SEA_FLOOR)||G.dis.some(d=>d.id==='tsunami'&&d.st.wv&&d.st.wv.warn<=0);
+    else if(k==='parapluie')use=G.falls.some(f=>FALLK[f.k].top&&Math.hypot(f.x-p.x,f.z-p.z)<FALLK[f.k].r+1.5);else if(k==='thermos')use=p.cold>55||p.heat>55;else if(k==='ressort')use=active&&G.state==='dis';
+    if(use)useItem(p)}}
+  if(!active){// on se balade autour du départ
+    if(!a.wander||a.t>a.wT){a.wT=a.t+rnd(2,4);const cc=cellAt(W,p.x,p.z);a.wander=[p.x+rnd(-4,4),p.z+rnd(-4,4)]}
+    if(G.state==='post'&&p.alive){p.dance=true;return inp}
+    const dx=a.wander[0]-p.x,dz=a.wander[1]-p.z,l=Math.hypot(dx,dz);if(l>.8&&G.state!=='end'){inp.mx=dx/l*.5;inp.mz=dz/l*.5}
+    // aller chercher un objet tout proche
+    if(!p.item)for(const it of G.items){const d=Math.hypot(it.x-p.x,it.z-p.z);if(d<9){const l2=d||1;inp.mx=(it.x-p.x)/l2;inp.mz=(it.z-p.z)/l2;if(it.y>p.y+1.6)inp.jump=true;break}}
+    return inp}
+  p.dance=false;
+  // esquive des cercles rouges
+  let dodge=null;for(const f of G.falls){const K=FALLK[f.k];const d=Math.hypot(p.x-f.x,p.z-f.z);if(d<K.r+.6&&f.t>f.T*[.55,.3,.05][diff]){dodge=f;break}}
+  if(dodge&&!(FALLK[dodge.k].top&&(p.eff.parapluie||coveredAt(W,p.x,p.z,p.y)))){const dx=p.x-dodge.x,dz=p.z-dodge.z,l=Math.hypot(dx,dz)||1;inp.mx=dx/l;inp.mz=dz/l;inp.sprint=true;return inp}
+  // réfléchir
+  if(a.think<=0||!a.goal){a.think=[1.7,1,.55][diff]+rnd(0,.4);const r=bestCell(p,[6,3,1][diff]);if(r){a.goal=r.goal;a.path=r.path;a.pi=1}}
+  // nage : vers la terre la plus proche
+  const here=cellAt(W,p.x,p.z);
+  if(p.swim&&(!here||navTop(here)==null||here.h<G.water-.8)){let best=null,bd=1e9;for(const c of W.cells){const h=navTop(c);if(h==null||h<G.water-1)continue;const d=Math.hypot(c.X-p.x,c.Z-p.z)+Math.max(0,h-G.water)*3;if(d<bd){bd=d;best=c}}
+    if(best){const dx=best.X-p.x,dz=best.Z-p.z,l=Math.hypot(dx,dz)||1;inp.mx=dx/l;inp.mz=dz/l;if(l<2.5)inp.jump=true}return inp}
+  if(!a.goal)return inp;
+  // suivre le chemin
+  while(a.pi<a.path.length){const n=a.path[a.pi];if(Math.hypot(n.X-p.x,n.Z-p.z)<.7&&Math.abs(p.y-(navTop(n)||0))<.7)a.pi++;else break}
+  const n=a.path[Math.min(a.pi,a.path.length-1)];if(!n)return inp;
+  let tx=n.X,tz=n.Z;if(a.pi>=a.path.length){tx=a.goal.X;tz=a.goal.Z}
+  const dx=tx-p.x,dz=tz-p.z,l=Math.hypot(dx,dz);
+  if(l>.35){inp.mx=dx/l;inp.mz=dz/l}
+  if(l>6||G.dis.some(d=>d.id==='tsunami'||d.id==='inondation'||d.id==='eruption'))inp.sprint=p.stam>30;
+  const nh=navTop(n);if(nh!=null&&nh>p.y+.5&&l<2.2&&p.onGround&&a.jumpT<=0&&!(n.col&&n.col.ladder)){inp.jump=true;a.jumpT=.45}
+  // coincé ?
+  if(Math.hypot(p.x-a.lx,p.z-a.lz)<.25*dt*60*0+.02&&l>.6&&!p.climb){a.stuckT+=dt;if(a.stuckT>.7){a.stuckT=0;inp.jump=true;a.think=0;if(Math.random()<.5){inp.mx+=rnd(-1,1);inp.mz+=rnd(-1,1)}}}else a.stuckT=Math.max(0,a.stuckT-dt*.5);
+  a.lx=p.x;a.lz=p.z;
+  // bousculer
+  if(c.shove&&diff>0){a.shoveT-=dt;if(a.shoveT<=0){a.shoveT=rnd(4,10)/diff;for(const o of G.players){if(o===p||!o.alive)continue;const d=Math.hypot(o.x-p.x,o.z-p.z);if(d<1.6){p.face=Math.atan2(-(o.x-p.x),-(o.z-p.z));shove(p);break}}}}
+  return inp}
+// balise d'aide : la case la plus sûre près de moi
+function updBeacon(dt){const me=G.me;const show=sel.set.hints&&me.alive&&!me.spectator&&(G.state==='warn'||G.state==='dis')&&!G.autoMe;
+  if(!show){if(G.beacon)G.beacon.visible=false;return}
+  G.beaconT=(G.beaconT||0)-dt;if(G.beaconT<=0){G.beaconT=1.2;const r=bestCell(me,0);G.safeCell=r?r.goal:null}
+  if(!G.beacon){const g=new THREE.Group();addM(g,GEO.cone,toon('#9be564',{emissive:new THREE.Color('#5fbf3a'),emissiveIntensity:.5}),[0,.5,0],[PI,0,0],[.4,.8,.4]);const r=new THREE.Mesh(new THREE.RingGeometry(.7,.9,32),new THREE.MeshBasicMaterial({color:'#9be564',transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));r.rotation.x=-HP;r.position.y=-1.3;g.add(r);scene.add(g);G.beacon=g}
+  const c=G.safeCell;if(!c||Math.hypot(c.X-me.x,c.Z-me.z)<1.2){G.beacon.visible=false;return}
+  G.beacon.visible=true;G.beacon.position.set(c.X,(c.h||0)+1.4+Math.sin(G.t*4)*.2,c.Z);G.beacon.rotation.y+=dt*2}

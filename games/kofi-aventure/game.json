@@ -1,0 +1,23 @@
+{
+  "id": "kofi-aventure",
+  "name": "Kofi Aventure",
+  "short": "Kofi Aventure",
+  "genre": "Plateformes 3D",
+  "desc": "Plateformes 3D en solo : Kofi saute, tourbillonne et pilonne à travers 6 mondes pour rendre ses couleurs à l'île face au Baron Grisouille.",
+  "emoji": "🥭",
+  "players": "1",
+  "multiplayer": false,
+  "spectate": false,
+  "categories": ["fun"],
+  "accent": "#22A447",
+  "accentSoft": "#E3F8E6",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "author": "Mattheo",
+  "challenges": [
+    { "id": "tambour", "title": "🥁 Joue un tambour", "desc": "Termine un niveau de Kofi Aventure.", "target": 1, "badge": "🥁 Tambourineur" },
+    { "id": "mangues", "title": "🥭 3 mangues dorées", "desc": "Trouve 3 mangues dorées dans Kofi Aventure.", "target": 3, "badge": "🥭 Cueilleur" },
+    { "id": "baron", "title": "🎩 Bats le Baron", "desc": "Bats le Baron Grisouille dans Kofi Aventure.", "target": 1, "badge": "🎩 Héros des couleurs" }
+  ]
+}

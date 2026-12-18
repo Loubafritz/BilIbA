@@ -1,0 +1,134 @@
+// =====================================================================
+//  INTERFACE : menu (style Blastouf), carte des mondes, HUD, résultats, pause
+// =====================================================================
+const scr=$('screen'),menu=$('menu');
+let menuTab='aventure';
+function setScreen(html,side){if(html==null){scr.hidden=true;return}scr.hidden=false;scr.className=side?'side':'';menu.innerHTML=html;menu.scrollTop=0}
+function showHUD(on){$('hud').hidden=!on;$('touch').hidden=!(on&&isTouch);if(!on){$('vign').style.opacity=0;$('hint').hidden=true;$('talk').hidden=true;$('bossbar').hidden=true;$('swt').hidden=true}}
+let bannerT=null;function banner(t,s,ms){const b=$('banner');b.innerHTML=esc(t)+(s?'<small>'+esc(s)+'</small>':'');b.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>b.classList.remove('on'),ms||1500)}
+let toastT=null;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),2200)}
+function feed(t){const f=$('feed');const d=document.createElement('div');d.textContent=t;f.prepend(d);while(f.children.length>4)f.lastChild.remove();setTimeout(()=>d.remove(),3800)}
+const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window&&navigator.maxTouchPoints>0);
+function seg(name,opts,cur){return '<div class="seg" data-g="'+name+'">'+opts.map(o=>'<button data-v="'+o[0]+'" aria-pressed="'+(String(o[0])===String(cur))+'">'+esc(o[1])+'</button>').join('')+'</div>'}
+function tog(name,on){return '<button class="tog" data-tog="'+name+'" aria-pressed="'+!!on+'" aria-label="'+name+'"></button>'}
+const MEDAL=['','🥉','🥈','🥇'];
+const mgStr=a=>(a||[0,0,0]).map(v=>v?'🥭':'·').join('');
+
+function buildMenu(){
+  const S=SKINS.find(s=>s.id===sel.skin)||SKINS[0];const tm=totalMangoes();
+  let h='<div class="logo">KOFI <span>AVENTURE</span></div><div class="sub">Saute, tourbillonne et rends ses couleurs à l’île !</div>';
+  h+='<div class="prof"><span>🥭 '+tm+' / '+MAX_MANGOES+' mangues</span><span>🥁 '+doneCount()+' / '+LEVELS.length+' tambours</span><span>🟡 '+SAVE.pep+' pépites</span>'+(SAVE.boss?'<span>🎩 Baron battu !</span>':'')+'</div>';
+  h+='<div class="tabs" role="tablist">'+[['aventure','🗺️ Aventure'],['skin','🧢 Skin'],['perso','⚙️ Personnaliser'],['regl','🎚️ Réglages'],['rec','🏆 Records'],['aide','❓ Aide']].map(t=>'<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(menuTab===t[0])+'">'+t[1]+'</button>').join('')+'</div>';
+  h+='<div class="tabc">';
+  if(menuTab==='aventure'){
+    const lv=LV(sel.lv),sv=lvSave(lv.id),W=WORLDS[lv.w];
+    h+='<div class="lvinfo" style="background:'+W.sky[1]+'"><b>'+W.ic+' '+esc(lv.id+' · '+lv.name)+'</b>'+esc(W.desc)+'<div class="row"><span>'+(sv.done?'🥁 Fini':'🆕 Pas encore fini')+'</span><span>🥭 '+mgStr(sv.mg)+'</span><span>⏱️ Record : '+fmtT(sv.best)+'</span>'+(sv.medal?'<span>'+MEDAL[sv.medal]+' médaille</span>':'')+(sv.pep?'<span>🟡 '+sv.pep+'</span>':'')+'</div></div>';
+    h+='<div class="row2"><button class="btn big" id="play">▶ Jouer</button>'+(nextOpen()&&nextOpen()!==sel.lv?'<button class="btn ghost" data-lv="'+nextOpen()+'" data-go="1">⏩ Continuer ('+nextOpen()+')</button>':'')+'</div>';
+    h+='<div class="worlds">'+WORLDS.map((w,wi)=>{const lvs=LEVELS.filter(l=>l.w===wi);const open=lvs.some(l=>lvOpen(l.id));
+      return '<div class="world'+(open?'':' lockw')+'" style="background:linear-gradient('+w.sky[1]+','+w.sky[0]+'55)"><div class="wt"><i>'+w.ic+'</i>'+esc(w.name)+'</div><div class="lvls">'+lvs.map(l=>{const s=SAVE.lv[l.id]||{};const o=lvOpen(l.id);
+        return '<button class="lv" data-lv="'+l.id+'" aria-pressed="'+(l.id===sel.lv)+'"'+(o?'':' disabled')+'><span>'+(o?l.id:'🔒')+'</span><b>'+esc(l.name)+'</b>'+(l.boss?'':'<span class="mg">'+mgStr(s.mg)+'</span>')+'<span class="md">'+(s.done?(MEDAL[s.medal]||'🥁'):'')+'</span></button>'}).join('')+'</div></div>'}).join('')+'</div>';
+  }else if(menuTab==='skin'){
+    h+='<div class="skinname">'+esc(S.name)+'</div><p style="margin:2px 0 8px">'+esc(S.desc)+'</p>';
+    h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(118px,1fr))">'+SKINS.map(s=>{const o=skinOpen(s);return '<button class="tile'+(o?'':' lock')+'" data-skin="'+s.id+'" aria-pressed="'+(s.id===sel.skin)+'"><b>'+(o?'':'🔒 ')+esc(s.name)+'</b><i class="sw" style="background:'+s.skin+'"></i><i class="sw" style="background:'+s.top+'"></i><i class="sw" style="background:'+s.bot+'"></i>'+(o?'':'<em>'+(s.need<0?'Bats le Baron':s.need+' 🥭')+'</em>')+'</button>'}).join('')+'</div>';
+    h+='<p class="keys">Chaque mangue dorée te rapproche d’un nouveau skin. Ton skin est partagé avec les autres jeux Biliba.</p>';
+  }else if(menuTab==='perso'){
+    const C=sel.cust;const o=(l,s,ctrl)=>'<div class="opt"><span class="l">'+l+(s?'<small>'+s+'</small>':'')+'</span>'+ctrl+'</div>';
+    h+=o('Difficulté','Facile : 5 cœurs · Normal : 3 · Dur : 1 seul cœur !',seg('diff',[[0,'Facile'],[1,'Normal'],[2,'Dur']],C.diff));
+    h+=o('Mode zen','Aucun dégât : parfait pour explorer et chercher les mangues.',tog('zen',C.zen));
+    h+=o('Caméra automatique','La caméra se replace doucement derrière Kofi.',tog('autocam',C.autocam));
+    h+=o('Fantôme du record','Un Kofi transparent rejoue ton meilleur temps.',tog('ghost',C.ghost));
+    h+=o('Chrono à l’écran','',tog('timer',C.timer));
+    h+=o('Modificateur Fiesta','',seg('mod',MODS.map(m=>[m.id,m.ic+' '+m.name]),C.mod));
+    h+='<p class="keys" style="text-align:left">'+esc(MODS.find(m=>m.id===C.mod).desc)+(C.mod==='miroir'?' (pas de fantôme ni de record de fantôme en miroir)':'')+'</p>';
+    h+='<div class="row2"><button class="btn ghost" data-act="resetc">Réglages par défaut</button></div>';
+  }else if(menuTab==='regl'){
+    const T=sel.set;const o=(l,ctrl)=>'<div class="opt"><span class="l">'+l+'</span>'+ctrl+'</div>';
+    h+=o('Sensibilité souris','<input type="range" min=".2" max="3" step=".05" data-rng="sens" value="'+T.sens+'">');
+    h+=o('Distance de la caméra','<input type="range" min="5" max="12" step=".5" data-rng="dist" value="'+T.dist+'">');
+    h+=o('Volume des effets','<input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+T.vol+'">');
+    h+=o('Volume de la musique','<input type="range" min="0" max="1" step=".05" data-rng="mus" value="'+T.mus+'">');
+    h+=o('Inverser la souris (haut/bas)',tog('inv',T.inv));h+=o('Ombres (désactive si ça rame)',tog('shadows',T.shadows));
+    h+=o('Plein écran en jeu (bloque les raccourcis du navigateur)',tog('fs',T.fs));h+=o('Panneaux d’aide',tog('hints',T.hints));
+    h+='<div class="row2"><button class="btn ghost" data-act="wipe">🗑️ Effacer la sauvegarde</button></div>';
+  }else if(menuTab==='rec'){
+    h+='<table class="tbl"><tr><th>Niveau</th><th>🥭</th><th class="n">Record</th><th class="n">Médaille</th></tr>'+LEVELS.map(l=>{const s=SAVE.lv[l.id]||{};return '<tr><td>'+esc(l.id+' '+l.name)+'</td><td>'+(l.boss?'—':mgStr(s.mg))+'</td><td class="n">'+fmtT(s.best)+'</td><td class="n">'+(MEDAL[s.medal]||'')+'</td></tr>'}).join('')+'</table>';
+    h+='<div class="sumline">💥 '+SAVE.enemies+' sbires · 📦 '+SAVE.crates+' caisses · 🦘 '+SAVE.jumps+' sauts · 💫 '+SAVE.deaths+' chutes et K.O.</div>';
+  }else{
+    h+='<div class="keys" style="text-align:left;font-size:14px;line-height:2">'+
+      '<kbd>ZQSD</kbd> / <kbd>WASD</kbd> / flèches : courir · souris : caméra<br>'+
+      '<kbd>Espace</kbd> sauter, encore en l’air : <b>double saut</b> avec le sac (garde appuyé pour sauter plus haut)<br>'+
+      '<kbd>E</kbd> ou clic gauche : <b>toupie des locks</b> (bat les sbires, casse les caisses, flotte un peu en l’air)<br>'+
+      '<kbd>C</kbd> ou clic droit en l’air : <b>pilonnage</b> (écrase, ouvre les gros boutons)<br>'+
+      '<kbd>Maj</kbd> : <b>roulade</b> (aussi en l’air) · roulade puis saut = <b>saut en longueur</b><br>'+
+      '<kbd>R</kbd> retour au drapeau · <kbd>V</kbd> danse · <kbd>Échap</kbd> pause · manette : A saut, X toupie, B pilonnage, RB roulade</div>';
+    h+='<div class="rolecard"><div><b>🥭 Mangues dorées</b>3 par niveau, souvent cachées : îlots secrets qui apparaissent quand on s’approche, sommets des tremplins…</div><div><b>🥁 Tambour</b>Le grand djembé marque la fin du niveau. Bats le chrono pour la médaille d’or !</div><div><b>🟡 Pépites</b>50 pépites = un cœur en plus. Casse les caisses !</div></div>';
+  }
+  h+='</div>';
+  setScreen(h,true);
+  if(B.inHub)$('hubb').hidden=false;
+  bindMenu();
+}
+function nextOpen(){for(const l of LEVELS)if(lvOpen(l.id)&&!(SAVE.lv[l.id]&&SAVE.lv[l.id].done))return l.id;return null}
+function bindMenu(){
+  menu.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{menuTab=b.dataset.tab;sfx('click');buildMenu()});
+  menu.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{if(b.disabled)return;sel.lv=b.dataset.lv;saveSel();sfx('click');if(b.dataset.go){startLevel(sel.lv);return}menuPreview();buildMenu()});
+  menu.querySelectorAll('[data-skin]').forEach(b=>b.onclick=()=>{const s=SKINS.find(x=>x.id===b.dataset.skin);if(!skinOpen(s)){toast(s.need<0?'Bats le Baron Grisouille pour le débloquer !':'Il te faut '+s.need+' mangues dorées.');sfx('nope');return}sel.skin=s.id;saveSel();try{B.setSkin(s.id)}catch(e){}sfx('click');menuPreview();buildMenu()});
+  menu.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{let v=b.dataset.v;if(!isNaN(+v)&&v!=='')v=+v;sel.cust[g.dataset.g]=v;saveSel();sfx('click');if(g.dataset.g==='mod')menuPreview();buildMenu()}));
+  menu.querySelectorAll('[data-tog]').forEach(b=>b.onclick=()=>{const k=b.dataset.tog;if(k in sel.set)sel.set[k]=!sel.set[k];else sel.cust[k]=!sel.cust[k];saveSel();applySettings();sfx('click');buildMenu()});
+  menu.querySelectorAll('[data-rng]').forEach(r=>r.oninput=()=>{sel.set[r.dataset.rng]=+r.value;saveSel();applySettings()});
+  const pl=$('play');if(pl)pl.onclick=()=>{sfx('click');startLevel(sel.lv)};
+  const rc=menu.querySelector('[data-act=resetc]');if(rc)rc.onclick=()=>{sel.cust=JSON.parse(JSON.stringify(DEF_SEL.cust));saveSel();buildMenu()};
+  const wp=menu.querySelector('[data-act=wipe]');if(wp)wp.onclick=()=>{if(wp.dataset.sure){for(const k of Object.keys(SAVE))delete SAVE[k];Object.assign(SAVE,{lv:{},boss:false,intro:false,deaths:0,pep:0,jumps:0,enemies:0,crates:0,play:0});saveGame();for(const l of LEVELS)store.remove('g_'+l.id);sel.lv='1-1';saveSel();toast('Sauvegarde effacée');menuPreview();buildMenu()}else{wp.dataset.sure=1;wp.textContent='Sûr ? Clique encore';}};
+}
+function applySettings(){music.vol();renderer.shadowMap.enabled=!!sel.set.shadows;sun.castShadow=!!sel.set.shadows;CAM.dist=sel.set.dist}
+
+// ---------- menu : niveau en fond + Kofi qui danse ----------
+let PREV=null;
+function menuPreview(){const lv=LV(sel.lv);const L=buildLevel(lv,sel.cust.mod);buildLevelMeshes(L);
+  if(PL.mesh)scene.remove(PL.mesh.root);PL.mesh=buildChar(sel.skin);scene.add(PL.mesh.root);PL.mesh.root.position.set(L.spawn.x,L.spawn.y,L.spawn.z);PL.mesh.root.rotation.y=L.spawn.a+.5;if(PL.shadow)PL.shadow.visible=false;if(GH.mesh)GH.mesh.root.visible=false;
+  PREV={L,t:0};music.play('menu')}
+function updPreview(dt){if(!PREV)return;PREV.t+=dt;const L=PREV.L,s=L.spawn;const a=s.a+.55+Math.sin(PREV.t*.2)*.25;
+  cam.position.set(s.x+Math.sin(a)*6.5,s.y+2.6,s.z+Math.cos(a)*6.5);const r=s.a+Math.PI/2-.2;cam.lookAt(s.x+Math.sin(r)*2.2,s.y+1.3,s.z+Math.cos(r)*2.2);
+  animKofi(PL.mesh,{vx:0,vz:0,vy:0,onGround:true,dance:1,idle:0},dt);
+  updCoins(L,PREV.t);for(const o of L.mangoes)if(o.m){o.m.rotation.y=PREV.t*2;o.m.userData.halo.lookAt(cam.position)}
+  sun.position.set(s.x+20,s.y+40,s.z+12);sun.target.position.set(s.x,s.y,s.z)}
+
+// ---------- HUD ----------
+let hudCache='';
+function updHUD(force){if(!G)return;const p=G.me,mx=hpMax();
+  const hk=p.hp+'/'+mx;if(force||hk!==hudCache){hudCache=hk;$('hearts').innerHTML=Array.from({length:mx},(_,i)=>'<span class="'+(i<p.hp?'':'off')+'">'+(sel.cust.zen?'💚':'❤️')+'</span>').join('')}
+  $('pepn').textContent=G.pep;
+  $('mgs').innerHTML=G.L.mangoes.map(m=>G.mg[m.i]?'🥭':m.got?'<span style="opacity:.35">🥭</span>':'○').join('')||'—';
+  $('mgp').hidden=!!G.lv.boss;
+  $('lvname').innerHTML=esc(G.lv.id+' · '+G.lv.name)+'<small>'+(G.mod!=='none'?esc(MODS.find(m=>m.id===G.mod).ic+' '+MODS.find(m=>m.id===G.mod).name):esc(WORLDS[G.lv.w].name))+'</small>';
+}
+function updHUDFrame(){if(!G)return;const t=$('tmr');t.hidden=!sel.cust.timer;if(sel.cust.timer){t.textContent=fmtT(G.t);t.classList.toggle('ghost',!!G.ghost)}
+  const sw=$('swt');if(G.swT>0){sw.hidden=false;sw.textContent='🔘 '+Math.ceil(G.swT)+' s'}else sw.hidden=true;
+  if(G.me.inv>0&&G.me.state==='play'&&PL.mesh)PL.mesh.root.visible=Math.floor(G.me.inv*12)%2===0;else if(PL.mesh)PL.mesh.root.visible=true}
+
+// ---------- résultats ----------
+function showResults(){if(!G)return;unlockPointer();const lv=G.lv,sv=lvSave(lv.id);const i=lvIndex(lv.id),next=LEVELS[i+1];
+  showHUD(false);let h='';
+  if(lv.boss){h+='<div class="logo">BRAVO <span>KOFI !</span></div><p>Le Baron Grisouille s’est envolé et toutes les couleurs sont revenues sur l’île. Mamie Djembé organise la plus grande fête de tambours de tous les temps !</p>'}
+  else h+='<h2>🥁 Tambour joué !</h2><div class="sub">'+esc(lv.id+' · '+lv.name)+'</div>';
+  if(!lv.boss){const got=G.gotMg;h+='<div class="res-stars">'+got.map((g,k)=>'<span class="'+(g?'':'off')+'" style="animation-delay:'+(k*.15)+'s">🥭</span>').join('')+'</div>'}
+  h+='<div class="reslist"><div>⏱️ Temps<b>'+fmtT(G.t)+(G.newRec?' <span class="newrec">Record !</span>':'')+'</b></div><div>'+MEDAL[G.medal]+' Médaille<b>'+(['','Bronze','Argent','Or'][G.medal])+'</b><small>Or en moins de '+fmtT(G.L.par)+'</small></div>'+
+    '<div>🟡 Pépites<b>'+G.pep+'</b></div><div>💫 Chutes / K.O.<b>'+G.deaths+'</b></div></div>';
+  if(G.newMg)h+='<p>🥭 +'+G.newMg+' nouvelle'+(G.newMg>1?'s':'')+' mangue'+(G.newMg>1?'s':'')+' ! Total : '+totalMangoes()+' / '+MAX_MANGOES+'</p>';
+  if(G.unlocks&&G.unlocks.length)h+='<p class="netinfo">🎉 Skin débloqué : '+G.unlocks.map(esc).join(', ')+'</p>';
+  if(lv.boss)h+='<p class="keys">Merci d’avoir joué ! Essaie le <b>Mode Fiesta</b> (onglet Personnaliser), trouve les '+MAX_MANGOES+' mangues et décroche toutes les médailles d’or.</p>';
+  h+='<div class="row2">'+(next?'<button class="btn big" id="rnext">Niveau suivant ▶</button>':'')+'<button class="btn" id="rretry">🔁 Rejouer</button><button class="btn ghost" id="rmenu">🗺️ Carte</button></div>';
+  setScreen(h);$('rnext')&&($('rnext').onclick=()=>{sfx('click');startLevel(next.id)});$('rretry').onclick=()=>{sfx('click');startLevel(lv.id)};$('rmenu').onclick=()=>{sfx('click');toMenu()};
+  if(next){sel.lv=next.id;saveSel()}
+}
+function toMenu(){G=null;showHUD(false);unlockPointer();$('fade').classList.remove('on');menuTab='aventure';menuPreview();buildMenu()}
+
+// ---------- pause ----------
+function pauseMenu(){if(!G||G.state!=='play'||!scr.hidden)return;G.state='pause';unlockPointer();
+  let h='<h2>⏸ Pause</h2><div class="sub">'+esc(G.lv.id+' · '+G.lv.name)+' — '+fmtT(G.t)+'</div>';
+  h+='<div class="row2" style="flex-direction:column;align-items:center"><button class="btn big" id="presume">▶ Reprendre</button><button class="btn" id="pcp">🚩 Retour au drapeau</button><button class="btn" id="prestart">🔁 Recommencer</button><button class="btn ghost" id="pmenu">🗺️ Carte des mondes</button></div>';
+  h+='<div class="opt"><span class="l">Volume des effets</span><input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+sel.set.vol+'"></div><div class="opt"><span class="l">Musique</span><input type="range" min="0" max="1" step=".05" data-rng="mus" value="'+sel.set.mus+'"></div><div class="opt"><span class="l">Sensibilité souris</span><input type="range" min=".2" max="3" step=".05" data-rng="sens" value="'+sel.set.sens+'"></div>';
+  setScreen(h);menu.querySelectorAll('[data-rng]').forEach(r=>r.oninput=()=>{sel.set[r.dataset.rng]=+r.value;saveSel();applySettings()});
+  $('presume').onclick=resume;$('pcp').onclick=()=>{resume();backToFlag()};$('prestart').onclick=()=>startLevel(G.lv.id);$('pmenu').onclick=toMenu}
+function resume(){if(!G)return;setScreen(null);G.state='play';G.ts=performance.now();lockPointer()}
+function backToFlag(){if(!G||G.me.state!=='play')return;G.me.state='fall';$('fade').classList.add('on');const g=G;setTimeout(()=>{if(G===g)respawn(false)},350)}

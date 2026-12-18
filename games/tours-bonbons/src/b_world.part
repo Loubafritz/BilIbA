@@ -1,0 +1,66 @@
+// =====================================================================
+//  MONDE : grille, chemins des fourmis (lissés), nids, gâteau, décor, collisions
+// =====================================================================
+let W=null;
+const cx2x=cx=>(cx-GW/2+.5)*CELL, cy2z=cy=>(cy-GH/2+.5)*CELL;
+const x2cx=x=>Math.floor(x/CELL+GW/2), z2cy=z=>Math.floor(z/CELL+GH/2);
+const CI=(x,y)=>y*GW+x;
+// types de case : 0 sol (constructible) · 1 chemin · 2 décor · 3 eau/soda · 4 gâteau · 5 nid
+function makeWorld(mapId,seed){
+  const def=MAPS.find(m=>m.id===mapId)||MAPS[0];const R=mulberry((seed|0)^0x5bd1e995);
+  const g=new Uint8Array(GW*GH);
+  for(const w of def.water||[])for(let y=w[1];y<=w[3];y++)for(let x=w[0];x<=w[2];x++)g[CI(x,y)]=3;
+  const last=def.paths[0][def.paths[0].length-1];const cake={cx:last[0],cy:last[1],x:cx2x(last[0]),z:cy2z(last[1])};
+  const nests=[],paths=[],air=[];
+  for(const P of def.paths){
+    for(let i=0;i<P.length-1;i++){const [x0,y0]=P[i],[x1,y1]=P[i+1];const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));for(let s=0;s<=n;s++){const x=Math.round(x0+(x1-x0)*s/n),y=Math.round(y0+(y1-y0)*s/n);if(g[CI(x,y)]!==4)g[CI(x,y)]=1}}
+    const s=P[0];let nest=nests.find(n=>n.cx===s[0]&&n.cy===s[1]);
+    if(!nest){const dx=Math.sign(P[1][0]-s[0]),dy=Math.sign(P[1][1]-s[1]);nest={cx:s[0],cy:s[1],x:cx2x(s[0]),z:cy2z(s[1]),dx,dy,i:nests.length};nests.push(nest)}
+    // points monde : on part un peu hors de la carte, on arrondit les virages, on s'arrête au bord du gâteau
+    let pts=P.map(p=>[cx2x(p[0]),cy2z(p[1])]);
+    pts.unshift([pts[0][0]-nest.dx*CELL*1.4,pts[0][1]-nest.dy*CELL*1.4]);
+    const e=pts[pts.length-1],b=pts[pts.length-2],L=Math.hypot(e[0]-b[0],e[1]-b[1]);pts[pts.length-1]=[e[0]-(e[0]-b[0])/L*1.25,e[1]-(e[1]-b[1])/L*1.25];
+    paths.push(mkPath(smoothPts(pts,.9)));
+    if(!air[nest.i])air[nest.i]=mkPath([[nest.x-nest.dx*CELL*1.4,nest.z-nest.dy*CELL*1.4],[cake.x,cake.z]]);
+    nest.paths=nest.paths||[];nest.paths.push(paths.length-1);
+  }
+  g[CI(cake.cx,cake.cy)]=4;for(const n of nests)g[CI(n.cx,n.cy)]=5;
+  // décor (graine) : loin du chemin pour laisser de la place aux tours
+  const near=(x,y,r,types)=>{for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const X=x+i,Y=y+j;if(X<0||Y<0||X>=GW||Y>=GH)continue;if(types.includes(g[CI(X,Y)]))return true}return false};
+  const cand=[];for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(g[CI(x,y)]===0&&!near(x,y,1,[1,4,5])&&!near(x,y,2,[4]))cand.push([x,y]);
+  for(let i=cand.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[cand[i],cand[j]]=[cand[j],cand[i]]}
+  const decor=[];
+  for(const [x,y] of cand){if(decor.length>=def.nDecor)break;if(near(x,y,1,[2])&&R()<.7)continue;
+    g[CI(x,y)]=2;decor.push({cx:x,cy:y,x:cx2x(x),z:cy2z(y),k:def.decor[Math.floor(R()*def.decor.length)],rot:R()*6.28,s:.85+R()*.35,v:Math.floor(R()*3)})}
+  // petites fleurs / miettes dessinées au sol (pas d'obstacle)
+  const sprinkles=[];for(let i=0;i<70;i++)sprinkles.push([R(),R(),R(),R()]);
+  // couverture du chemin depuis chaque case (pour les bots constructeurs) : échantillons tous les 1 m
+  const samples=[];paths.forEach((p,pi)=>{for(let d=2;d<p.len-.5;d+=1){const q=posAt(p,d);samples.push([q[0],q[1],d/p.len,pi])}});
+  const airSamples=[];air.forEach(p=>{for(let d=2;d<p.len-.5;d+=1){const q=posAt(p,d);airSamples.push([q[0],q[1],d/p.len,-1])}});
+  return {def,g,cake,nests,paths,air,decor,sprinkles,samples,airSamples,half:[GW*CELL/2,GH*CELL/2],tmap:new Int16Array(GW*GH).fill(-1)};
+}
+function smoothPts(pts,r){const out=[pts[0]];
+  for(let i=1;i<pts.length-1;i++){const a=pts[i-1],b=pts[i],c=pts[i+1];const la=Math.hypot(a[0]-b[0],a[1]-b[1]),lc=Math.hypot(c[0]-b[0],c[1]-b[1]);
+    const ka=Math.min(.45,r/la),kc=Math.min(.45,r/lc);const q=[b[0]+(a[0]-b[0])*ka,b[1]+(a[1]-b[1])*ka],s=[b[0]+(c[0]-b[0])*kc,b[1]+(c[1]-b[1])*kc];
+    for(let t=0;t<=1.001;t+=.2){const u=1-t;out.push([u*u*q[0]+2*u*t*b[0]+t*t*s[0],u*u*q[1]+2*u*t*b[1]+t*t*s[1]])}}
+  out.push(pts[pts.length-1]);return out}
+function mkPath(pts){const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return {pts,cum,len:cum[cum.length-1]}}
+// position sur un chemin à la distance d : [x, z, angle]
+function posAt(p,d){d=cl(d,0,p.len);const c=p.cum;let lo=0,hi=c.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(c[m]<=d)lo=m;else hi=m}
+  const a=p.pts[lo],b=p.pts[Math.min(hi,p.pts.length-1)];const L=(c[hi]-c[lo])||1,t=(d-c[lo])/L;const dx=b[0]-a[0],dz=b[1]-a[1];
+  return [a[0]+dx*t,a[1]+dz*t,Math.atan2(dx,dz)]}
+function cellType(w,cx,cy){if(cx<0||cy<0||cx>=GW||cy>=GH)return -1;return w.g[CI(cx,cy)]}
+function canBuild(w,cx,cy){return cellType(w,cx,cy)===0&&w.tmap[CI(cx,cy)]<0}
+function blocked(w,cx,cy){const t=cellType(w,cx,cy);if(t<0)return false;if(t===2||t===3||t===4)return true;return w.tmap[CI(cx,cy)]>=0}
+// collision cercle / cases bloquées + bords de la carte
+function pushOut(w,p,r){const [hx,hz]=w.half;p.x=cl(p.x,-hx+r,hx-r);p.z=cl(p.z,-hz+r,hz-r);
+  const cx=x2cx(p.x),cy=z2cy(p.z);
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const X=cx+i,Y=cy+j;if(!blocked(w,X,Y))continue;
+    const pad=w.g[CI(X,Y)]===4?.1:w.g[CI(X,Y)]===3?0:.18;// les tours et le décor sont un peu plus petits qu'une case
+    const x0=cx2x(X)-CELL/2+pad,x1=cx2x(X)+CELL/2-pad,z0=cy2z(Y)-CELL/2+pad,z1=cy2z(Y)+CELL/2-pad;
+    const nx=cl(p.x,x0,x1),nz=cl(p.z,z0,z1);let dx=p.x-nx,dz=p.z-nz;const d=Math.hypot(dx,dz);
+    if(d<r){if(d<1e-4){// centre dans la case : sortir par le côté le plus proche
+        const o=[[p.x-x0,-1,0],[x1-p.x,1,0],[p.z-z0,0,-1],[z1-p.z,0,1]].sort((a,b)=>a[0]-b[0])[0];p.x+=o[1]*(o[0]+r);p.z+=o[2]*(o[0]+r)}
+      else{p.x=nx+dx/d*r;p.z=nz+dz/d*r}}}}
+// case libre la plus proche autour d'un point (pour faire apparaître un joueur)
+function freeSpot(w,x,z){for(let r=0;r<6;r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const X=x2cx(x)+i,Y=z2cy(z)+j;const t=cellType(w,X,Y);if((t===0||t===1)&&w.tmap[CI(X,Y)]<0)return [cx2x(X),cy2z(Y)]}return [x,z]}

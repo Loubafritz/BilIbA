@@ -1,0 +1,197 @@
+// =====================================================================
+//  DONNÉES : outils, SDK, skins, tours, ennemis, cartes, modes, vagues
+// =====================================================================
+const $=id=>document.getElementById(id);
+const cl=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), rint=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[Math.floor(Math.random()*a.length)];
+const wrapA=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
+const fmtT=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const fmtN=n=>Math.floor(n).toLocaleString('fr-FR');
+const TEST=/[?&]test/.test(location.search);
+// générateur pseudo-aléatoire à graine : décor identique chez l'hôte et chez les clients
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const GID='tours-bonbons';
+
+// ---------- SDK Biliba (fichier ouvert seul sans le dossier _sdk : petit SDK « solo » de secours) ----------
+if(!window.BILIBA){const h={party:[],state:[],input:[],event:[],peerLeft:[],records:[]};const SOLO={role:'SOLO',myCid:'solo',myNick:'Joueur',players:[{cid:'solo',name:'Joueur',isHost:true}]};
+  const P=GID+'_';const st={get(k){try{return localStorage.getItem(P+k)}catch(e){return null}},set(k,v){try{localStorage.setItem(P+k,String(v))}catch(e){}},remove(k){try{localStorage.removeItem(P+k)}catch(e){}},getJSON(k,d=null){try{const v=JSON.parse(localStorage.getItem(P+k)||'null');return v==null?d:v}catch(e){return d}},setJSON(k,v){try{localStorage.setItem(P+k,JSON.stringify(v))}catch(e){}}};
+  window.BILIBA={inHub:false,gameId:GID,party:SOLO,account:{name:'Joueur',isGuest:true,skin:'kofi'},worldRecords:{},storage:st,on(k,f){if(h[k])h[k].push(f);return this},off(){return this},onParty(f){f(SOLO);return this},
+    isHost:()=>false,isClient:()=>false,isSolo:()=>true,isSpectator:()=>false,sendState(){},sendInput(){},sendEvent(){},sendEventTo(){},result(){},submitRecord(){},challenge(){},addProgress(){},setSkin(){},toast(){},refreshHub(){},setSummary(){},returnToHub(){history.back()},onLeave(){return this}}}
+const B=window.BILIBA;
+const store=B.storage;
+
+// ---------- Skins (mêmes personnages que Cachouf / Blastouf ; Kofi par défaut) ----------
+const SKINS=[
+ {id:'kofi',    name:'Kofi',               skin:'#3b2416',top:'#22a447',bot:'#1b8a3b',shoe:'#167a33',look:'kofi',   desc:'Locks noires, tout en vert, sac à dos rouge. Le héros de la défense du gâteau.'},
+ {id:'pepette', name:'Pépette',            skin:'#ffd2b0',top:'#ffd23f',bot:'#ff5fa2',shoe:'#2b1d4f',look:'pepette',desc:'Couettes roses, rire impossible à retenir.'},
+ {id:'capitaine',name:'Capitaine Moustache',skin:'#f2b48c',top:'#2f4a9e',bot:'#1e2f66',shoe:'#111',   look:'capitaine',desc:'Une moustache qui a vu des millions de fourmis.'},
+ {id:'nounours',name:'Gros Nounours',      skin:'#a8673a',top:'#a8673a',bot:'#8a5229',shoe:'#5a3418',look:'nounours',desc:'Costume d’ours tout doux.'},
+ {id:'citron',  name:'Ninja Citron',       skin:'#ffe14d',top:'#ffe14d',bot:'#2b1d4f',shoe:'#2b1d4f',look:'citron',  desc:'Acide, rapide et silencieux.'},
+ {id:'astro',   name:'Astro Pipo',         skin:'#ffd2b0',top:'#f4f4ff',bot:'#c9c9e0',shoe:'#ff8a3d',look:'astro',   desc:'A perdu sa fusée, garde son casque.'},
+ {id:'mamie',   name:'Mamie Turbo',        skin:'#f6c9a8',top:'#9b59d0',bot:'#5b3a8a',shoe:'#7a4a2a',look:'mamie',   desc:'Lunettes, chignon et flair légendaire.'},
+ {id:'biscuit', name:'Biscuit-3000',       skin:'#b9c3cf',top:'#8fa1b3',bot:'#6b7c8f',shoe:'#3c4656',look:'robot',   desc:'Robot pâtissier reconverti.'},
+ {id:'patate',  name:'Pirate Patate',      skin:'#e7b98a',top:'#e8e0d0',bot:'#5a3a1a',shoe:'#2b1d1d',look:'pirate',  desc:'Bandana rouge et cache-œil.'},
+ {id:'glacon',  name:'Glaçon le Yéti',     skin:'#e8f6ff',top:'#e8f6ff',bot:'#cfe9fb',shoe:'#8fc6ea',look:'yeti',    desc:'Poilu, glacé, jamais enrhumé.'},
+ {id:'minou',   name:'Minou Pixel',        skin:'#ffb067',top:'#ff8a3d',bot:'#2b1d4f',shoe:'#fff',   look:'chat',    desc:'Oreilles de chat, pas de bruit.'},
+ {id:'dino',    name:'Dino Fred',          skin:'#ffd2b0',top:'#8f6bff',bot:'#6a48d6',shoe:'#ffd23f',look:'dino',    desc:'Capuche de dino à pics.'},
+ {id:'detective',name:'Inspecteur Loupe',  skin:'#f2c49c',top:'#c9a46a',bot:'#7a5a3a',shoe:'#3a2a1a',look:'detective',desc:'Chapeau, imper et grosse loupe.'},
+ {id:'fantome', name:'Boubou le Fantôme',  skin:'#ffffff',top:'#ffffff',bot:'#f0f0ff',shoe:'#e0e0f0',look:'fantome', desc:'Un drap, deux trous, zéro peur.'},
+];
+const BOT_NAMES=['Pistache','Gribouille','Zébulon','Praline','Moustique','Biscotte','Cornichon','Paillette','Bidule','Chouquette','Frimousse','Tartine','Pompon','Grelot','Caramel','Noisette'];
+
+// ---------- Tours ----------
+// kind : shot (projectile), lob (cloche), pulse (onde autour), chain (rebonds), flame (cône), rocket (tête chercheuse), aura (soutien), farm (sucre)
+// Niveaux 1 → 3 puis niveau 4 = spécialisation au choix (br[0] ou br[1]).
+const TOWERS=[
+ {id:'sucette',name:'Lance-Sucettes',ic:'🍭',cost:60,col:'#ff5fa2',kind:'shot',dmg:9,rate:1.5,range:7,air:1,unlock:1,speed:24,
+  desc:'Tire des sucettes sur une fourmi. Simple, pas chère, touche aussi les volants.',
+  br:[{name:'Mitraill’Dragées',ic:'💨',desc:'Tire 2,5× plus vite.',mul:{rate:2.5,dmg:.8}},{name:'Sucette géante',ic:'🍭',desc:'×3 dégâts et transperce : touche aussi 2 fourmis voisines.',mul:{dmg:3,rate:.7},pierce:2}]},
+ {id:'chewing',name:'Canon à Chewing-gum',ic:'🫧',cost:75,col:'#c77dff',kind:'shot',dmg:3,rate:.9,range:6.5,air:0,unlock:1,speed:15,splash:1.6,slow:.45,slowT:2.5,
+  desc:'Englue les fourmis en petit groupe : elles avancent 45 % moins vite.',
+  br:[{name:'Flaque collante',ic:'🟣',desc:'Laisse une flaque de chewing-gum qui ralentit tout ce qui marche dessus.',puddle:1},{name:'Bulle prison',ic:'🫧',desc:'25 % de chance d’enfermer la fourmi dans une bulle 1,5 s.',trap:.25}]},
+ {id:'moulin',name:'Moulin à Sucre',ic:'🍬',cost:90,col:'#ffd23f',kind:'farm',income:24,range:0,air:0,unlock:1,
+  desc:'Ne tire pas : produit du sucre pour son constructeur à chaque fin de vague.',
+  br:[{name:'Banque Caramel',ic:'🏦',desc:'En plus : +6 % d’intérêts sur ton sucre à chaque vague (max 60).',interest:.06},{name:'Moulin magique',ic:'✨',desc:'En plus : les tours à moins de 5 m font +15 % de dégâts.',buffDmg:.15,range:5}]},
+ {id:'gateau',name:'Catapulte à Gâteaux',ic:'🎂',cost:120,col:'#ff8a3d',kind:'lob',dmg:20,rate:.5,range:9.5,air:0,unlock:3,splash:2.3,
+  desc:'Lance des gâteaux en cloche qui écrasent les groupes de fourmis.',
+  br:[{name:'Pièce montée',ic:'🧁',desc:'Le gâteau éclate en 4 cupcakes qui retombent autour.',cluster:4},{name:'Gâteau de plomb',ic:'🪨',desc:'Zone énorme, ×1,8 dégâts et assomme 0,6 s.',mul:{dmg:1.8,splash:1.45},stun:.6}]},
+ {id:'glace',name:'Machine à Glace',ic:'🍦',cost:110,col:'#8fe0ff',kind:'pulse',dmg:6,rate:.8,range:5,air:1,unlock:3,slow:.3,slowT:1.6,
+  desc:'Souffle du froid tout autour d’elle : ralentit et abîme tout ce qui est proche, volants compris.',
+  br:[{name:'Blizzard vanille',ic:'❄️',desc:'Une onde sur trois gèle complètement 1,2 s.',freeze:1.2},{name:'Sorbet acide',ic:'🍋',desc:'Les ennemis touchés prennent +30 % de dégâts de tout le monde.',shred:.3}]},
+ {id:'soda',name:'Fontaine à Soda',ic:'🥤',cost:140,col:'#5cc6ff',kind:'chain',dmg:12,rate:1,range:7,air:1,unlock:6,chain:3,
+  desc:'Un jet pétillant qui rebondit sur 3 ennemis proches.',
+  br:[{name:'Méga-Pschitt',ic:'⚡',desc:'Rebondit sur 7 ennemis.',chain:7},{name:'Cola explosif',ic:'💥',desc:'Chaque rebond explose en petite zone, +30 % de dégâts.',mul:{dmg:1.3},chainSplash:1.4}]},
+ {id:'grill',name:'Grill à Guimauves',ic:'🔥',cost:130,col:'#ff5a3a',kind:'flame',dmg:4,rate:4,range:4.2,air:0,unlock:6,burn:9,burnT:3,
+  desc:'Crache des flammes en cône : les fourmis brûlent. La brûlure ignore le blindage.',
+  br:[{name:'Volcan choco',ic:'🌋',desc:'Portée +40 % et brûlure ×2.',mul:{range:1.4,burn:2}},{name:'Guimauve fondue',ic:'🍡',desc:'Brûle et colle : ralentit de 35 %.',slow:.35,slowT:1}]},
+ {id:'fusee',name:'Lance-Fusées',ic:'🎆',cost:170,col:'#b07aff',kind:'rocket',dmg:48,rate:.4,range:12,air:1,unlock:9,splash:1.4,airMul:2,detect:1,
+  desc:'Feux d’artifice à tête chercheuse, très longue portée. ×2 contre les volants, repère les ninjas.',
+  br:[{name:'Bouquet final',ic:'🎇',desc:'Tire 5 fusées à la fois sur 5 cibles.',multi:5,mul:{dmg:.6}},{name:'Perce-blindage',ic:'🎯',desc:'×2,5 dégâts et ignore le blindage.',mul:{dmg:2.5},pierceArmor:1}]},
+ {id:'musique',name:'Boîte à Musique',ic:'🎵',cost:150,col:'#9be564',kind:'aura',range:5,air:0,unlock:9,buffRate:.25,detect:1,
+  desc:'Ne tire pas : les tours à moins de 5 m tirent 25 % plus vite. Révèle les ninjas proches.',
+  br:[{name:'Fanfare',ic:'🎺',desc:'Les tours proches gagnent aussi +20 % de portée.',buffRange:.2},{name:'Berceuse',ic:'😴',desc:'Les ennemis proches avancent 25 % moins vite.',slow:.25,slowT:.6}]},
+];
+const TW={};TOWERS.forEach((t,i)=>{t.i=i;TW[t.id]=t});
+const UPC=[0,.8,1.3,2.2];// coût de l'amélioration vers le niveau L+1 = coût de base × UPC[L]
+const TGT_NAMES=['Premier','Dernier','Plus costaud','Plus proche'];
+// stats effectives d'une tour (niveau, spécialisation) — les bonus d'aura sont ajoutés à part
+function tstat(k,lvl,br){const T=TW[k];const s={dmg:T.dmg||0,rate:T.rate||0,range:T.range||0,splash:T.splash||0,slow:T.slow||0,slowT:T.slowT||0,burn:T.burn||0,burnT:T.burnT||0,chain:T.chain||0,income:T.income||0,
+  air:T.air,detect:T.detect,speed:T.speed||20,pierce:0,trap:0,puddle:0,cluster:0,stun:0,freeze:0,shred:0,chainSplash:0,multi:1,pierceArmor:0,airMul:T.airMul||1,buffRate:T.buffRate||0,buffRange:0,buffDmg:0,interest:0};
+  const L=lvl-1;s.dmg*=1+.5*L;s.rate*=1+.12*L;s.range*=1+.08*L;s.splash*=1+.08*L;s.burn*=1+.5*L;s.income=Math.round(s.income*(1+.65*L));s.slow=Math.min(.7,s.slow*(1+.12*L));s.buffRate*=1+.2*L;
+  if(lvl>=4&&br>=0){const b=T.br[br];if(b.mul)for(const m in b.mul)s[m]*=b.mul[m];for(const m of ['pierce','trap','puddle','cluster','stun','freeze','shred','chainSplash','multi','pierceArmor','interest','buffRange','buffDmg'])if(b[m]!=null)s[m]=b[m];
+    if(b.chain)s.chain=b.chain;if(b.slow){s.slow=b.slow;s.slowT=b.slowT}if(b.range&&!s.range)s.range=b.range}
+  return s}
+function upCost(k,lvl,mod){return Math.round(TW[k].cost*UPC[lvl]*(mod==='radin'?1.5:1))}
+function buildCost(k,mod){return Math.round(TW[k].cost*(mod==='radin'?1.5:1))}
+
+// ---------- Ennemis ----------
+// hp, armor (blindage retiré à chaque coup), spd (m/s), bite (parts de gâteau mangées), gold (sucre gagné), size, fly, camo (ninja), heal, regen, split
+const ENEMIES={
+ fourmi:    {name:'Fourmi ouvrière',ic:'🐜',hp:30,spd:2.3,bite:1,gold:4,size:.55,col:'#d0412e',col2:'#7a1f16',v:4,from:1,desc:'La fourmi de base. Elle adore le gâteau.'},
+ coureuse:  {name:'Fourmi coureuse',ic:'💨',hp:18,spd:4.3,bite:1,gold:4,size:.45,col:'#ff8a3d',col2:'#a8501a',v:4,from:2,desc:'Petite et très rapide.'},
+ soldat:    {name:'Fourmi soldat',ic:'🛡️',hp:85,armor:3,spd:1.9,bite:2,gold:8,size:.72,col:'#6a3420',col2:'#2b1510',v:10,from:4,desc:'Grosse tête, blindage léger (−3 par coup).'},
+ guepe:     {name:'Guêpe gourmande',ic:'🐝',hp:34,spd:3.3,bite:2,gold:7,size:.55,fly:1,col:'#ffd23f',col2:'#2b1d4f',v:7,from:5,desc:'Vole tout droit vers le gâteau ! Seules certaines tours la touchent.'},
+ coccinelle:{name:'Coccinelle infirmière',ic:'🐞',hp:80,spd:2,bite:1,gold:10,size:.66,heal:7,col:'#e8322e',col2:'#1a1a1a',v:11,from:7,desc:'Soigne les insectes autour d’elle. À éliminer en premier !'},
+ ninja:     {name:'Fourmi ninja',ic:'🥷',hp:42,spd:3.1,bite:1,gold:8,size:.5,camo:1,col:'#4a4a70',col2:'#1a1a2a',v:8,from:8,desc:'Invisible pour les tours, sauf près d’un joueur, d’une Boîte à Musique ou d’un Lance-Fusées.'},
+ millepatte:{name:'Mille-pattes',ic:'🐛',hp:150,spd:1.7,bite:3,gold:12,size:.8,split:'bebe',splitN:3,col:'#9be564',col2:'#4a8a2a',v:16,from:9,desc:'Se sépare en 3 bébés quand il est battu.'},
+ bebe:      {name:'Bébé mille-pattes',ic:'🐛',hp:26,spd:3,bite:1,gold:2,size:.4,col:'#c8f59a',col2:'#6aa83a',v:3,from:99,desc:'Petit, rapide, sort d’un mille-pattes.'},
+ scarabee:  {name:'Scarabée blindé',ic:'🪲',hp:230,armor:8,spd:1.35,bite:3,gold:16,size:.95,col:'#2fae8a',col2:'#16604a',v:20,from:11,desc:'Très gros blindage (−8 par coup). Utilise le Grill ou le Perce-blindage.'},
+ limace:    {name:'Limace caramel',ic:'🐌',hp:340,spd:1.05,bite:4,gold:20,size:1,regen:6,col:'#e8a25a',col2:'#a8642a',v:24,from:14,desc:'Lente, énorme, et elle se régénère.'},
+ reine:     {name:'Reine Fourmi',ic:'👑',hp:2600,armor:4,spd:.75,bite:10,gold:180,size:2,boss:1,spawn:'fourmi',spawnT:3.5,col:'#b03a7a',col2:'#4a103a',v:0,from:99,desc:'BOSS : pond des fourmis en marchant.'},
+ frelon:    {name:'Frelon géant',ic:'🐝',hp:1500,spd:1.5,bite:6,gold:180,size:1.7,boss:1,fly:1,dive:1,col:'#ff9a1a',col2:'#2b1d4f',v:0,from:99,desc:'BOSS volant : pique les tours et les endort 2 s.'},
+ bousier:   {name:'Roi Bousier',ic:'🪲',hp:4200,armor:6,spd:.65,bite:15,gold:250,size:2.2,boss:1,charge:1,col:'#3a4aa8',col2:'#1a2050',v:0,from:99,desc:'BOSS final : pousse une boule de sucre et charge par moments. Insensible au ralentissement pendant la charge.'},
+};
+const EK=Object.keys(ENEMIES);EK.forEach((k,i)=>ENEMIES[k].i=i);
+const hpMul=n=>1+.12*(n-1)+.0085*(n-1)*(n-1);
+
+// ---------- Cartes ----------
+// Grille 26 × 17 cases de 2 m. Les chemins sont des listes de virages [x,y] (case), du nid jusqu'au gâteau (dernier point).
+const GW=26,GH=17,CELL=2;
+const MAPS=[
+ {id:'cuisine',name:'Table de cuisine',ic:'🍽️',desc:'Une nappe à carreaux, un seul chemin qui serpente. Parfait pour commencer.',stars:1,
+  ground:'#fff6e6',g2:'#ff9a9a',pat:'nappe',path:'#f0c987',pathE:'#b9824a',sky:['#ffe3c0','#fff6ea'],outer:'#c98d5a',
+  paths:[[[0,2],[11,2],[11,5],[4,5],[4,12],[9,12],[9,9],[16,9],[16,3],[22,3],[22,12],[17,12],[17,14]]],decor:['tasse','sucrier','cerise','biscuit','theiere','fourchette'],nDecor:17},
+ {id:'jardin',name:'Pique-nique au jardin',ic:'🧺',desc:'Deux fourmilières, deux chemins qui se rejoignent avant le gâteau.',stars:2,
+  ground:'#92d96c',g2:'#84cf5e',pat:'herbe',path:'#d9a066',pathE:'#a8743a',sky:['#9fe0ff','#e8f8ff'],outer:'#6fbf4a',
+  paths:[[[0,2],[8,2],[8,6],[3,6],[3,11],[9,11],[9,8],[12,8],[12,14]],[[25,3],[17,3],[17,7],[22,7],[22,11],[15,11],[15,8],[12,8],[12,14]]],decor:['fleur','champi','arbre','pierre','fleur'],nDecor:22},
+ {id:'anniv',name:'Fête d’anniversaire',ic:'🎉',desc:'Un très long chemin entre les cadeaux. Beaucoup de place pour construire.',stars:1,
+  ground:'#ffe4f2',g2:'#ffd2ea',pat:'confettis',path:'#fff0a8',pathE:'#e0b040',sky:['#ffd0ec','#fff0fa'],outer:'#e8a0c8',
+  paths:[[[0,1],[23,1],[23,5],[2,5],[2,9],[23,9],[23,13],[12,13],[12,15]]],decor:['cadeau','ballon','bougie','cadeau','chapeau'],nDecor:12},
+ {id:'plage',name:'Plage de sucre',ic:'🏖️',desc:'Une mer de soda d’un côté. Les guêpes arrivent tout droit par les airs !',stars:2,
+  ground:'#ffeab8',g2:'#ffe29a',pat:'sable',path:'#e8c48a',pathE:'#b8945a',sky:['#7fd6ff','#e0f6ff'],outer:'#4ab8ff',water:[[21,0,25,16]],
+  paths:[[[3,0],[3,6],[10,6],[10,2],[16,2],[16,11],[8,11],[8,15]]],decor:['chateau','parasol','coquillage','palmier'],nDecor:14},
+ {id:'foret',name:'Forêt de sucettes',ic:'🍭',desc:'Deux chemins qui arrivent de chaque côté du gâteau, au milieu de la forêt.',stars:3,
+  ground:'#c6f0a0',g2:'#b8e890',pat:'herbe',path:'#c98d5a',pathE:'#8a5a2a',sky:['#ffc8e8','#fff0f8'],outer:'#9ad870',
+  paths:[[[0,2],[7,2],[7,6],[2,6],[2,13],[9,13],[9,8],[13,8]],[[25,14],[18,14],[18,10],[23,10],[23,3],[16,3],[16,8],[13,8]]],decor:['sucette','canne','champi','guimauve','sucette'],nDecor:22},
+ {id:'grotte',name:'Grotte de chocolat',ic:'🍫',desc:'De nuit, trois tunnels et des cristaux de sucre qui brillent. Pour les experts !',stars:3,night:1,
+  ground:'#7a5440',g2:'#6e4a38',pat:'roche',path:'#a8744a',pathE:'#5a3418',sky:['#1a1030','#3a2050'],outer:'#3a2418',
+  paths:[[[0,3],[5,3],[5,9],[9,9],[9,13],[13,13]],[[13,0],[13,4],[10,4],[10,6],[16,6],[16,9],[13,9],[13,13]],[[25,12],[21,12],[21,3],[18,3],[18,11],[15,11],[15,13],[13,13]]],decor:['cristal','stalag','champi','cristal','rocher'],nDecor:18},
+];
+
+// ---------- Modes, difficultés, modificateurs ----------
+const MODES=[
+ {id:'classic',name:'Défense',ic:'🎂',desc:'Tenez toutes les vagues (un boss toutes les 10) et gardez au moins une part de gâteau !'},
+ {id:'infini', name:'Infini',ic:'♾️',desc:'Des vagues sans fin, de plus en plus fortes. Jusqu’où irez-vous ? Record de vague.'},
+ {id:'ruee',   name:'Ruée',ic:'⏩',desc:'Une vague toutes les 20 s, sans attendre la fin de la précédente. Sucre ×1,5.'},
+ {id:'heros',  name:'Héros',ic:'🦸',desc:'Aucune tour : seulement vos spatules et vos super-pouvoirs. Améliorez vos héros à l’Atelier et tenez toutes les vagues !'},
+ {id:'sandbox',name:'Bac à sable',ic:'🧪',desc:'Sucre illimité, gâteau invincible, toutes les tours. Choisis la vague et teste tout.'},
+];
+const DIFFS=[{name:'Facile',ic:'🙂',hp:.72,gold:1.15,cake:30,spd:1},{name:'Normal',ic:'😎',hp:1,gold:1,cake:20,spd:1},{name:'Difficile',ic:'😤',hp:1.35,gold:.92,cake:15,spd:1.05},{name:'Cauchemar',ic:'😱',hp:1.8,gold:.85,cake:10,spd:1.12}];
+const MODS=[
+ {id:'none',   name:'Aucun',            ic:'—', desc:'Partie normale.'},
+ {id:'geantes',name:'Fourmis géantes',  ic:'🦣',desc:'Tous les insectes sont deux fois plus gros : +60 % de vie, 15 % plus lents, +30 % de sucre.'},
+ {id:'turbo',  name:'Turbo',            ic:'⚡',desc:'Les insectes vont 35 % plus vite.'},
+ {id:'essaim', name:'Essaim',           ic:'🐜',desc:'Deux fois plus d’insectes, mais ils ont 45 % de vie en moins.'},
+ {id:'nuit',   name:'Nuit noire',       ic:'🌙',desc:'Il fait nuit : seules les tours et les héros éclairent le terrain.'},
+ {id:'riche',  name:'Pluie de sucre',   ic:'🍬',desc:'Tout le sucre gagné est doublé.'},
+ {id:'radin',  name:'Tours chères',     ic:'💸',desc:'Les tours et leurs améliorations coûtent 50 % de plus.'},
+ {id:'boss',   name:'Boss-rush',        ic:'👑',desc:'Un boss toutes les 5 vagues !'},
+];
+
+// ---------- Vagues ----------
+function waveBoss(n,cfg){const W=cfg.cust.waves,m=cfg.mode;
+  if((m==='classic'||m==='heros')&&n===W)return 'bousier';
+  const every=cfg.cust.mod==='boss'?5:10;if(n%every)return null;
+  const cyc=['reine','frelon','bousier'];return cyc[(n/every-1)%3]}
+// composition d'une vague (même résultat chez tout le monde grâce à la graine)
+function makeWave(n,cfg,nNests){
+  const R=mulberry((cfg.seed|0)+n*7919);const mod=cfg.cust.mod;
+  const list=EK.filter(k=>ENEMIES[k].from<=n);
+  let budget=(26+n*14+Math.pow(n,1.6)*2.4)*(mod==='essaim'?2:1)*(cfg.mode==='ruee'?.75:1)*(cfg.mode==='heros'?1:1);
+  const groups=[];const boss=waveBoss(n,cfg);
+  if(boss){groups.push({k:boss,c:1,gap:0,at:5,nest:Math.floor(R()*nNests)});budget*=.5}
+  let theme=null;if(!boss&&n>=6&&n%5===0)theme=['coureuse','guepe','soldat','ninja','coccinelle'][Math.floor(R()*5)];
+  if(theme&&!list.includes(theme))theme=null;
+  const fresh=list.filter(k=>ENEMIES[k].from===n);
+  let t=0;
+  if(fresh.length){const k=fresh[0],v=ENEMIES[k].v;const c=Math.max(3,Math.round(budget*.25/v));groups.push({k,c,gap:.9,at:1,nest:0});budget-=c*v;t=c*.9*.5}
+  while(budget>3&&groups.length<9){
+    let k;if(theme&&R()<.55)k=theme;else{let tot=0;const w=list.map(k=>{const e=ENEMIES[k];let x=k==='fourmi'?Math.max(.6,3-n*.12):1;if(e.from>=n-4)x+=1;tot+=x;return x});let r=R()*tot;k=list[0];for(let i=0;i<list.length;i++){r-=w[i];if(r<=0){k=list[i];break}}}
+    const v=ENEMIES[k].v;let c=Math.max(1,Math.round(budget*(.22+R()*.3)/v));if(c*v>budget+v)c=Math.max(1,Math.ceil(budget/v));budget-=c*v;
+    const g=(k==='coureuse'||k==='bebe'?.32:k==='scarabee'||k==='limace'?1.5:k==='millepatte'?1.1:.62)*Math.max(.45,1-n*.014);
+    groups.push({k,c,gap:g,at:r1(t),nest:Math.floor(R()*nNests)});t+=c*g*(.35+R()*.45)+R()*2}
+  return groups}
+function waveSummary(groups){const o={};for(const g of groups)o[g.k]=(o[g.k]||0)+g.c;return o}
+
+// ---------- Atelier du héros (améliorations du personnage) ----------
+const HERO=[
+ {id:'spatule',name:'Spatule renforcée',ic:'🥄',desc:'+40 % de dégâts de spatule.',costs:[60,110,180,280,420]},
+ {id:'bottes', name:'Baskets turbo',    ic:'👟',desc:'+9 % de vitesse de course.',costs:[50,100,170]},
+ {id:'super',  name:'Super-pouvoir',    ic:'🌈',desc:'Pluie de Dragées : +30 % de dégâts et recharge 12 % plus rapide.',costs:[90,160,260,400]},
+ {id:'aimant', name:'Aimant à sucre',   ic:'🧲',desc:'Ramasse le sucre de plus loin (+1,5 m).',costs:[30,60,100]},
+];
+const HEROS_MODE_MAX=8;// en mode Héros, chaque amélioration va jusqu'au niveau 8
+
+// ---------- Sauvegarde (BILIBA.storage, préfixé « tours-bonbons_ ») ----------
+const DEF_SEL={mode:'classic',map:'cuisine',diff:1,skin:'kofi',
+  cust:{waves:25,start:250,prep:25,auto:true,bots:true,botN:1,botLv:1,unlock:false,refund:70,cake:0,mod:'none',hero:true,early:true},
+  set:{name:'',vol:.8,mus:.5,fs:true,hints:true,shake:true,zoom:1,ranges:true}};
+const sel=JSON.parse(JSON.stringify(DEF_SEL));
+try{const s=store.getJSON('sel',null);if(s){for(const k of ['mode','map','diff','skin'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}
+if(!SKINS.some(s=>s.id===sel.skin))sel.skin='kofi';if(!MAPS.some(m=>m.id===sel.map))sel.map='cuisine';if(!MODES.some(m=>m.id===sel.mode))sel.mode='classic';if(!DIFFS[sel.diff])sel.diff=1;if(!MODS.some(m=>m.id===sel.cust.mod))sel.cust.mod='none';
+const saveSel=()=>store.setJSON('sel',sel);
+const STATS={games:0,wins:0,kills:0,swats:0,waves:0,towers:0,xp:0,bestInf:0,bestRuee:0,wonMaps:{}};
+try{Object.assign(STATS,store.getJSON('stats',{})||{})}catch(e){}
+const saveStats=()=>store.setJSON('stats',STATS);
+const level=()=>1+Math.floor(Math.sqrt(STATS.xp/150));

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a6a98"/><stop offset="1" stop-color="#ffb07a"/></linearGradient>
+  </defs>
+  <rect width="280" height="160" fill="url(#sky)"/>
+  <rect y="118" width="280" height="42" fill="#3aa8ff"/>
+  <g stroke="#2b1d4f" stroke-width="3" stroke-linejoin="round">
+    <!-- île -->
+    <path d="M20 124 Q140 100 262 124 L262 132 L20 132 Z" fill="#ffe2a0"/>
+    <path d="M44 120 Q140 104 238 120 L238 124 L44 124 Z" fill="#8fd86a"/>
+    <!-- maison + toit -->
+    <rect x="58" y="84" width="40" height="36" fill="#ffd6e7"/>
+    <rect x="54" y="78" width="48" height="8" fill="#ff6b6b"/>
+    <rect x="66" y="92" width="10" height="10" fill="#9fdcff"/><rect x="82" y="92" width="10" height="10" fill="#9fdcff"/>
+    <!-- tornade -->
+    <path d="M150 34 L214 34 L200 52 L172 52 Z" fill="#b8c0d8"/>
+    <path d="M172 52 L200 52 L192 72 L176 72 Z" fill="#9aa8c8"/>
+    <path d="M176 72 L192 72 L188 92 L180 92 Z" fill="#b8c0d8"/>
+    <path d="M180 92 L188 92 L186 112 L182 112 Z" fill="#9aa8c8"/>
+    <!-- météore -->
+    <path d="M232 14 L252 30" stroke="#ffd23f" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="226" cy="10" r="0" fill="none"/>
+    <circle cx="256" cy="34" r="9" fill="#ff7a1a"/>
+    <!-- Kofi qui court -->
+    <rect x="118" y="98" width="12" height="16" rx="4" fill="#22a447"/>
+    <circle cx="124" cy="90" r="8" fill="#3b2416"/>
+    <rect x="128" y="98" width="6" height="11" rx="2" fill="#e8322e"/>
+    <path d="M120 114 l-6 8 M128 114 l6 8" stroke-width="4"/>
+  </g>
+  <path d="M117 88 q-3 8 -2 12 M131 88 q3 8 2 12" stroke="#141414" stroke-width="3" fill="none"/>
+  <text x="140" y="152" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="26" fill="#ffd23f" stroke="#2b1d4f" stroke-width="3" paint-order="stroke">CATAS<tspan fill="#ff5fa2">TROUF</tspan></text>
+</svg>
