@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BilIbA — Arcade Pop (Clair & Sombre)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+  <script>
+    try {
+      const t = localStorage.getItem('biliba_arcade_theme');
+      if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <!-- ==================== TOP BAR ==================== -->
+    <header class="topbar">
+      <div class="top-left">
+        <a class="brand-badge" href="#" id="brandHome" aria-label="BilIbA Accueil">
+          <span class="brand-dot"></span> BilIbA
+        </a>
+        <nav class="nav-pills" role="tablist" aria-label="Navigation principale">
+          <button class="nav-pill active" data-view="games" role="tab" aria-selected="true">Jeux</button>
+          <button class="nav-pill" data-view="ranks" role="tab" aria-selected="false">Classement &amp; Défis</button>
+        </nav>
+      </div>
+
+      <div class="top-right">
+        <div class="theme-switch" role="group" aria-label="Choisir le thème">
+          <button class="theme-opt active" id="themeLight" data-theme-set="light" aria-pressed="true">☀ Clair</button>
+          <button class="theme-opt" id="themeDark" data-theme-set="dark" aria-pressed="false">☾ Sombre</button>
+        </div>
+
+        <button class="acct-btn" id="btnAccount" aria-haspopup="dialog">Créer un compte / Connexion</button>
+
+        <a class="btn-mini" href="../">Hub officiel ↗</a>
+      </div>
+    </header>
+
+    <!-- ==================== VIEW 1: JEUX + SALON EXPRESS ==================== -->
+    <main class="view active" id="view-games">
+      <div class="bento">
+        <section class="left-col">
+          <article class="spotlight" id="spotlight">
+            <div class="spot-copy">
+              <div>
+                <div class="spot-kicker" id="spotKicker"></div>
+                <h1 class="spot-title" id="spotTitle"></h1>
+                <p class="spot-desc" id="spotDesc"></p>
+                <div class="mode-pills" id="spotModes" aria-label="Modes de jeu"></div>
+              </div>
+              <div class="spot-actions">
+                <button class="btn-play" id="btnPlay">▶ <span id="btnPlayText">Jouer</span></button>
+                <button class="btn-sec" id="btnQuickHost">+ Créer un salon</button>
+              </div>
+            </div>
+            <div class="spot-art" id="spotArt"></div>
+          </article>
+
+          <div>
+            <div class="shelf-head">
+              <div class="shelf-left">
+                <span class="grid-label">Choisir un jeu</span>
+                <div class="filter-row" id="filterRow">
+                  <button class="filter-chip active" data-filter="all">Tous (6)</button>
+                  <button class="filter-chip" data-filter="p2p">Multi P2P</button>
+                  <button class="filter-chip" data-filter="fps">FPS</button>
+                  <button class="filter-chip" data-filter="fun">Fun &amp; Course</button>
+                </div>
+              </div>
+              <span class="grid-hint">← → naviguer · Double-clic lancer</span>
+            </div>
+            <div class="games-grid" id="gamesGrid"></div>
+          </div>
+        </section>
+
+        <aside class="right-col">
+          <div class="box box--salon">
+            <div class="box-head">
+              <span class="box-title">Salon Express</span>
+              <span class="chip" id="salonBadge">Solo</span>
+            </div>
+            <div id="salonBody"></div>
+          </div>
+
+          <div class="box">
+            <div class="box-head">
+              <span class="box-title">Amis en ligne</span>
+              <span class="chip">4 actifs</span>
+            </div>
+            <div class="friends-list" id="friendsList"></div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- ==================== VIEW 2: CLASSEMENT & DÉFIS ==================== -->
+    <section class="view" id="view-ranks" aria-label="Classement et défis">
+      <div class="ranks-grid">
+        <div class="box">
+          <div class="box-head">
+            <span class="box-title">Classement BilIbA</span>
+            <div class="filter-row" id="rankTabs">
+              <button class="filter-chip active" data-rk="global">Global</button>
+              <button class="filter-chip" data-rk="cs">CS:Source</button>
+              <button class="filter-chip" data-rk="rb">Roulé-Boulé</button>
+              <button class="filter-chip" data-rk="tt">Turbo Tacot</button>
+              <button class="filter-chip" data-rk="bp">Bouée Prout</button>
+            </div>
+          </div>
+          <table class="rank-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Joueur</th>
+                <th>Badge</th>
+                <th>Victoires</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody id="rankBody"></tbody>
+          </table>
+        </div>
+
+        <div class="box">
+          <div class="box-head">
+            <span class="box-title">Défis du jour</span>
+            <span class="chip">2 / 4</span>
+          </div>
+          <div class="quest-list" id="questList"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== ACCOUNT MODAL ==================== -->
+  <div class="modal-backdrop" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="acctModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="acctModalTitle">Compte BilIbA</h2>
+        <button class="modal-close" id="btnCloseAccount" aria-label="Fermer">✕</button>
+      </div>
+      <div id="accountModalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="games-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

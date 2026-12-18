@@ -1,0 +1,3 @@
+# Fichiers de main qu'une PR a le droit de supprimer (un chemin par ligne).
+# Toute autre suppression est bloquée par tools/biliba-check.js.
+# Vide ce fichier une fois la PR fusionnée.

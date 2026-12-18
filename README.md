@@ -1,0 +1,336 @@
+# Biliba — Menu Arcade Pop (Clair & Sombre) • CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique Multi P2P (`v28.19`)
+
+> **Plateforme Multi-Jeux WebGL 3D en ligne** — Accès officiel exclusivement sur **`https://loubafritz.github.io/biliba/`** (Menu **Arcade Pop** épuré avec thèmes **Clair & Sombre** et vignettes SVG animées, architecture modulaire, vue **Classement & Défis**, **Salon Multi P2P / Relais Cloud** temps réel cross-réseau, invitations d'amis 1-clic, comptes joueurs sans email synchronisés en temps réel et accès direct à tous les jeux Biliba !).
+
+- **Version actuelle** : `v28.19` (*Travail à plusieurs IA sans rien casser : jeux plugins games/ et garde-fou automatique*).
+- **Site officiel** : `https://loubafritz.github.io/biliba/`
+- **Dépôt GitHub** : `Loubafritz/biliba`
+- **Modules inclus (tous 100 % compatibles avec le Salon Multi de Biliba)** :
+  - **Domaine Officiel & Portail Optionnel (`#hubDomainGate`, `#hubSecurityGate`)** : exécution restreinte exclusivement à `https://loubafritz.github.io`, accès direct au Hub par défaut.
+  - **Nouveau Menu Arcade Pop (`#gameHub`, `window.HUB_AP`) — Thèmes Clair & Sombre** : design Neo-Brutalist Arcade (polices *Space Grotesk*, *Plus Jakarta Sans*, *JetBrains Mono*, fond tramé, **vignettes vectorielles SVG animées au survol/sélection zéro image IA**), 2 vues (`Jeux` + `Classement & Défis`), sélecteur **☀ Clair / ☾ Sombre** (`localStorage['biliba_arcade_theme']`), Spotlight dynamique, contour de carte à la couleur du jeu, navigation clavier (`←` `→` `Entrée`, double-clic), Salon Multi P2P + Relais Cloud temps réel, **Personnes connectées** (`Invité` pour les visiteurs sans compte) avec bouton `📩 Inviter`, Comptes Biliba sans email ni `#ID` visible & Panel Admin.
+  - **Vérificateur de MÀJ (`window.HUB_UPDATER`, `#hubUpdateBanner`)** : vérifie automatiquement `version.json` sur `Loubafritz/biliba` et affiche le bandeau de mise à jour dès qu'une nouvelle version est publiée.
+  - **Counter-Strike: Source (`cs-source/cs-engine.js`)** : WebGL 2 (fallback WebGL 1) + Shadow Map 2048×2048 PCF 3×3 + Ciel volumétrique + post-processing HDR/Bloom/FXAA/MSAA/Godrays + rigging hiérarchique 3D des armes + fumée de canon, douilles/impacts augmentés, No-Scope (`⚡NS`) & Wallbang (`🧱WB`), MVP enrichis + **8 Modes** dont **🌙 Scoutzknivez** & **📦 Cache-Cache (Prop Hunt)** + détection Perf auto 2 s + Web Audio API + WebRTC P2P + Relais Cloud (2–8 humains, bots réglables, Free-Cam Spectateur / Caster).
+  - **Roulé-Boulé 3D Online — Nouveau Fall Guys 3D (`ROULE_BOULE` / `RB_NET` / `#rbRoot` / `roule-boule/hub.html`)** : Three.js r128 chargé à la demande en sandbox isolée (`window.__RB_LS__`) + **15 Cartes** + **6 Modes** + agrippe, plonge, rattrapage aux rebords, émotes `1/2/3`, garde-robe (**skin 🟢 Kofi 3D gratuit avec locs + sac rouge + accès rapide 1-clic**), 12 succès, musique & SFX procéduraux + **Multi P2P Online 2–8 humains (`RB_NET`)** avec physique locale Client-Autoritaire 60 FPS (zéro rollback), toggle `🤖 Bots IA ON/OFF` Hôte, pseudos 3D flottants, pause Client indépendante (`#rbClientPause`) et synchronisation des victoires/qualifications vers le compte & Classement Biliba !
+  - **Turbo Tacot 3D Online (`TURBO_TACOT` / `TT_NET` / `turbo-tacot/index.html`)** : Three.js + Cannon-es Physique 3D chargé à la demande en sandbox isolée + **4 Circuits** dont **❄️ Glace-Néon Nocturne** + **Fantôme du Record du Hub** & HUD Δ temps réel + transport WebRTC P2P temps réel (physique locale 120 Hz, zéro rollback, Grand Prix 2–8 joueurs).
+  - **Bouée Prout 3D Online (`BOUEE_PROUT` / `BP_NET` / `bouee-prout/index.html`)** : Three.js 3D chargé à la demande et optimisé 60–144 FPS + rochers de *Les Rochers* 100 % passables + **skin 🟢 Kofi 3D jouable (locs + sac rouge, persistant & synchronisé en Multi P2P)** + **comparaison live au Record du Hub (`#bpWrPill`)** + mode Coop Multi P2P 2–8 joueurs sur la même bouée (prédiction locale 120 Hz + pause Client indépendante).
+  - **Guimauves en bagarre Online (`GUIMAUVES` / `GM_NET` / `#gmRoot` / `guimauves/hub.html`)** : brawler 3D physique sur 4 arènes avec skin Kofi, désormais jouable en **Solo ou Multi P2P 2–4 joueurs** depuis le Salon Biliba (pseudos 3D flottants, physique Hôte 30 Hz, toggle `🤖 Bots IA ON/OFF`, skins synchronisés). *(La copie solo autonome `guimauves/index.html` reste intacte.)*
+  - **Panique en Cuisine Online (`PANIQUE_CUISINE` / `PC_BRIDGE` / `#pcRoot` / `panique-cuisine/index.html`)** : jeu de cuisine coopératif 3D (Three.js r128) avec **Mode Campagne sur 8 cuisines** débloquées par les étoiles (*Bistrot Tranquille*, *Plateau Tournant*, *Banquise Givrée*, *Rafiot Tangueur*, *Camion à Frites* qui freine, *Cuisine Lunaire* en gravité réduite, *Resto Hanté* aux comptoirs fantômes, *Fête Foraine* aux passerelles mobiles) + **🥊 Arène Versus 2v2** (Rouges contre Bleus). 11 recettes (pâtes en casserole, soupe en marmite, pizza au four…), **lancer d'ingrédients**, **feu qui se propage & extincteur**, **assiettes sales à laver**, **combos**, **Commis IA** 0/1/2 (plonge, pompier, préparation anticipée), **garde-robe** (chapeaux & tabliers achetés avec les pièces), émotes `1/2/3`, **manette**, skin **🟢 Kofi 3D**, menus au style Roulé-Boulé et **Multi P2P 2–4 chefs** (Hôte autoritaire 60 Hz, déplacement local côté Client). Records, étoiles et défis synchronisés dans le Classement Biliba.
+  - **🎶 Kofi Rythmique Online (`KOFI_RYTHMIQUE` / `KR_NET` / `#krRoot` / `kofi-rythmique/index.html`)** : jeu de rythme 2D (canvas) où l'on appuie en cadence sur 4 pistes (`←` `↓` `↑` `→` ou `D` `F` `J` `K`, tactile, manette) pour faire danser **Kofi** (visage marron foncé, tenue verte, locs à perles, sac à dos rouge, 4 tenues). **Musique 100 % procédurale Web Audio** (aucun fichier audio, aucun droit d'auteur) : 5 styles originaux (Coupé-décalé, Highlife, Afrobeat, Zouk, Électro turbo) + **Morceau Surprise 🎲**, partition générée depuis la mélodie (4 difficultés, notes longues, doubles), combos, **🔥 Fièvre x2**, records par morceau et difficulté, calibrage du décalage audio. **Modes : Solo, ⚔️ Duel écran partagé et 🌐 Multi P2P 2–8 joueurs** via le Salon Biliba (l'Hôte choisit le morceau, notation locale, classement en direct et mini-Kofi des amis sur scène).
+  - **Breachline** : accessible directement depuis la grille du menu Arcade Pop (`./breachline/`).
+  - **Fall Guys 3D Classic — Ancien (`FGWebGL`, `👑 ADMIN ONLY`)** : conservé visible dans le menu Biliba avec toutes ses fonctionnalités (`v28.0` — 13 Épreuves XL, Équipes 2v2, Podium 3D, Boutique Couronnes), **accessible uniquement aux Administrateurs** (verrouillé dans l'UI et contrôlé en JS dans `ARCADE_HUB.launchFallGuys()`).
+- **Dernière mise à jour** : `v28.19` (**Travail à plusieurs IA sans rien casser : jeux plugins games/ et garde-fou automatique**).
+
+---
+
+## ⚠️ Règles impératives pour la prochaine IA (Contrat de continuité)
+
+> 🤝 **Plusieurs IA travaillent sur ce dépôt en parallèle.** Lis d'abord [`AGENTS.md`](AGENTS.md) (chargé automatiquement par Claude via `CLAUDE.md`) : toujours repartir de `main` à jour, jamais de réécriture complète d'un fichier depuis une vieille copie, et `node tools/biliba-check.js --base origin/main` doit être ✅ avant toute PR (la CI **Biliba Guard** bloque sinon).
+>
+> 🎮 **Nouveau jeu ?** Crée simplement un dossier `games/<id>/` (voir [`games/README.md`](games/README.md)) : le hub le découvre tout seul, sans toucher à `index.html`, `hub/` ou `cs-source/`, et sans changer la version.
+
+Avant toute modification du cœur du projet, **respecte strictement ces 7 règles** :
+
+1. **Incrémenter `GAME_VERSION` à chaque modification** :
+   - Utiliser `node tools/bump-version.js vXX.Y "Titre"` qui met tout à jour d'un coup : `const GAME_VERSION = 'vXX.Y';` (`cs-source/cs-engine.js`), `UNLOCKED_TITLE` & `LOCAL_VER` (`hub/hub-controller.js`), `#pauseMapLabel`, `.ap-ver-tag`, `.fg-logo` (`index.html`), `version.json` et `README.md`, puis publier la **GitHub Release** correspondante.
+2. **Mettre à jour ce `README.md` et `version.json` à chaque version** :
+   - Ajouter une entrée dans le **Journal des versions (Changelog)** sans divulguer aucune information privée (mots de passe, règles internes d'administration, URL de base de données).
+3. **Ne JAMAIS écrire de mot de passe ou secret en clair dans `index.html`, `hub/`, `cs-source/`, `version.json`, `README.md` ou les Releases GitHub** :
+   - Conserver le bloc `/*__HUB_LOCK_CFG_START__*/const HUB_LOCK_DEFAULT = { ... };/*__HUB_LOCK_CFG_END__*/` chiffré (PBKDF2-HMAC-SHA256).
+4. **Préserver 100 % du Portail Sécurisé, du Hub BilIbA & de TOUS les Jeux 3D Online** :
+   - **Domaine Officiel & Portail Sécurisé (`#hubDomainGate` / `#hubSecurityGate` / `window.HUB_LOCK` / `#hubPwdModal`)** : exécution en ligne uniquement sur `https://loubafritz.github.io`, `<title>` furtif avant déverrouillage, `<body class="hub-locked">`, PBKDF2-HMAC-SHA256, watchdog anti-DevTools sans boucle infinie (`observer.takeRecords()`), blocage anti-bruteforce persistant, et `#bossOverlay` (`z-index: 250000`) au-dessus du portail pour `F9` Discret.
+   - **Hub BilIbA (`#gameHub`)** (`window.ACTIVE_GAME = 'hub'`), **layout plein écran**, **invitations d'amis 1-clic (`#hubInviteToast`)**, **Défis & Badges (`#hubChallengesSection`)**, **Compte unifié temps réel (`#hubAcctPill` / `#hubAcctModal` / `#hubBannedOverlay`)**, **Salon Multi P2P partagé** (ne pas appeler `NET.reset()` lors des transitions Hub ↔ CS ↔ Roulé-Boulé ↔ Fall Guys ↔ Turbo Tacot ↔ Bouée Prout tant que le salon est actif !), pseudo partagé, toast réseau global (`#globalNetToast`) et `F9` Mode Discret global.
+   - **Counter-Strike: Source (`cs-source/cs-engine.js`)** : maps ouvertes d'origine (`de_dust2`, `de_mirage`, `de_inferno`, etc.), rigging hiérarchique 3D des armes (`mat4TRS`), fumée de canon, No-Scope (`⚡NS`) & Wallbang (`🧱WB`), MVP enrichis, **8 modes** (dont `scoutz` & `prophunt` Cache-Cache), auto-perf 2 s respectant `gfxUserPinned`, skin Kofi, couronne de Louis, visualiseur de son Fortnite, `F5` 3e personne, surbrillance rouge ennemis, skin aléatoire par défaut, auto-export de profil, clic droit vendre, `Ctrl+Clic` drop, bouclier `Ctrl+D`, viseur AWP, fumigènes opaques, mécaniques utilitaires CS + Molotov, Ping 3D, Killcam, StatTrak™, Éditeur 3D Forge, Spectateur Pro & Free-Cam (`specCasterMode` + `SPEC_CASTER`).
+   - **Roulé-Boulé 3D Online (`roule-boule/hub.html`)** : `#rbRoot` (`z-index: 7500`), chargé à la demande via `fetch('roule-boule/hub.html')` avec `window.__RB_LS__`, 15 cartes, garde-robe + **skin Kofi 3D `HATS.kofi` + bouton rapide `#rbKofiBtn` + bot Kofi**, succès, moteur `window.RB_NET` Client-Autoritaire 60 FPS, toggle Bots IA ON/OFF, pause Client `#rbClientPause`, `RB_PROGRESS`, `ROULE_BOULE` + `window.RB_BRIDGE`, routage `NET` (`_rb`, `RB_EVENT`) et `CS_BRIDGE`. Ne pas casser la copie source standalone dans `roule-boule/index.html`.
+   - **Fall Guys 3D XL (Ancien — Admin Only)** : conservé dans le menu et **strictement réservé aux Administrateurs** (`isSessionAdmin()` dans `refreshAccountUI`, `refreshPartyUI` et `launchFallGuys`). Conserve toutes ses **13 Épreuves XL**, Grand Show & Tournoi Équipes 2v2/3v3/4v4, choix libre d'équipe, Podium 3D animé, Boutique Couronnes (`FG_CROWN_SHOP`), auto-perf 2 s, 4 Difficultés & Multi P2P.
+   - **Turbo Tacot 3D Online (`turbo-tacot/index.html`)** : `#ttRoot` (`z-index: 7500`), chargé à la demande via `fetch('turbo-tacot/index.html')` avec `window.__TT_LS__`, 4e circuit `neonice`, arches néon, Fantôme WR Hub & moteur `window.TT_NET`, `TURBO_TACOT` + `window.TT_BRIDGE`, routage `NET` (`_tt`, `TT_EVENT`) et `CS_BRIDGE`.
+   - **Bouée Prout 3D Online (`bouee-prout/index.html`)** : `#bpRoot` (`z-index: 7500`), chargé à la demande via `fetch('bouee-prout/index.html')` avec `window.__BP_LS__` incluant `boueeprout_skin`, correctif `buildRocks`, **personnage Kofi 3D `KOFI_DEF` + toggle `#bpKofiBtn` + synchro Multi P2P `SKIN`/`MENU_ROSTER`**, badge live WR Hub `#bpWrPill` + moteur `window.BP_NET` 120 Hz + `clientPaused`, `BOUEE_PROUT` + `window.BP_BRIDGE`, routage `NET` (`_bp`, `BP_EVENT`) et `CS_BRIDGE`.
+5. **Conserver l'architecture modulaire déployée sur GitHub Pages (`Loubafritz/biliba`)** :
+   - `index.html` (structure HTML légère), `hub/style.css`, `hub/hub-controller.js`, `cs-source/cs-engine.js`, `turbo-tacot/index.html`, `bouee-prout/index.html`, `roule-boule/hub.html` (+ `roule-boule/index.html`), `breachline/`, `guimauves/`, `panique-cuisine/` et `kofi-rythmique/`.
+6. **Maintenir la parité Solo / Hôte / Client P2P** sur tous les jeux (CS:Source, Roulé-Boulé 3D Online, Turbo Tacot 3D Online, Bouée Prout 3D Online & Fall Guys Classic Admin) et le lancement Hub (`HUB_LAUNCH` / `HUB_RETURN`).
+7. **Vérifier tous les scripts (`node tools/biliba-check.js --base origin/main`, qui inclut le `node --check`)** avant de pousser sur `Loubafritz/biliba` + publier la **GitHub Release** + vérifier GitHub Pages `HTTP 200`.
+
+---
+
+## 🔐 Portail Sécurisé & Comptes Temps Réel (`#hubSecurityGate`, `#hubAcctModal`, `#hubBannedOverlay`)
+
+- **Exécution En Ligne Uniquement (`#hubDomainGate`)** : BilIbA fonctionne exclusivement sur `https://loubafritz.github.io/biliba/`.
+- **Chiffrement PBKDF2-HMAC-SHA256 (10 000 itérations)** : comparaison en temps constant (`ctEqual`), sel aléatoire 128 bits, **zéro mot de passe stocké en clair**.
+- **Anti-Bruteforce & Mode Furtif** : avant déverrouillage, `<title>` affiche `Portail Sécurisé — Authentification` et `<body class="hub-locked">` masque intégralement le Hub et les jeux ; 5 tentatives erronées déclenchent un blocage progressif **30 s → 2 min → 5 min**.
+- **Synchronisation Temps Réel (`EventSource` SSE + fallback polling)** : toute modification de statut (suspension, suppression, changement de rôle ou de politique d'accès) est appliquée **immédiatement** sur tous les clients connectés sans recharger la page, avec expulsion instantanée hors partie et affichage de l'écran dédié `#hubBannedOverlay`.
+
+---
+
+## 🕹️ Hub BilIbA Unifié (`#gameHub`), Comptes & Salon Multi P2P
+
+- **Compte unifié dans BilIbA (`#hubAcctPill` & `#hubAcctModal`)** : Connexion / Création (Pseudo + Mot de passe sans email) / Profil unifié (ELO CS + Kills + K/D + 👑 Couronnes & 🏅 Qualifications Roulé-Boulé / Fall Guys + Records Turbo Tacot & Bouée Prout + Badges débloqués) / Export `.json` / Code `CSSP1` / Import / Auto-Export dossier (`PROFILE_AUTO_SYNC`).
+- **Hub Plein Écran, Invitations 1-Clic & Défis/Badges (`#hubChallengesSection`, `#hubInviteToast`)** : interface plein écran sans marges latérales vides, bouton `📩 Inviter` sur chaque joueur en ligne avec toast temps réel (Rejoindre / Refuser), et 6 Défis du jour communs aux jeux qui débloquent des badges équipables visibles dans le profil, la liste en ligne et le Classement.
+- **Salon Multi P2P partagé (`.hub-party-panel`)** : Créer un Salon (Public ou Code privé 4 chiffres), Rejoindre, Roster connecté avec badges de rang & ping, Chat du groupe, **alertes de départ/déconnexion temps réel (`LEAVE`, `PEER_LEFT`, `HOST_LEFT`, `beforeunload`, `#globalNetToast`)**. L'Hôte lance **Counter-Strike: Source**, **Roulé-Boulé 3D**, **Turbo Tacot 3D Online**, **Bouée Prout 3D Online** (ou l'ancien Fall Guys pour les Admins) et tous les potes suivent automatiquement (`HUB_LAUNCH` / `HUB_RETURN`) et jouent ensemble sans jamais perdre la room !
+
+### Bridges inter-jeux exposés sur `window`
+- **`window.HUB_LOCK`** *(gelé)* : `isUnlocked()`, `lockNow()`, `openPwdModal()`, `onPolicyUpdated()`
+- **`window.ACTIVE_GAME`** : `'hub' | 'cs' | 'rouleboule' | 'fallguys' | 'turbotacot' | 'boueeprout' | 'guimauves' | 'paniquecuisine' | 'kofirythmique'`
+- **`window.ARCADE_HUB`** : `openHub(notifyParty)`, `launchCS()`, `launchRouleBoule()`, `launchFallGuys()` *(Admin-only)*, `launchTurboTacot()`, `launchBoueeProut()`, `onHostLaunchedGame(ev)`, `onHostReturnedHub()`, `refreshAll()`, `refreshStats()`, `refreshAccountUI()`, `refreshPartyUI()`, `bumpChallenge(id, n)`, `refreshChallengesUI()`, `onIncomingInvite(inv)`
+- **`window.CS_BRIDGE`** : Navigation, Comptes unifiés, Invitations 1-clic (`sendInvite`, `clearMyInvite`, `setAccountBadge`, `showToast`), Salon P2P & Transport Multi (`broadcastHubEvent`, `sendToHostEvent`, `sendToPeerEvent`, `broadcastRbState`, `sendRbInputToHost`, `broadcastFgState`, `sendFgInputToHost`, `broadcastTtState`, `sendTtInputToHost`, `broadcastBpState`, `sendBpInputToHost`, `getConnectedPeers`).
+- **`window.RB_BRIDGE`** : `{ ROULE_BOULE, onHostInput, onHostEvent, onClientEvent, onClientState, onPeerLeft }`.
+- **`window.FG_BRIDGE`** : `{ FG, fgStats, FGSFX, onHostInput, onHostEvent, onClientEvent, onClientState, onPeerLeft }`.
+- **`window.TT_BRIDGE`** : `{ TURBO_TACOT, onHostInput, onHostEvent, onClientEvent, onClientState, onPeerLeft }`.
+- **`window.BP_BRIDGE`** : `{ BOUEE_PROUT, onHostInput, onHostEvent, onClientEvent, onClientState, onPeerLeft }`.
+- **`window.KR_BRIDGE`** : `{ KOFI_RYTHMIQUE, onHostInput, onHostEvent, onClientEvent, onClientState, onPeerLeft }` (entrées Client marquées `_kr`, événements `KR_EVENT`, `CS_BRIDGE.broadcastKrState` / `sendKrInputToHost`).
+- **`window.PC_BRIDGE`** : `{ PANIQUE_CUISINE, onHostInput, onHostEvent, onClientEvent, onClientState, onPeerLeft }` (entrées Client marquées `_pc`, événements `PC_EVENT`, `CS_BRIDGE.broadcastPcState` / `sendPcInputToHost`).
+
+---
+
+## 👑 Roulé-Boulé 3D Online — Nouveau Fall Guys Multi P2P (`#rbRoot`, `v28.3`)
+
+- **15 Cartes & 6 Modes** :
+  - **Courses** : *La Course des Marteaux*, *Le Tapis Infernal*, *Les Îles Volantes*, *La Banquise*, *Les Ventilateurs*.
+  - **Survie** : *La Marée Montante*, *Les Dalles Fondantes*, *La Toupie*, *Pluie de Boulets*, *La Patate Chaude*.
+  - **Points & Équipes** : *La Zone Dorée*, *Chasse aux Étoiles*.
+  - **Finales** : *Le Gland d'Or*, *Dernière Dalle*, *Toupie Folle*.
+  - **Contre-la-montre (Solo)** : fantôme & records par course.
+- **Physique, Garde-robe & Skin Kofi 3D** : saut avec coyote-time + jump-buffer, plongeon (`Maj`/`E`), agrippe (`F` / clic droit maintenu), rattrapage automatique aux rebords, émotes `1/2/3`, garde-robe (chapeaux + motifs + couleurs + **skin 🟢 Kofi 3D gratuit avec visage marron foncé, tenue verte, 13 locs 3D sculptées & sac à dos rouge**, accessible en 1 clic sur l'écran titre via `#rbKofiBtn` et dans la garde-robe + bot `Kofi`), 12 succès, musique & SFX WebAudio procéduraux, qualité auto-adaptative.
+- **100 % Multi P2P Online (`RB_NET`) compatible avec le Salon BilIbA** :
+  - **Physique Client-Autoritaire 60 FPS (Zéro Rollback)** : chaque Client simule sa boule localement à 60 FPS (pose envoyée à l'Hôte à 30 Hz via `_rb: 1`) ; l'Hôte arbitre les bots, dalles friables, boulets, étoiles, zone dorée, patate chaude, marée montante et qualifications (snapshots 25 Hz).
+  - **Toggle `🤖 Bots IA ON/OFF`** directement sur le menu de l'Hôte (partie complète à 24 boules avec bots ou duel 100 % humains entre potes !).
+  - **Pseudos 3D flottants lumineux** pour les amis en ligne (visibles jusqu'à 52 m, couronne `👑` pour Admins / Louis), synchronisation live de la garde-robe & du skin Kofi (`LOOK` / `SYNC_LOOK`), **pause locale Client indépendante (`#rbClientPause`)** qui ne fige jamais la partie, et remontée automatique des victoires/qualifications (`RB_PROGRESS`) vers le compte & Classement BilIbA !
+
+---
+
+## 🛟 Bouée Prout 3D Online — Parcours Coop Multi P2P (`#bpRoot`, `v28.3`)
+
+- **Base originale 100 % préservée + Correctif des rochers bloquants (`v25.0`) + Zéro Lag & Fix Pause Client (`v25.1`–`v25.2`) + Comparaison WR Live (`v28.0`) + Skin Kofi 3D (`v28.3`)** :
+  - Dans la section **Les Rochers**, `buildRocks(s)` conserve le slalom fun sur 9 rochers tout en garantissant mathématiquement un **couloir navigable `>= 8,3 m`** sur toute la rivière (vérifié par BFS 2D jusqu'à `7,70 m` de diamètre).
+  - **Personnage 🟢 Kofi 3D (`KOFI_DEF`, `#bpKofiBtn`)** : tenue verte, visage marron foncé, 13 locs 3D sculptées et sac à dos rouge placé en haut du dos, activable en 1 clic sur le menu (sauvegardé via `boueeprout_skin`) en Solo/Local et **synchronisé en Multi P2P** entre Hôte et Clients (`SKIN` / `MENU_ROSTER`).
+  - **Badge live de comparaison au Record du Hub (`#bpWrPill`)** : affiche le Record BilIbA en cours et ton écart Δ en direct, avec message dédié si tu le bats et progression du défi quotidien.
+  - **Physique Client prédite 120 Hz (`BP_NET.stepClientPhysicsStep`)** : le Client simule localement la bouée + réconciliation élastique douce (`1 - Math.exp(-7.5 * dt)`) vers l'Hôte (entrées Client 40 Hz, snapshots Hôte 33 Hz) pour une fluidité identique à l'Hôte !
+  - **Pause Client indépendante (`BP_NET.clientPaused`)** : `Échap` ou `P` ouvre/ferme proprement `#pause` côté Client sans jamais se faire écraser par les snapshots de l'Hôte.
+- **100 % Compatible avec le Salon Multi P2P de BilIbA** :
+  - **En Solo / Local** : 1 à 4 joueurs sur le même clavier ou manettes.
+  - **En Coop Multi P2P (2–8 joueurs sur la même bouée !)** : 8 personnages colorés + **Kofi 3D**, touches propres (`ZQSD` / Flèches + `Espace` ou manette), Méga Prouts, pseudos 3D flottants (`#bpNameLayer`), bulles haricots, checkpoints et temps records synchronisés (`window.__BP_LS__`).
+
+---
+
+## 🏎️ Turbo Tacot 3D Online — Course de Karts Multi P2P (`#ttRoot`, `v28.0`)
+
+- **100 % Compatible avec la Room de BilIbA** :
+  - **En Solo** : Course Simple, Grand Prix **4 circuits**, Contre-la-montre + Fantôme + Records.
+  - **En Multi P2P (Hôte + Clients, 2 à 8 joueurs + bots IA ON/OFF)** :
+    - Lobby synchronisé, choix Pilote/Kart libre avant départ (`TT_EVENT / PICK_LOADOUT`), Course Simple & Grand Prix Online (`racerKey` par joueur).
+    - **Physique Locale Client-Autoritaire 120 Hz & Zéro Rollback (`_tt: 1`)** : chaque Client simule son propre kart localement dans Cannon-es à 120 Hz et envoie sa pose à l'Hôte à 30 Hz.
+    - **Pseudos flottants 3D (`#ttNameLayer`)** + résultats finaux et Podium Grand Prix synchronisés.
+- **4 Circuits 3D** (*Prairie Pépère*, *Dunes Dorées*, *Col Givré* et **❄️ Glace-Néon Nocturne** avec arches néon cyan/magenta & charge de drift glace accélérée), **Fantôme du Record du Hub (`#ttWrBadge`)** en course avec Δ temps réel, **6 Pilotes & 4 Karts**, `F9` Discret & retour Hub intégré.
+
+---
+
+## 🏛️ Fall Guys 3D XL (Ancien — Réservé Administrateurs) (`#fgRoot`, Script 2)
+
+- **Accès restreint aux Administrateurs** (`#hubCardFgLegacy` + verrouillage UI/JS dans `ARCADE_HUB.launchFallGuys()`).
+- **13 Grandes Épreuves XL (+ Grand Show 5 Manches & Tournoi Équipes 2v2/3v3/4v4)** :
+  - *Course Folle XL* (`250 m`), *Tourbillon Géant XL* (`245 m`), *Portes Folles XL* (`225 m`), *Pont de Verre / Tip Toe XL* (`145 m`), *Montée de Slime XL* (`215 m`), *Saut de la Mort XL* (`r = 16,5 m`, 3e poutre en Tryhard/Extrême), *Hex-A-Gone XL* (5 étages = **285 dalles**), *Montagne Couronne XL* (`210 m`), **⚽ Fall Ball** (Foot Géant 2v2+), **🦊 Chasse à la Queue**, **🎨 Guerre des Dalles**, **⭕ Hoop Daisy** (anneaux lumineux 2v2, +1 / Or +5) et **⚖️ See Saw XL** (7 bascules physiques inclinables).
+- **Choix libre d'équipe entre amis en salon P2P**, **Podium 3D animé**, **🛍️ Boutique Couronnes**, **4 Difficultés**, **détection FPS auto 2 s**, **Physique Vrai Fall Guys (`v22.0`)**, **Moteur Ultra HD (`v20.0`)** & **Multi P2P 2–8 joueurs**.
+
+---
+
+## 🔫 Counter-Strike: Source — WebGL 3D Edition (Script 1)
+
+- **9 Maps ouvertes** (`de_dust2`, `de_mirage`, `de_inferno`, `de_aztec`, `fy_iceworld`, `aim_map`, `aim_botz`, `awp_lego_2`, `custom_forge`) + **8 Modes** (`5v5`, `2v2`, `1v1_inf`, `dm`, `gungame`, `zombie`, **`🌙 scoutz` Scoutzknivez** gravité lunaire, **`📦 prophunt` Cache-Cache** avec déguisement en objets 3D).
+- **Rigging hiérarchique 3D des armes (`v27.5`)** : zéro dislocation en tir, rechargement, inspection, Karambit, Papillon et Dual Elites (1re & 3e personne).
+- **Game Feel & MVP (`v28.0`)** : fumée de canon, douilles/impacts augmentés, détection **No-Scope (`⚡NS`)** & **Wallbang (`🧱WB`)**, raisons **MVP** enrichies (Clutch, Ninja Defuse, Headshots, ACE, Cache-Cache) et **détection Perf auto sur 2 s** (respecte les choix manuels).
+- **Forge 3D (`#forgeOverlay`)** & **Spectateur Pro** (Free-Cam `Espace`, X-Ray WebGL `X`, Trajectoires grenades `G`).
+- **Mécaniques CS** : Molotov (\$400) + extinction smoke (CS2), Ping 3D (`H`/Clic Milieu), Killcam `0.48×`, 8 Succès & StatTrak™ 3D, Menu d'achat (Clic G acheter, Clic D vendre, `Ctrl+Clic` drop pote), AWP scope, fumigènes opaques, Kofi, Couronne Louis, Visualiseur Fortnite, `F5` 3e personne, surbrillance ennemie rouge, bouclier `Ctrl+D`, Auto-Export profil.
+
+---
+
+## ⌨️ Contrôles globaux
+
+| Contexte / Touche | Action |
+| :--- | :--- |
+| **Roulé-Boulé 3D Online** : `ZQSD`/`WASD` / `Espace` / `Maj` ou `E` / `F` ou Clic D maintenu / Glisser souris / `1 2 3` / `Tab` / `Échap` | Bouger / Sauter / Plonger / Agripper / Caméra / Émotes / Joueur suivant (spectateur) / Pause |
+| **Bouée Prout 3D Online** : `ZQSD` ou Flèches / `Espace` ou `F` / `Retour arrière` / `Échap` ou `P` / `M` | Se placer autour de la bouée / Prouter (propulsion + Méga Prout coop) / Réapparaître / Pause / Son |
+| **Turbo Tacot 3D Online** : `ZQSD` ou Flèches / `Espace` / `E` ou `Maj` / `C` / `R` / `P` ou `Échap` / `M` / `N` | Conduire / Déraper (Mini-Turbo) / Utiliser Objet (`S` = derrière) / Rétroviseur / Respawn piste / Pause / Son / Musique |
+| **Fall Guys 3D XL (Ancien)** : `ZQSD` / `Espace` / `Shift` ou `Clic D` ou `Ctrl` / **Maintenir `E` ou `Clic G`** / `1 2 3` / `M` / `Échap` | Courir / Sauter (Jump Buffer) / Plonger (Jump-Dive + Glissade ventre) / Attraper (Hold-Grab + POP) & Rebord / Emotes / Musique / Pause |
+| **Panique en Cuisine** : `ZQSD`/`WASD` ou Flèches / `Espace` / `E` ou `Ctrl` maintenu / `Maj` / `Échap` ou `P` / `M` | Bouger / Prendre, poser, dresser & servir / Couper sur la planche / Sprint / Pause / Son |
+| **CS:Source** : `ZQSD` / `Ctrl` / `Espace` / `B` / `F` / `E` / `F1` / `F2` / `H` / `F5` / `²` | Déplacement / Accroupir (`Ctrl+D` bloqué) / Saut / Achat / Inspecter (ou changer d'objet en Cache-Cache) / Utiliser (ou verrouiller en Cache-Cache) / Autobuy / Rebuy / Ping 3D / 3e personne / Console |
+
+---
+
+## 🍡 Guimauves en bagarre (jeu autonome, `guimauves/index.html`)
+
+- **Jeu de bagarre physique 3D en solo** (Three.js 0.149, chargé depuis jsDelivr) : des personnages mous se frappent, s'agrippent, se soulèvent et se jettent hors de l'arène. Le dernier debout gagne la manche, 3 manches pour la partie, coup de vent après 45 s.
+- **Solo contre 3 IA**, pas de multijoueur local. 3 niveaux bien distincts : **Mollassons** (lents, hésitants, coups faibles, visent surtout les autres IA), **Costauds** (intermédiaire), **Teigneux** (difficile).
+- **Skin Kofi** (par défaut) : tenue toute verte, sac à dos rouge, peau noire, locks noires. Skin Corail au choix.
+- **5 arènes** : Le toit, Le chantier (poutres mobiles), Le ferry (tangue), La banquise (glace glissante), La fête foraine (grande roue dont on peut prendre les nacelles, tambours qui montent et descendent), plus le mode Tournante.
+- **Ambiance** : musique procédurale (tempo qui accélère au coup de vent), micro-arrêt sur les gros coups, ralenti sur l'éjection finale, fil des éjections et K.-O., statistiques de fin de partie (manches, éjections, K.-O., coups), parties gagnées enregistrées par niveau, pause avec `Échap`.
+- **Commandes** : `ZQSD`/`WASD` ou Flèches (bouger), `Espace` (sauter), `F` ou Clic G (coup, coup de pied sauté en l'air), `G` ou Clic D maintenu (agripper ; + `Espace` pour soulever, relâcher pour lancer), `E` (narguer), `M` (musique), `Échap` (pause). Manette et joystick tactile pris en charge.
+- Fichier autonome : il ne modifie pas le Hub BilIbA (`index.html` racine) ni `version.json`. Accès direct : `https://loubafritz.github.io/biliba/guimauves/`.
+
+---
+
+## 🍳 Panique en Cuisine — Coop Multi P2P (`#pcRoot`, `v28.14`)
+
+- **Principe** : les commandes arrivent en haut à gauche ; on prend les ingrédients dans les caisses, on **coupe** (planche), on **fait cuire** (poêle, attention à ne pas cramer !), on **dresse** dans une assiette et on **sert** à la passe 🛎️ avant la fin de la jauge. Pourboire selon la rapidité, −8 par commande ratée, service de 3 minutes et **1 à 3 étoiles** par cuisine (objectifs ajustés au nombre de chefs).
+- **4 cuisines** : *Le Bistrot Tranquille* (base), *Le Plateau Tournant* (îlot central en tapis roulant), *La Banquise Givrée* (sol glissant + trous d'eau), *Le Rafiot Tangueur* (bateau qui tangue et cuisine coupée en deux par une cloison).
+- **7 recettes** : Salade Panique, Hot-Dog Chelou, Hot-Dog Jardinier, Burger Bancal, Steak-Frometon, Crêpe-Raclette, Crêpe Tomate-Fromage.
+- **Commis IA (0 / 1 / 2)** qui prennent une commande, coupent, cuisent, dressent et servent tout seuls ; un joueur qui quitte la partie en ligne est remplacé par un commis.
+- **Multi P2P 2–4 chefs** : l'Hôte simule la cuisine à 60 Hz et diffuse l'état ~16 fois/s ; chaque Client gère son propre déplacement localement (zéro latence ressentie) et envoie ses actions à l'Hôte. Pause locale en ligne, retour Hub synchronisé (`HUB_LAUNCH` / `HUB_RETURN`, jeu `paniquecuisine`).
+- **Style Roulé-Boulé** : menus en cartes (police *Lilita One*), couleurs au choix, bouton **🟢 Jouer Kofi (Locs + Sac Rouge)**, livre de recettes, aide et réglages (musique, effets, tremblement). Sauvegarde locale `paniquecuisine_save` (étoiles, records, plats servis).
+- **Tactile** : joystick + boutons *Prendre*, *Couper* et *Sprint*.
+
+---
+
+## 📜 Journal des versions (Changelog)
+
+### v28.19 (18/12/2026)
+- **Travail à plusieurs IA sans rien casser** :
+  - **Jeux plugins `games/<id>/`** : un nouveau jeu = un dossier avec `game.json` + `index.html`. Le hub les découvre tout seul sur `main` (`hub/game-plugins.js`) : carte dans le menu, lancement Solo ou en Salon (les amis suivent l'Hôte), multi P2P / Relais Cloud via le SDK `games/_sdk/biliba-game.js`, record affiché sur la carte. Aucune modification de `index.html`, `hub/` ou `cs-source/` ni changement de version nécessaire. Modèle jouable : `games/_template/` (Attrape-Étoiles), guide : `games/README.md`, test local avec `?bgdev=<id>`.
+  - **Garde-fou automatique `Biliba Guard`** (GitHub Actions + `tools/biliba-check.js`) : bloque une PR si la branche n'est pas à jour avec `main`, si un fichier ou un jeu existant disparaît, si un fichier du cœur rétrécit fortement (réécriture depuis une ancienne copie), si une entrée du changelog est perdue, si la version n'a pas été augmentée, si un script JS est cassé ou si un secret apparaît en clair. Les règles sont toujours lues depuis `main`.
+  - **`tools/bump-version.js`** : change la version dans tous les fichiers en une commande.
+  - **`AGENTS.md` / `CLAUDE.md` / `GEMINI.md` / `.cursorrules` / `.github/copilot-instructions.md`** : règles et mode d'emploi « créer un jeu » lus automatiquement par les IA (Claude, Codex, Gemini, Cursor, Copilot…) ; `CONTRIBUTING.md` et un modèle de PR avec la liste de vérifications.
+
+### v28.18 (18/12/2026)
+- **Panique en Cuisine XL** :
+  - **Mode Campagne** : 8 cuisines débloquées par les étoiles, dont 4 nouvelles — *Camion à Frites* (coups de frein qui font glisser chefs et plats), *Cuisine Lunaire* (gravité réduite, glisse et lancers longs), *Resto Hanté* (comptoirs fantômes qui apparaissent et disparaissent), *Fête Foraine* (passerelles qui montent et descendent).
+  - **🥊 Versus 2v2** : arène miroir, Rouges contre Bleus (commis compris), mêmes commandes, score par équipe.
+  - **Gameplay** : lancer d'ingrédients (`R`), feu qui se propage depuis les plats cramés et extincteur, assiettes sales à laver à l'évier, combos quand les commandes sont servies dans l'ordre, nouvelles recettes (pâtes en casserole, soupe de tomates en marmite, pizza au four).
+  - **Commis IA plus malins** : réutilisent les préparations posées, font la plonge, éteignent le feu, préparent à l'avance.
+  - **Garde-robe** : 7 chapeaux et 6 tabliers achetés avec les pièces gagnées en jouant ; émotes `1/2/3` ; support **manette** (jeu et menus) ; animations plus fluides (objets qui sautillent, flammes, particules, projectiles).
+  - Tout est synchronisé en **Multi P2P** (lancers, feu, évier, émotes, tenues, score Versus).
+- **Hub** : record Panique en Cuisine dans la bande des records, onglet de classement dédié (records synchronisés), défis *Chef Panique*, *Toque d'Or* et *Cuistot Rival*, résumé des étoiles sur la carte du jeu.
+
+### v28.17 (18/12/2026)
+- **Correctif Salon en ligne — « Aucune réponse » / salon public invisible / invitation qui échoue** : la base Cloud ne parle que HTTP/1.1 et un navigateur n'ouvre que **6 connexions** vers elle, **partagées par tous les onglets**. Un ancien onglet BilIbA resté ouvert (surtout en salon ou en relais) pouvait les occuper toutes : le nouvel onglet ne publiait plus son salon et ne lisait plus les demandes de connexion.
+- La signalisation (`sigSubscribe`) n'utilise plus de flux SSE permanent : requêtes courtes toutes les 600 ms.
+- Un onglet en arrière-plan depuis 15 s libère sa connexion permanente à la base (synchro du compte) et la rouvre au retour.
+- Détection des blocages : si la signalisation ne répond pas en 5–7 s, message clair « trop d'onglets BilIbA ouverts ». Avertissement si un autre onglet BilIbA est déjà dans un salon (`BroadcastChannel`).
+- La création d'un salon n'attend plus indéfiniment le nettoyage de l'ancien canal.
+
+### v28.16 (18/12/2026)
+- **Correctif Salon en ligne — salons fantômes** : la liste des salons publics ne se fie plus à l'horloge de l'hôte. Chaque appareil note lui-même quand le battement de cœur d'un salon (republié toutes les 10 s) a changé : sans signe de vie depuis 75 s, le salon est masqué, et après 3 min il est retiré de la base pour tout le monde. Un salon qui ne répond pas quand on essaie de le rejoindre est aussi retiré immédiatement, avec un message clair.
+- **Onglets restés ouverts sur une ancienne version** : le Hub revérifie les mises à jour toutes les 5 min et au retour sur l'onglet ; un onglet périmé arrête d'annoncer son salon public (personne d'à jour ne pouvait le rejoindre → « erreur de version »). Les salons d'une version plus ancienne ne sont plus affichés dans la liste.
+- **Mise à jour en un clic** : un salon sur une version plus récente affiche le bouton **🚀 Mettre à jour**, qui recharge BilIbA dans la bonne version au lieu d'afficher une erreur.
+- L'hôte republie son salon dès que son onglet revient au premier plan (les minuteurs sont ralentis en arrière-plan).
+
+### v28.15 (18/12/2026)
+- **🎶 Nouveau jeu : Kofi Rythmique (`kofi-rythmique/index.html`)** — jeu de rythme original : appuie sur les flèches en cadence pour faire danser Kofi (dessiné et animé en canvas : 4 pas de danse selon la piste, saut, accroupi, trébuchement sur un raté, vrille en Fièvre).
+- **Musique 100 % procédurale (Web Audio, comme dans Roulé-Boulé)** : batterie, basse, nappes et mélodie synthétisées en direct à partir d'une graine ; 5 morceaux originaux + **Morceau Surprise 🎲** ; la partition est générée à partir de la mélodie réellement jouée (4 difficultés, notes longues, doubles en Difficile/Expert).
+- **⚔️ Duel écran partagé** : deux Kofi face à face, Joueur 1 sur `Q S D F` (AZERTY) / `A S D F` (QWERTY), Joueur 2 sur les flèches ou `J K L M`, ou deux manettes ; barre VS et écran de victoire.
+- **🌐 Multi P2P 2–8 joueurs via le Salon Biliba** (`KR_NET`, routage `_kr` / `KR_EVENT`, `window.KR_BRIDGE`) : l'Hôte lance le morceau pour tout le salon, chaque joueur est jugé localement, classement en direct + classement final partagé, mini-Kofi des amis sur scène.
+- **Hub** : nouvelle carte animée « Kofi Rythmique » dans le menu Arcade Pop, libellés Salon public / Personnes connectées, `ARCADE_HUB.launchKofiRythmique()` et suivi `HUB_LAUNCH` / `HUB_RETURN`.
+
+### v28.14 (18/12/2026)
+- **Nouveau jeu : Panique en Cuisine (`panique-cuisine/index.html`)** : cuisine coopérative 3D dans 4 cuisines folles (dont tapis roulant, banquise et bateau qui tangue), 7 recettes, Commis IA, skin Kofi et menus au style Roulé-Boulé.
+- **100 % compatible Salon Multi Biliba** : Solo ou Multi P2P 2–4 chefs (Hôte autoritaire + déplacement local côté Client), nouveau pont `window.PC_BRIDGE`, routage `NET` (`_pc`, `PC_EVENT`) et lancement de groupe `HUB_LAUNCH` (`paniquecuisine`).
+- **Menu Arcade Pop** : nouvelle carte *Panique en Cuisine* avec vignette SVG animée (poêle qui saute, œuf qui se retourne, vapeur) et libellés dans les salons publics, les personnes connectées et les invitations.
+- **Correctif** : lancer Roulé-Boulé ferme désormais proprement Guimauves s'il était ouvert.
+
+### v28.13 (17/12/2026)
+- **Lancement direct sans flash d'écran** : la fenêtre d'accès sécurisé ne s'affiche plus brièvement au chargement par défaut, ouvrant directement le menu Biliba.
+- **Multijoueur cross-réseau fiable sur tous les jeux** : ajout de **Trickle ICE (`CAND`)**, horodatage serveur pour éliminer le décalage d'horloge en signalisation, pool ICE étendu (`iceCandidatePoolSize: 6` + STUN Google/Cloudflare) et **Relais Cloud HTTPS/443 automatique** si le P2P direct est bloqué par un pare-feu ou NAT strict.
+- **État de connexion réel du salon** : affichage de `⏳ CONNEXION…` / `⏳ Connexion au salon #… en cours…` tant que le tunnel n'est pas relié, puis confirmation de connexion (ou badge `☁️ RELAIS CLIENT`).
+- **Menu en ligne & comptes épurés** : bloc renommé **« Personnes connectées »**, visiteurs sans compte affichés en **« Invité »** (au lieu de « Vous ») et suppression complète des identifiants `#ID` (`#1`, `#2`, etc.) sur les comptes et l'interface d'administration.
+- **Retrait de `F9`** : suppression complète de la touche `F9` et des boutons associés dans le Hub et les jeux.
+
+- **`v28.12` (Panel Admin & tous les sous-menus au style Arcade Pop Clair & Sombre)** :
+  - **Panel Admin (`#hubAdminModal`) 100 % Arcade Pop (Clair & Sombre)** : suppression de toutes les couleurs sombres codées en dur (en-tête, onglets, KPIs, filtres, lignes de comptes dynamiques, inspecteur, création manuelle, switches Paramètres et onglet Cloud) pour suivre exactement le thème Clair ou Sombre du menu, sans aucun lag.
+  - **Tous les autres sous-menus harmonisés Arcade Pop** : fenêtre **Mot de passe Biliba (`#hubPwdModal`)**, **Bandeau de MÀJ (`#hubUpdateBanner`)**, **Barre Impersonate (`#hubImpersonateBar`)** et **Notification compte banni (`#hubBannedOverlay`, sans blur GPU)**.
+- **`v28.11` (Modales Connexion/Compte/Admin sans lag + style Arcade Pop épuré)** :
+  - **Suppression du lag sur le Panel Admin et le menu Connexion/Compte** : retrait complet de `backdrop-filter: blur(...)` plein écran sur `#hubAcctModal`, `#hubAdminModal` et `#hubPwdModal`, pause automatique des animations en arrière-plan quand une modale est ouverte et `contain: layout style`.
+  - **Fenêtre « Se connecter » harmonisée Arcade Pop (Clair & Sombre)** : suppression de l'ancien CSS sombre qui écrasait les onglets, retrait du sous-titre technique (*Pseudo & mot de passe uniquement...*), de la liste *Comptes enregistrés* et de la section *Transférer son compte*.
+  - **Fenêtre Compte connecté épurée** : suppression des statistiques (ELO, Kills, K/D, Couronnes) et des boutons d'export ; ne conserve que **Panel Admin** (si admin), **Déconnexion** et **Modifier le mot de passe du compte**.
+- **`v28.10` (Contour unique propre sur la carte sélectionnée)** :
+  - **Suppression du double contour** (`outline` + `outline-offset`) sur `.ap-g-card.selected` dans `hub/style.css` : la carte sélectionnée affiche désormais une seule bordure nette à la couleur du jeu.
+- **`v28.9` (Animations au survol/clic, yeux Guimauves corrigés, contour couleur du jeu & grille épurée)** :
+  - **Animations SVG au survol ou à la sélection uniquement** : les vignettes de la grille restent calmes au repos et s'animent dès le passage de la souris ou le clic sur un jeu (ainsi que dans la grande vignette du Spotlight).
+  - **Yeux & sourire de Guimauves en bagarre corrigés** : suppression de `transform-box: fill-box` global sur `svg *` (qui décalait le corps tourné) et regroupement du corps + yeux + sourire dans le même groupe rotatif pour les deux guimauves.
+  - **Contour de sélection assorti à la couleur du jeu (`--card-accent`)** : CS:Source en orange, Roulé-Boulé en bleu, Turbo Tacot en rouge, Bouée Prout en vert turquoise, Breachline en indigo, Guimauves en ambre et Fall Guys en violet.
+  - **Grille & titre épurés** : suppression de la barre de catégories (`Tous` / `Multi P2P` / `FPS` / `Fun & Course`), des badges `P2P`/`DIRECT`, des pastilles `1–8`/`5v5`, et titre de la page simplifié en **`Biliba`**.
+- **`v28.8` (Vignettes SVG vraiment animées en continu + anti-cache)** :
+  - **Animations SVG continues et visibles immédiatement** sur les **7 vignettes de jeux** (grille + Spotlight), sans dépendre du survol ni être bloquées par le cache ou `prefers-reduced-motion` : double moteur **SMIL natif (`<animateTransform>` / `<animate>`) + CSS** (viseur CS rotatif + point pulsant, haricot Roulé-Boulé qui rebondit, kart Turbo Tacot qui fonce sur route défilante, bouée sur vagues en mouvement, bouclier Breachline flottant et guimauves qui sautillent avec éclair).
+  - **Cache-busting (`?v=28.8`)** ajouté sur `hub/style.css`, `cs-source/cs-engine.js` et `hub/hub-controller.js` dans `index.html` pour garantir le chargement immédiat des nouvelles versions dans le navigateur.
+- **`v28.7` (Vignettes SVG vivantes + Multi P2P dans Guimauves en bagarre)** :
+  - **Vignettes SVG animées 100 % code** dans la carte Spotlight et au survol/sélection de chaque jeu : viseur CS qui tourne + point pulsant, haricot Roulé-Boulé qui rebondit, kart Turbo Tacot qui fonce avec traits de vitesse, bouée Bouée Prout qui tangue sur les vagues, bouclier Breachline pulsant et guimauves qui sautillent avec éclair.
+  - **Multi P2P Online 2–4 joueurs dans Guimauves en bagarre (`guimauves/hub.html`, `#gmRoot`, `GM_NET` / `GM_BRIDGE`)** : connecté au Salon Biliba (`HUB_LAUNCH` / `HUB_RETURN`), physique autoritaire Hôte 30 Hz + interpolation fluide Client, pseudos 3D flottants, toggle `🤖 Bots IA ON/OFF` pour l'Hôte, choix de skin `Kofi` / `Corail` synchronisé et bouton `🕹️ Retour Biliba`. *(La copie solo autonome `guimauves/index.html` reste intacte.)*
+- **`v28.6` (Menu Biliba épuré : moins de texte & barre du haut allégée)** :
+  - **Titre corrigé en « Biliba »** sur le badge du menu et le titre de la page navigateur.
+  - **Barre du haut simplifiée** : pilule compte réduite au pseudo + couronne/badge `ADMIN` uniquement (suppression de `#ID`, ELO, Kills et couronne en doublon), retrait de la case `Pseudo`, du bouton `MÀJ` (le bandeau reste automatique) et du bouton cadenas.
+  - **Carte Spotlight & panneau Salon allégés** : suppression des tags de modes, de la ligne de stats encombrante, des sous-textes redondants et descriptions des jeux raccourcies à une seule phrase directe.
+- **`v28.5` (Architecture Modulaire Jeux & Hub + Correctifs Contraste Clair & Sombre)** :
+  - **Découpage modulaire complet hors de `index.html`** (**3,72 Mo → 124 Ko, -96,7 %**) : séparation propre en `hub/style.css`, `hub/hub-controller.js`, `cs-source/cs-engine.js`, `turbo-tacot/index.html`, `bouee-prout/index.html` et `roule-boule/hub.html` (tout en conservant `roule-boule/index.html`, `breachline/` et `guimauves/` intacts).
+  - **Chargement à la demande (`fetch()` + cache mémoire)** pour Turbo Tacot 3D, Bouée Prout 3D et Roulé-Boulé 3D en préservant 100 % du Multi P2P, des ponts de stockage, des records Hub et des skins Kofi 3D.
+  - **Correctifs de contraste Clair & Sombre** : priorité CSS corrigée (`:where(#gameHub)`) pour que tous les boutons actifs (`Jeux`, `Classement & Défis`, filtres, onglets Salon, switch Clair/Sombre) restent parfaitement lisibles dans les deux thèmes, et contraste corrigé sur la bannière « 🔒 Un compte est obligatoire » en thème Clair.
+- **`v28.4` (Nouveau Menu Arcade Pop Clair & Sombre)** :
+  - **Refonte complète du Hub BilIbA sur le design `menu-proto/` (« Arcade Pop »)** : thèmes **☀ Clair** et **☾ Sombre** persistants (`biliba_arcade_theme`), design Neo-Brutalist Arcade (Space Grotesk + Plus Jakarta Sans + JetBrains Mono, fond tramé, illustrations vectorielles SVG 100 % code, zéro image IA).
+  - **Bento interactif à 2 vues (`Jeux` & `Classement & Défis`)** : carte Spotlight avec sélection de modes, stats live et bouton Salon rapide + grille 3×2 filtrable (`Tous`, `Multi P2P`, `FPS`, `Fun & Course`) + navigation clavier (`←` `→` `Entrée`, double-clic) réunissant **Roulé-Boulé 3D**, **CS:Source**, **Turbo Tacot 3D**, **Bouée Prout 3D**, **Breachline**, **Guimauves en bagarre** et **Fall Guys 3D (Ancien — Admin Only)**.
+  - **100 % des fonctionnalités temps réel connectées** : Salon Express P2P (Public/Privé, chat, roster), Amis en ligne avec invitations 1-clic, Classement & Hall of Records, Défis & Badges, Comptes BilIbA Clair & Sombre, Panel Admin et vérificateur de MÀJ.
+- **`v28.3` (Skin Kofi 3D dans Roulé-Boulé 3D & Bouée Prout 3D)** :
+  - **Roulé-Boulé 3D Online (`#rbBundleData` & copie standalone `roule-boule/index.html`)** : intégration du **skin Kofi 3D gratuit** (visage marron foncé, tenue verte, 13 locs 3D sculptées & sac à dos rouge 3D) avec bouton d'accès rapide 1-clic sur l'écran titre (`#rbKofiBtn`), entrée gratuite dans la Garde-robe (`HATS.kofi`), bot `Kofi` en course et **synchronisation Multi P2P en direct (`LOOK` / `SYNC_LOOK`)**.
+  - **Bouée Prout 3D Online (`#bpBundleData`)** : intégration du **personnage Kofi 3D (`KOFI_DEF`)** (tenue verte, visage marron foncé, 13 locs 3D & sac à dos rouge en haut du dos) avec bouton toggle 1-clic persistant (`#bpKofiBtn`, `boueeprout_skin`) en Solo/Local et **synchronisation Multi P2P Hôte/Clients (`SKIN` / `MENU_ROSTER`)** + badges verts dans le salon.
+- **`v28.2` (Correctif Relais Salons Multi P2P Ultra-Fiable)** :
+  - **Correction définitive de l'erreur « Impossible de joindre le relais »** : remplacement du relais tiers `ntfy.sh` (souvent limité ou bloqué par les pare-feux) par la signalisation temps réel BilIbA en **double canal (SSE instantané + polling de secours 750 ms dédupliqué)** avec nettoyage automatique (`sigClear`) à l'ouverture/fermeture des salons.
+  - **Connexion P2P renforcée** : ajout de serveurs STUN supplémentaires (`stun2.l.google.com` & `stun.cloudflare.com`) et synchronisation en direct des messages d'état dans la barre Salon du Hub (`#hubPartyStatus`).
+- **`v28.1` (Roulé-Boulé 3D Online Nouveau Fall Guys Multi P2P & Ancien Fall Guys Admin-Only)** :
+  - **Nouveau Fall Guys 3D : Roulé-Boulé 3D Online (`#rbRoot`, `ROULE_BOULE`, `RB_NET`, `RB_BRIDGE`)** : intégration complète de `roule-boule` en sandbox isolée Base64 avec pont de stockage `window.__RB_LS__`, 15 cartes (Courses, Survie, Points, Équipes, Finales, Contre-la-montre), garde-robe, 12 succès et **mode Multi P2P Online 2–8 joueurs** compatible avec le Salon BilIbA (physique Client-Autoritaire 60 FPS sans rollback, toggle `🤖 Bots IA ON/OFF`, pseudos 3D flottants, pause Client indépendante, synchronisation victoires/qualifications vers le compte & Classement BilIbA).
+  - **Ancien Fall Guys 3D réservé aux Administrateurs (`#hubCardFgLegacy`)** : l'ancien Fall Guys 3D Classic reste visible dans le menu BilIbA avec badge `👑 ADMIN ONLY`, verrouillé dans l'interface et bloqué en JS pour les comptes non-administrateurs.
+  - **Liens officiels mis à jour** : passage intégral vers `https://loubafritz.github.io/biliba/` et `Loubafritz/biliba` + conservation 100 % des fonctionnalités `v28.0`.
+- **`v28.0` (Hub Plein Écran, Invitations 1-Clic, Défis & Badges, Nouveaux Modes 4 Jeux & Perf Auto 2 s)** :
+  - **Hub plein écran & Social** : suppression des marges vides latérales, panneaux CS:Source et Fall Guys élargis, **invitations d'amis en 1 clic (`📩 Inviter`)** avec toast temps réel (`#hubInviteToast`), et **Défis du jour + Badges déblocables** (`#hubChallengesSection`) partagés sur les 4 jeux et affichés dans le profil, la liste en ligne et le Classement.
+  - **Counter-Strike: Source** : fumée de canon, limites douilles & impacts augmentées, détection **No-Scope (`⚡NS`)** & **Wallbang (`🧱WB`)**, raisons **MVP** enrichies (Clutch, Ninja Defuse, Headshots, ACE, Cache-Cache), et **2 nouveaux modes** (**🌙 Scoutzknivez** gravité lunaire & **📦 Cache-Cache / Prop Hunt**). *(Les maps ouvertes d'origine sont intégralement conservées.)*
+  - **Fall Guys 3D XL** : **2 nouvelles épreuves** (**⭕ Hoop Daisy 2v2** & **⚖️ See Saw XL** — 13 maps au total), **choix libre d'équipe entre amis** en salon P2P (`TEAM_PREF` / `TEAM_ROSTER`), **Podium 3D animé** (Or / Argent / Bronze + Top 3 qui dansent sous les confettis) et **🛍️ Boutique Couronnes** (6 cosmétiques 3D rendus sur ton haricot).
+  - **Turbo Tacot 3D & Bouée Prout 3D** : 4e circuit **❄️ Glace-Néon Nocturne** (arches néon cyan/magenta + drift glace) + **Fantôme du Record du Hub** et HUD Δ live (`#ttWrBadge`) sur Turbo Tacot ; **badge live de comparaison au Record du Hub (`#bpWrPill`)** sur Bouée Prout.
+  - **Mode Lycée / Perf auto intelligent** : mesure des vrais FPS sur **2 secondes continues** en jeu dans CS:Source et Fall Guys (ne baisse d'un cran que si < 28 FPS constants et respecte toujours les réglages manuels).
+- **`v27.5` (Correction Animations Armes CS:Source & Modes Équipes 2v2 Fall Guys)** :
+  - **Counter-Strike: Source** : refonte du rigging hiérarchique 3D des armes (`mat4TRS`, 1re & 3e personne) — zéro dislocation en tir, rechargement, inspection, Karambit, Papillon et Dual Elites.
+  - **Fall Guys 3D** : ajout de **3 modes en équipe 2v2/3v3/4v4** (*Fall Ball Foot Géant*, *Chasse à la Queue*, *Guerre des Dalles*) + Tournoi Équipes, sélection de format/camp (Auto / Bleu / Rose), ceintures & badges d'équipe et jeu entre amis sans bots.
+- **`v27.4` (Joueurs En Ligne, Sécurité de Version & Collisions Boulets Fall Guys)** :
+  - **Joueurs « En ligne maintenant » dans le menu de droite** (`#hubOnlineUsersList`, `ACCOUNTS.publishPresence`, `CS_BRIDGE.getOnlineUsers`, flux temps réel SSE) : affiche en direct toutes les personnes connectées sur BilIbA avec leur jeu en cours (`Hub`, `🔫 CS`, `👑 FG`, `🏎️ TT`, `🛟 BP`), badge admin/toi et alerte de version si différente.
+  - **Blocage multi entre versions différentes** (`NET.showVersionMismatchError`, `VERSION_MISMATCH`) : impossible de rejoindre ou d'héberger un joueur sur une version différente (salons publics, code privé, signalisation WebRTC et DataChannel `HELLO`/`LOBBY_UPDATE`), avec message d'erreur explicite indiquant les deux versions et déclenchement automatique du vérificateur de MÀJ.
+  - **Collisions physiques des boulets dans Fall Guys 3D** (*Montagne Couronne XL* & *Montée de Slime XL*) : simulation sous-steppée contre bumpers, pistons mobiles, piliers/bras de sweepers/hammers/fan4, trampolines, murs latéraux et collisions entre boulets + rotation visuelle réelle et anti-blocage.
+- **`v27.3` (Classement & Records Temps Réel dans le Hub)** :
+  - **Panneau `🏆 Classement & Records BilIbA` intégré directement dans le Hub** (`#hubLeaderboardPanel`, `ARCADE_HUB.refreshLeaderboardUI`) :
+    - **Mur des 4 Records Absolus** (Top ELO CS:Source, Roi Fall Guys, Record Turbo Tacot, Record Bouée Prout) toujours visible en un coup d'œil.
+    - **5 onglets de classement** : `🏆 Global` (score unifié sur les 4 jeux), `🔫 CS:Source` (ELO, Kills, K/D, Victoires, HS %), `👑 Fall Guys` (Couronnes & Qualifications), `🏎️ Turbo Tacot` (records des 3 circuits *Prairie Pépère*, *Dunes Dorées*, *Col Givré* + classement joueurs) et `🛟 Bouée Prout` (records Solo 1J / Duo 2J / Squad 3–8J + classement).
+  - **Synchronisation automatique en temps réel** des nouveaux scores & chronos (CS, Fall Guys, Turbo Tacot, Bouée Prout) via flux temps réel sans recharger la page, avec exclusion automatique des comptes bannis.
+- **`v27.2` (Salons Publics & Privés en Temps Réel, Sans Mot de Passe)** :
+  - **Suppression totale des mots de passe de salon** : un simple code à 4 chiffres suffit pour les salons privés.
+  - **Choix `🌐 Public` / `🔒 Privé`** à la création du salon + bascule instantanée Public ↔ Privé pour l'Hôte directement depuis le salon actif (`#hubToggleVisBtn`).
+  - **Liste temps réel des salons publics ouverts** (`#hubPublicRoomsList`, synchronisée via flux SSE + heartbeat 10 s + suppression auto à la fermeture) avec affichage de l'hôte, du jeu en cours, du nombre de joueurs et bouton **Rejoindre en 1 clic**.
+- **`v27.1` (Nouveau Menu d'Accueil BilIbA)** :
+  - **Refonte visuelle du menu principal (`#gameHub`)** : barre supérieure compacte (pilule compte, pseudo, boutons icônes responsives), bannières d'état sur une seule ligne (`.hub-strip`), **grille 2×2** des 4 jeux avec couleurs d'accent dédiées et **barre latérale sticky « Salon entre potes »** dotée d'onglets *Créer / Rejoindre* + roster + chat intégrés.
+  - Conservation 100 % intacte de toutes les fonctionnalités (Comptes unifiés temps réel, Salon Multi P2P 4 jeux, Portail Sécurisé, Vérificateur de MÀJ, Mode Discret `F9`).
+- **`v27.0` (BilIbA + Synchronisation Temps Réel des Comptes & Modération)** :
+  - **Renommage intégral en `BilIbA`** : toute l'interface, la documentation, le dépôt GitHub (`Loubafritz/BilIbA`) et le site officiel (`https://loubafritz.github.io/BilIbA/`) portent désormais le nom **BilIbA**.
+  - **Application instantanée des bannissements & suppressions de compte** : écoute temps réel (`EventSource` SSE + fallback polling rapide) qui déconnecte immédiatement un compte banni ou supprimé, le sort de toute partie en cours et affiche aussitôt la fenêtre plein écran `#hubBannedOverlay` avec le motif exact — **sans avoir besoin de recharger la page**.
+- **`v26.5` (Synchronisation Propre des Comptes)** :
+  - Réinitialisation propre de la base de comptes en ligne et amélioration de la cohérence multi-appareils.
+- **`v26.4` (Base de Comptes En Ligne)** :
+  - Connexion à la base de données temps réel en ligne et synchronisation asynchrone fiable des connexions/inscriptions.
+- **`v26.3` (Paramètres d'Accès & Politiques Hub)** :
+  - Contrôles dynamiques d'accès au Hub, connexion obligatoire au compte et ouverture/fermeture des inscriptions.
+- **`v26.2` (Correctif Chargement En Ligne)** :
+  - Suppression d'une boucle microtask du watchdog DOM qui pouvait figer le chargement sur navigateur.
+- **`v26.1` (Accès Exclusif En Ligne & Confidentialité)** :
+  - Exécution exclusivement en ligne sur `https://loubafritz.github.io`, suppression des exports locaux `index.html` et nettoyage des notes publiques.
+- **`v26.0` (Système de Comptes Unifié sans Email)** :
+  - Nouveau système de comptes (Pseudo + Mot de passe uniquement, sans email, chiffré) avec profil unifié sur les 4 jeux, gestion avancée des rôles et modération.
+- **`v25.2` (Bouée Prout 3D Ultra-Fluide 60–144 FPS + Système de MÀJ Auto)** :
+  - Correction critique du lag sur Bouée Prout 3D Online (`BP_NET.init()` déplacé au boot) + optimisations GPU/CPU (ombres 1024, DPR ≤ 1.5, nameplates GPU `translate3d`).
+  - Ajout du détecteur automatique de mises à jour (`window.HUB_UPDATER`, `version.json`).
+- **`v25.1` (Bouée Prout 3D Zéro Lag 120 Hz + Fix Pause Client + Portail Sécurisé)** :
+  - Prédiction physique locale 120 Hz + réconciliation douce + fix blocage menu Pause Client sur Bouée Prout 3D Online.
+  - Mise en place du portail d'accès sécurisé au Hub.
+- **`v25.0` (4e Jeu : Bouée Prout 3D Online Coop P2P + Correctif des Rochers)** :
+  - Intégration de 🛟 Bouée Prout 3D Online (1–4 local ou 2–8 Coop P2P) + fix mathématique des rochers bloquants (`buildRocks`, couloir `>= 8,3 m`).
+- **`v24.3`** : Correctif hotfix Turbo Tacot 3D Online Client (`q.sampleIndex` + fallback recherche globale + checkpoints locaux).
+- **`v24.2`** : Zéro Rollback sur **Fall Guys 3D** & **Turbo Tacot 3D Online** (Client-Autoritaire 60/120 Hz) + Messages instantanés quand un joueur quitte/se déconnecte + Correctif complet de la Free-Cam Spectateur CS:Source.
+- **`v24.1`** : Correctif Caméra Client Turbo Tacot Online + Toggle `🤖 Bots IA ON/OFF` dans Turbo Tacot 3D et Fall Guys 3D.
+- **`v24.0`** : Intégration complète du Multi P2P Online dans **Turbo Tacot 3D** compatible avec le Salon du Hub.
+- **`v23.0`** : Fall Guys 3D XL Edition (8 Grandes Maps jusqu'à 250 m, Difficulté `💀 Extrême`, 3e poutre Jump Showdown).
+- **`v22.0`** : Refonte totale des mouvements & de la physique Fall Guys 3D.
+- **`v21.0`** : Intégration de **🏎️ Turbo Tacot 3D** comme 3e jeu 3D complet.
+- **`v20.0`** : Fall Guys 3D Ultra HD (Shadow Map 2048×2048, Ciel Volumétrique, ACES Filmic, MSAA/FXAA + Bloom).
+- **`v19.0`** : Fall Guys 3D *Roi Absolu* (5 épreuves, 11 Skins 3D, Emotes, Stade TV 3D, Spectateur Amis).
+- **`v18.0`** : Textures HD Fall Guys, Salon Multi P2P dans le Hub, Comptes unifiés dans le Hub.
+- **`v17.0`** : Hub Multi-Jeux (`#gameHub`) + lancement Fall Guys 3D.
+- **`v16.0`** : Éditeur de Map 3D Forge + Mode Spectateur Pro.
+- **`v15.0`** : Molotov + extinction smoke, Ping 3D, `de_mirage` + `aim_botz`, Killcam, Achat+Drop, Succès & StatTrak™.
+- **`v1.0` → `v14.1`** : Moteur CS:Source WebGL, WebRTC P2P, comptes/ELO, post-processing Ultra HD, AWP, smokes opaques, Kofi, Couronne Louis, Visualiseur Fortnite, `F5` TPS, clic droit vendre.

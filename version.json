@@ -1,0 +1,12 @@
+{
+  "version": "v28.19",
+  "date": "2026-12-18",
+  "title": "Travail à plusieurs IA sans rien casser : jeux plugins games/ et garde-fou automatique",
+  "notes": [
+    "Nouveau jeu = un dossier games/<id>/ découvert automatiquement par le hub, sans toucher au cœur",
+    "Contrôle automatique des PR (Biliba Guard) contre les réécritures depuis une ancienne copie",
+    "Outil de changement de version en une commande"
+  ],
+  "downloadUrl": "https://loubafritz.github.io/biliba/",
+  "playUrl": "https://loubafritz.github.io/biliba/"
+}

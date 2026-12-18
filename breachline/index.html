@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breachline</title>
+<meta name="claude:search" content="Breachline is a browser tactical first-person shooter: two teams, Raiders attack and Wardens defend, with rounds, an economy, a buy menu and a charge to plant or defuse. Play Competitive 5v5, Wingman 2v2, Duel 1v1, Deathmatch or aim drills against bots, or open a private lobby and invite friends with a code. It has weapon, knife and glove skins with case openings, ranks, a career profile with achievements, and a crosshair editor. Dark tactical interface with sun-lit 3D maps; a team-based tactical shooter in the style of the genre.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- ============================== MENU ============================== -->
+<div id="menu">
+  <header class="topbar">
+    <div class="logo"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 36 12v16L20 37 4 28V12z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 20h16M20 12v16" stroke="currentColor" stroke-width="3"/></svg><span>BREACHLINE</span></div>
+    <nav>
+      <button data-nav="play" class="on">Play</button>
+      <button data-nav="inventory">Inventory</button>
+      <button data-nav="profile">Profile</button>
+      <button data-nav="settings">Settings</button>
+    </nav>
+    <div class="me">
+      <div class="me-text"><b id="top-name">Player</b><span><em id="top-rank">Recruit</em> · <span id="top-level">LVL 1</span> · <span id="top-credits">0 cr</span></span><div class="bar thin"><i id="top-xp"></i></div></div>
+    </div>
+  </header>
+
+  <!-- PLAY -->
+  <section class="screen active" id="scr-play">
+    <div class="play-grid">
+      <div class="panel">
+        <h2>Game mode</h2>
+        <div id="mode-list" class="mode-list"></div>
+        <h2>Map</h2>
+        <div id="map-list" class="map-list"></div>
+      </div>
+      <div class="panel side">
+        <h2>Match options</h2>
+        <div id="play-opts" class="opts"></div>
+        <button class="btn primary big" id="btn-play">Play vs bots</button>
+        <div class="divider"><span>Play with friends</span></div>
+        <button class="btn big" id="btn-lobby-create">Create private lobby</button>
+        <div class="join-row"><input id="join-code" placeholder="Lobby code" maxlength="8" autocomplete="off" aria-label="Lobby code"><button class="btn" id="btn-lobby-join">Join</button></div>
+        <p class="muted small">Lobbies connect players through your hub (when embedded), an online relay server, or between tabs of this browser.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section class="screen" id="scr-lobby">
+    <div class="lobby-grid">
+      <div class="panel">
+        <div class="lobby-head">
+          <div><span class="muted">Private lobby</span><h2 class="code" id="lobby-code">------</h2><span class="muted small" id="lobby-transport"></span></div>
+          <div class="row"><button class="btn" id="btn-copy-code">Copy code</button><button class="btn" id="btn-copy-link">Copy invite link</button><button class="btn ghost" id="btn-lobby-leave">Leave</button></div>
+        </div>
+        <div id="lobby-body"></div>
+      </div>
+      <div class="panel side chat">
+        <h2>Lobby chat</h2>
+        <div id="lobby-chat-log" class="chat-log"></div>
+        <div class="join-row"><input id="lobby-chat-input" placeholder="Say something…" maxlength="140" aria-label="Chat message"><button class="btn" id="btn-chat-send">Send</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INVENTORY -->
+  <section class="screen" id="scr-inventory">
+    <div class="inv-grid-wrap">
+      <div class="panel">
+        <div class="inv-head"><h2>Inventory</h2><span class="muted" id="inv-credits"></span></div>
+        <div class="tabs"><button data-invtab="all" class="on">All</button><button data-invtab="gun">Weapons</button><button data-invtab="knife">Knives</button><button data-invtab="glove">Gloves</button></div>
+        <div id="inv-grid" class="inv-grid"></div>
+      </div>
+      <div class="panel side">
+        <div id="inv-detail" class="inv-detail"></div>
+        <h2>Cases</h2>
+        <div id="case-list" class="case-list"></div>
+        <p class="muted small">Earn a free case each level and sometimes after matches. Credits come from playing; duplicates turn into credits.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROFILE -->
+  <section class="screen" id="scr-profile"><div class="panel wide" id="profile-body"></div></section>
+
+  <!-- SETTINGS -->
+  <section class="screen" id="scr-settings"><div class="panel wide"><h2>Settings</h2><div id="settings-body"></div></div></section>
+</div>
+
+<!-- ============================== HUD ============================== -->
+<div id="hud" class="hidden">
+  <canvas id="crosshair" width="120" height="120"></canvas>
+  <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+  <div id="scope"><div class="scope-ring"></div><div class="scope-h"></div><div class="scope-v"></div></div>
+  <div id="flash-overlay"></div>
+  <div id="dmg-flash"></div>
+  <div id="dmg-dir"></div>
+
+  <div class="hud-top">
+    <div class="team-score t"><span id="score-t-label">Raiders</span><b id="score-t">0</b><div class="pips" id="alive-t"></div></div>
+    <div class="timer-box"><b id="timer">0:00</b><span id="hud-mode"></span></div>
+    <div class="team-score ct"><b id="score-ct">0</b><span id="score-ct-label">Wardens</span><div class="pips" id="alive-ct"></div></div>
+  </div>
+  <div id="bomb-status"></div>
+  <canvas id="radar" width="180" height="180"></canvas>
+  <div id="killfeed"></div>
+  <div id="center-msg"></div>
+  <div id="round-banner"></div>
+  <div id="kill-notice"></div>
+  <div id="death-info"></div>
+  <div id="use-progress"><span></span><div><i></i></div></div>
+  <div id="buy-hint"><kbd>B</kbd> Buy menu</div>
+  <div id="fps"></div>
+
+  <div class="hud-bottom-left">
+    <div class="vital"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z" fill="currentColor"/></svg><b id="hp">100</b></div>
+    <div class="vital armor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="currentColor"/></svg><b id="armor">0</b><span id="helmet">⛑</span></div>
+    <div class="money-box"><b id="money">$800</b></div>
+  </div>
+  <div class="hud-bottom-right">
+    <div id="slots"></div>
+    <div class="ammo-box"><span id="weapon-name"></span><div id="ammo"></div><span id="reloading">Reloading…</span></div>
+    <div class="icons"><span id="kit-icon" title="Defuse kit">✚ KIT</span><span id="bomb-icon" title="You carry the charge">◉ CHARGE</span></div>
+  </div>
+
+  <div id="scoreboard"></div>
+  <div id="buy-menu"><div class="buy-head"><h3>Buy menu</h3><b class="buy-money"></b><button class="btn" id="btn-buy-close">Close (B)</button></div><div class="buy-cats"></div></div>
+</div>
+
+<div id="pause">
+  <div class="pause-card">
+    <h2>Paused</h2>
+    <button class="btn primary big" id="btn-resume">Resume</button>
+    <button class="btn big" id="btn-pause-settings">Settings</button>
+    <button class="btn ghost big" id="btn-leave">Leave match</button>
+    <p class="muted small">Click the game or press Resume to capture the mouse again.</p>
+  </div>
+</div>
+<div id="settings-overlay"><div class="panel"><div class="row between"><h2>Settings</h2><button class="btn" id="btn-settings-close">Done</button></div><div id="settings-overlay-body"></div></div></div>
+<div id="results"></div>
+<div id="case-overlay"></div>
+<div id="loading"><div class="spinner"></div><span>Loading map…</span></div>
+<div id="toast"></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/models.js"></script>
+<script src="js/world.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/player.js"></script>
+<script src="js/bots.js"></script>
+<script src="js/net.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

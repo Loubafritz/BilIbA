@@ -1,0 +1,37 @@
+# Garde-fou Biliba : bloque les PR qui écraseraient le travail des autres
+# (branche pas à jour, fichiers supprimés, jeu effacé, changelog perdu,
+#  version oubliée, JS cassé, secret en clair). Voir AGENTS.md.
+name: Biliba Guard
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # on vérifie la branche telle quelle (pas la fusion simulée par GitHub)
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Contrôle Biliba (règles prises sur main)
+        run: |
+          git fetch --no-tags origin main
+          # le script de contrôle vient de main : une PR ne peut pas l'affaiblir
+          if git cat-file -e origin/main:tools/biliba-check.js 2>/dev/null; then
+            git show origin/main:tools/biliba-check.js > "$RUNNER_TEMP/biliba-check.js"
+          else
+            cp tools/biliba-check.js "$RUNNER_TEMP/biliba-check.js"
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BILIBA_ROOT="$PWD" node "$RUNNER_TEMP/biliba-check.js" --base origin/main
+          else
+            BILIBA_ROOT="$PWD" node "$RUNNER_TEMP/biliba-check.js"
+          fi

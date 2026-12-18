@@ -1,0 +1,16 @@
+{
+  "id": "_template",
+  "name": "Attrape-Étoiles (modèle)",
+  "short": "Attrape-Étoiles",
+  "genre": "Exemple",
+  "desc": "Jeu d'exemple : attrape un max d'étoiles en 45 s, seul ou à plusieurs.",
+  "emoji": "⭐",
+  "players": "1–8",
+  "multiplayer": true,
+  "categories": ["p2p", "fun"],
+  "accent": "#7C5CFF",
+  "accentSoft": "#EEE9FF",
+  "version": "1",
+  "entry": "index.html",
+  "author": "Biliba"
+}

@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Kofi Rythmique</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#140f24;color:#fff;font-family:"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10;background:radial-gradient(ellipse at 30% 20%,rgba(255,93,143,.18),transparent 60%),rgba(16,11,30,.72);backdrop-filter:blur(3px)}
+.hide{display:none!important}
+.panel{width:min(980px,96vw);max-height:94vh;overflow:auto;background:#1d1636;border:3px solid #0c0818;border-radius:22px;box-shadow:8px 8px 0 #0c0818;padding:22px 24px}
+.panel.small{width:min(560px,94vw)}
+h1{font-size:clamp(30px,5vw,50px);font-weight:900;letter-spacing:-.02em;line-height:1;margin-bottom:4px}
+h1 .k{color:#7BE07B}h1 .r{color:#FFC93C}
+.sub{color:#bdb3e6;font-size:14px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.lbl{font:800 11px "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:#9b8fd0;margin:14px 0 6px}
+.btn{font:800 14px inherit;font-family:inherit;padding:10px 16px;border-radius:12px;border:3px solid #0c0818;background:#2c2350;color:#fff;cursor:pointer;box-shadow:3px 3px 0 #0c0818;transition:transform .06s}
+.btn:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 #0c0818}
+.btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #0c0818}
+.btn.on{background:#FFC93C;color:#16181D}
+.btn.go{background:#7BE07B;color:#16181D;font-size:18px;padding:13px 26px}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.songs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.song{text-align:left;padding:11px 12px;border-radius:14px;border:3px solid #0c0818;background:#271f48;cursor:pointer;box-shadow:3px 3px 0 #0c0818;color:#fff;font-family:inherit}
+.song.on{outline:3px solid #FFC93C;outline-offset:1px;background:#33285e}
+.song b{display:block;font-size:15px}
+.song i{font-style:normal;font:700 11px "JetBrains Mono",monospace;color:#a99de0}
+.song .best{display:block;margin-top:5px;font-size:12px;color:#7BE07B;font-weight:700}
+.sw{width:34px;height:34px;border-radius:50%;border:3px solid #0c0818;cursor:pointer;box-shadow:2px 2px 0 #0c0818}
+.sw.on{outline:3px solid #fff;outline-offset:2px}
+.party{background:#0f3d2a;border:3px solid #0c0818;border-radius:12px;padding:8px 12px;font-weight:800;font-size:13px;color:#b9ffd1;margin-bottom:8px}
+.keys{font:600 12px "JetBrains Mono",monospace;color:#bdb3e6;line-height:1.7}
+.keys kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border-radius:6px;background:#0c0818;color:#FFC93C;margin:0 1px}
+input[type=range]{accent-color:#FFC93C;width:160px}
+.opt{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#d8d0ff}
+.res-grade{font-size:84px;font-weight:900;line-height:1}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+td,th{padding:6px 8px;border-bottom:2px solid #2c2350;text-align:left}
+th{font:800 11px "JetBrains Mono",monospace;color:#9b8fd0;text-transform:uppercase;letter-spacing:.1em}
+tr.me td{color:#FFC93C;font-weight:800}
+.col2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:700px){.col2{grid-template-columns:1fr}.panel{padding:16px}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- MENU -->
+<div id="menu" class="ov">
+ <div class="panel">
+  <div id="partyBar" class="party hide"></div>
+  <h1><span class="k">Kofi</span> <span class="r">Rythmique</span></h1>
+  <div class="sub" id="menuSub">Appuie sur les flèches en cadence pour faire danser Kofi. Musique 100 % procédurale : chaque morceau est composé en direct par le jeu.</div>
+  <div id="modeRow">
+   <div class="lbl">Mode</div>
+   <div class="row">
+    <button class="btn on" data-mode="solo">🕺 Solo</button>
+    <button class="btn" data-mode="duel">⚔️ Duel écran partagé</button>
+   </div>
+  </div>
+  <div class="lbl">Morceau</div>
+  <div class="songs" id="songs"></div>
+  <div class="col2">
+   <div>
+    <div class="lbl">Difficulté</div>
+    <div class="row" id="diffs"></div>
+   </div>
+   <div>
+    <div class="lbl" id="skinLbl1">Tenue de Kofi</div>
+    <div class="row" id="skins1"></div>
+    <div id="skin2Wrap" class="hide"><div class="lbl">Tenue du Joueur 2</div><div class="row" id="skins2"></div></div>
+   </div>
+  </div>
+  <div class="lbl">Options</div>
+  <div class="row" style="gap:18px">
+   <label class="opt">Vitesse <input type="range" id="optSpeed" min="4" max="14" step="1"><span id="optSpeedV"></span></label>
+   <label class="opt">Décalage audio <input type="range" id="optOffset" min="-200" max="200" step="5"><span id="optOffsetV"></span></label>
+   <label class="opt">Volume <input type="range" id="optVol" min="0" max="100" step="5"></label>
+  </div>
+  <div class="keys" id="keysHelp"></div>
+  <div class="row" style="margin-top:16px;justify-content:space-between">
+   <button class="btn" id="backHub">🕹️ Retour Biliba</button>
+   <div class="row" style="margin:0">
+    <button class="btn go" id="goBtn">▶ Danser !</button>
+   </div>
+  </div>
+ </div>
+</div>
+
+<!-- PAUSE -->
+<div id="pause" class="ov hide">
+ <div class="panel small" style="text-align:center">
+  <h1 style="font-size:38px">Pause</h1>
+  <div class="sub" id="pauseSub">Kofi reprend son souffle…</div>
+  <div class="row" style="justify-content:center">
+   <button class="btn go" id="resumeBtn">▶ Reprendre</button>
+   <button class="btn" id="restartBtn">↻ Recommencer</button>
+   <button class="btn" id="quitBtn">☰ Menu</button>
+  </div>
+ </div>
+</div>
+
+<!-- RESULTS -->
+<div id="results" class="ov hide">
+ <div class="panel small">
+  <div id="resBody"></div>
+  <div class="row" style="justify-content:center;margin-top:16px">
+   <button class="btn go" id="againBtn">↻ Rejouer</button>
+   <button class="btn" id="resMenuBtn">☰ Menu</button>
+   <button class="btn" id="resHubBtn">🕹️ Retour Biliba</button>
+  </div>
+ </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   KOFI RYTHMIQUE — jeu de rythme original pour Biliba
+   Musique procédurale Web Audio (aucun fichier audio, aucun droit d'auteur)
+   Modes : Solo • Duel écran partagé • En ligne via le Salon Multi Biliba
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const cv = $('cv'), cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize); resize();
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, k) => a + (b - a) * k;
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const IN_HUB = (() => { try { return window.parent && window.parent !== window; } catch (_) { return false; } })();
+
+/* ---------------------------- Sauvegarde ---------------------------- */
+const SAVE_KEY = 'kofi_rythmique_v1';
+let save = { best: {}, plays: 0, opt: { speed: 8, offset: 0, vol: 80, skin1: 'classique', skin2: 'soleil', diff: 'normal', song: 'marche' } };
+try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && typeof s === 'object') { save = Object.assign(save, s); save.opt = Object.assign({ speed: 8, offset: 0, vol: 80, skin1: 'classique', skin2: 'soleil', diff: 'normal', song: 'marche' }, s.opt || {}); save.best = s.best || {}; } } catch (_) {}
+function persist() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {}
+  KR_NET.post({ type: 'KR_STORAGE_SET', key: SAVE_KEY });
+}
+
+/* ---------------------------- Données ---------------------------- */
+const LANE_COL = ['#FF5D8F', '#4FC3F7', '#7BE07B', '#FFC93C'];
+const LANE_ROT = [-Math.PI / 2, Math.PI, 0, Math.PI / 2];
+const SKINS = {
+  classique: { name: 'Vert classique', shirt: '#2E9E4F', shirt2: '#1F7A3B', pants: '#2B2F4A', shoe: '#F4F4F4' },
+  soleil:    { name: 'Soleil',        shirt: '#F28C28', shirt2: '#C9681A', pants: '#33264F', shoe: '#FFE27A' },
+  nuit:      { name: 'Nuit violette', shirt: '#7A5CF0', shirt2: '#5A3FC8', pants: '#1E2235', shoe: '#C8F4FF' },
+  lagon:     { name: 'Lagon',         shirt: '#1E9BD7', shirt2: '#167AAB', pants: '#2A2340', shoe: '#FF9DBB' }
+};
+const KOFI = { skin: '#5B3A24', skinHi: '#6E4A30', locs: '#2A1A10', locsHi: '#4A3020', bag: '#D7332B', bag2: '#A3221C', bead: '#FFC93C' };
+const DIFFS = [
+  { id: 'facile', name: 'Facile', grid: 4, gap: 4, holdMin: 2, dbl: 0 },
+  { id: 'normal', name: 'Normal', grid: 2, gap: 2, holdMin: 1, dbl: 0 },
+  { id: 'difficile', name: 'Difficile', grid: 1, gap: 2, holdMin: 1, dbl: 0.5 },
+  { id: 'expert', name: 'Expert', grid: 1, gap: 1, holdMin: 1, dbl: 1 }
+];
+const STYLES = {
+  coupe:    { name: 'Coupé-décalé', bpm: [124, 130], scale: [0, 3, 5, 7, 10], minor: true,  kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', shk: 'x.xxx.xxx.xxx.xx', lead: 'balafon', bass: 'x..x..x...x..x..', stab: '..x...x...x...x.', dens: 0.85, sixteenth: 0.25, pal: ['#3A1C71', '#D76D77', '#FFAF7B'] },
+  afro:     { name: 'Afrobeat',     bpm: [102, 110], scale: [0, 2, 3, 5, 7, 9, 10], minor: true, kick: 'x.....x...x.....', snare: '....x.......x..x', hat: 'x.x.x.x.x.x.x.x.', shk: '.xx..xx..xx..xx.', lead: 'sax', bass: 'x..x.x....x.x...', stab: '', dens: 0.8, sixteenth: 0.3, pal: ['#0F2027', '#2C5364', '#F7B733'] },
+  highlife: { name: 'Highlife',     bpm: [128, 136], scale: [0, 2, 4, 5, 7, 9, 11], minor: false, kick: 'x.......x.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', shk: '', lead: 'guitar', bass: 'x...x.x.x...x.x.', stab: '', dens: 0.9, sixteenth: 0.12, pal: ['#134E5E', '#71B280', '#FFE27A'] },
+  zouk:     { name: 'Zouk',         bpm: [92, 100],  scale: [0, 2, 3, 5, 7, 8, 10], minor: true, kick: 'x..x..x.x..x..x.', snare: '....x.......x...', hat: '..x...x...x...x.', shk: 'x.x.x.x.x.x.x.x.', lead: 'flute', bass: 'x..x..x.x..x..x.', stab: '', dens: 0.75, sixteenth: 0.15, pal: ['#1A2980', '#26D0CE', '#FF9DBB'] },
+  turbo:    { name: 'Électro turbo', bpm: [146, 154], scale: [0, 3, 5, 7, 10], minor: true, kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', shk: 'xxxxxxxxxxxxxxxx', lead: 'saw', bass: '..x...x...x...x.', stab: 'x..x..x...x..x..', dens: 0.8, sixteenth: 0.4, pal: ['#200122', '#6F0000', '#FF5D8F'] }
+};
+const SONGS = [
+  { id: 'marche',  name: 'Le Pas du Marché', style: 'coupe',    seed: 11 },
+  { id: 'soleil',  name: 'Soleil de Midi',   style: 'highlife', seed: 27 },
+  { id: 'baobab',  name: 'Baobab Funk',      style: 'afro',     seed: 53 },
+  { id: 'lune',    name: 'Zouk de la Lune',  style: 'zouk',     seed: 71 },
+  { id: 'locs',    name: 'Turbo Locs',       style: 'turbo',    seed: 97 },
+  { id: 'surprise', name: 'Morceau Surprise 🎲', style: '?',    seed: 0 }
+];
+const SURPRISE_A = ['Le Groove', 'La Danse', 'Le Pas', 'La Fièvre', 'Le Bounce', 'La Ronde'];
+const SURPRISE_B = ['du Baobab', 'des Locs', 'du Maquis', 'de Minuit', 'du Sac Rouge', 'des Étoiles', 'du Lagon', 'de Kofi'];
+function resolveSong(id, seed) {
+  const base = SONGS.find(s => s.id === id) || SONGS[0];
+  if (base.id !== 'surprise') return { id: base.id, name: base.name, style: base.style, seed: base.seed };
+  const r = rng(seed || 1);
+  const keys = Object.keys(STYLES);
+  return { id: 'surprise', name: SURPRISE_A[Math.floor(r() * SURPRISE_A.length)] + ' ' + SURPRISE_B[Math.floor(r() * SURPRISE_B.length)], style: keys[Math.floor(r() * keys.length)], seed: seed || 1 };
+}
+
+/* ---------------------------- Composition procédurale ---------------------------- */
+function composeSong(song) {
+  const st = STYLES[song.style];
+  const r = rng(song.seed * 7919 + 13);
+  const bpm = Math.round(st.bpm[0] + r() * (st.bpm[1] - st.bpm[0]));
+  const spb = 60 / bpm, s16 = spb / 4;
+  const root = 45 + Math.floor(r() * 7); // La2..Mi3
+  const PROG = st.minor ? [[0, 8, 3, 10], [0, 5, 8, 7], [0, 10, 8, 7], [0, 3, 10, 5], [0, 8, 5, 7]] : [[0, 7, 9, 5], [0, 5, 7, 5], [0, 9, 5, 7], [0, 5, 9, 7], [0, 4, 5, 7]];
+  const progA = PROG[Math.floor(r() * PROG.length)], progB = PROG[Math.floor(r() * PROG.length)];
+  const SECT = [
+    { k: 'intro', bars: 4, prog: progA, lead: false, drums: 1 },
+    { k: 'A', bars: 8, prog: progA, lead: 'A', drums: 2 },
+    { k: 'B', bars: 8, prog: progB, lead: 'B', drums: 2 },
+    { k: 'A', bars: 8, prog: progA, lead: 'A', drums: 2 },
+    { k: 'break', bars: 4, prog: progB, lead: 'C', drums: 0 },
+    { k: 'B', bars: 8, prog: progB, lead: 'B', drums: 2 },
+    { k: 'A2', bars: 8, prog: progA, lead: 'A', drums: 3 },
+    { k: 'outro', bars: 2, prog: progA, lead: false, drums: 1 }
+  ];
+  const scale = st.scale;
+  const deg2midi = (d, base) => { const n = scale.length; const o = Math.floor(d / n); const i = ((d % n) + n) % n; return base + o * 12 + scale[i]; };
+  // motifs de mélodie (2 mesures = 32 doubles-croches)
+  function makeMotif(reg, dens) {
+    const notes = [];
+    let d = Math.floor(r() * 4) + reg;
+    for (let s = 0; s < 32; s++) {
+      let p = s % 4 === 0 ? 0.62 : s % 2 === 0 ? 0.42 : st.sixteenth;
+      if (s % 16 === 0) p = 0.95;
+      if (s >= 28) p *= 0.4;
+      if (r() < p * dens) {
+        const step = r() < 0.55 ? (r() < 0.5 ? 1 : -1) : (r() < 0.5 ? 2 : -2) * (r() < 0.25 ? 2 : 1);
+        d = clamp(d + step, reg - 2, reg + scale.length + 3);
+        notes.push({ s, d });
+      }
+    }
+    if (notes.length < 6) notes.push({ s: 8, d: reg + 2 }, { s: 12, d: reg + 1 }, { s: 20, d: reg + 3 });
+    notes.sort((a, b) => a.s - b.s);
+    // durée jusqu'à la note suivante, longue note finale (tenue)
+    for (let i = 0; i < notes.length; i++) {
+      const nx = i + 1 < notes.length ? notes[i + 1].s : 32;
+      notes[i].len = Math.max(1, Math.min(nx - notes[i].s, 8));
+    }
+    const last = notes[notes.length - 1];
+    if (last.s <= 24) last.len = Math.min(32 - last.s, 8);
+    return notes;
+  }
+  const motifs = { A: makeMotif(0, st.dens), B: makeMotif(2, st.dens * 1.05), C: makeMotif(1, st.dens * 0.55) };
+  const varied = {};
+  for (const k of Object.keys(motifs)) { varied[k] = motifs[k].map(n => ({ s: n.s, d: n.s >= 16 ? n.d + (r() < 0.5 ? 1 : -1) : n.d, len: n.len })); }
+
+  const ev = []; // événements audio
+  const lead = []; // notes de mélodie candidates pour la partition
+  const drumsC = []; // frappes candidates (intro/outro)
+  let bar = 0;
+  const leadBase = root + 12;
+  for (const sec of SECT) {
+    for (let b = 0; b < sec.bars; b++, bar++) {
+      const barT = bar * 16 * s16;
+      const chordRoot = root + sec.prog[b % 4];
+      const third = scale.includes((((sec.prog[b % 4] + 4) % 12) + 12) % 12) ? 4 : 3;
+      const chord = [chordRoot, chordRoot + third, chordRoot + 7];
+      const fill = (b === sec.bars - 1) && sec.drums > 0 && sec.k !== 'outro';
+      for (let s = 0; s < 16; s++) {
+        const t = barT + s * s16 + ((s % 2 === 1 && song.style === 'afro') ? s16 * 0.12 : 0);
+        const gs = bar * 16 + s;
+        if (sec.drums > 0) {
+          const kick = st.kick[s] === 'x' && !(fill && s >= 12);
+          if (kick) { ev.push({ t, k: 'kick' }); if (sec.k === 'intro' || sec.k === 'outro') drumsC.push({ t, gs, kind: 0 }); }
+          if (st.snare[s] === 'x' || (fill && s >= 12 && (s % 2 === 0 || sec.drums >= 2))) { ev.push({ t, k: 'snare', v: fill && s >= 12 ? 0.55 + (s - 12) * 0.12 : 0.8 }); if (sec.k === 'intro' || sec.k === 'outro') drumsC.push({ t, gs, kind: 1 }); }
+          if (sec.drums >= 2 && st.hat[s] === 'x') ev.push({ t, k: 'hat', v: s % 4 === 2 ? 0.55 : 0.3, open: song.style === 'turbo' && s % 4 === 2 });
+          if (sec.drums >= 2 && st.shk[s] === 'x') ev.push({ t, k: 'shk', v: s % 4 === 0 ? 0.35 : 0.2 });
+          if (sec.drums === 1 && s % 2 === 0) ev.push({ t, k: 'hat', v: 0.18 });
+          if (sec.drums >= 1 && st.bass[s] === 'x') ev.push({ t, k: 'bass', f: chordRoot - 12 + (s >= 8 && r() < 0.18 ? 7 : 0), dur: s16 * 1.8 });
+          if (sec.drums >= 2 && st.stab && st.stab[s] === 'x') ev.push({ t, k: 'stab', ch: chord.map(n => n + 12), dur: s16 * 0.9 });
+        }
+        if (s === 0) ev.push({ t, k: 'pad', ch: chord, dur: 16 * s16 * 0.98, v: sec.drums === 0 ? 1.2 : (sec.k === 'intro' ? 0.5 : 0.8) });
+        if (s === 0 && b === 0 && sec.k !== 'intro') ev.push({ t, k: 'crash' });
+        // mélodie
+        if (sec.lead) {
+          const phrase = (b % 4) < 2 ? motifs[sec.lead] : varied[sec.lead];
+          const ps = (b % 2) * 16 + s;
+          for (const n of phrase) {
+            if (n.s !== ps) continue;
+            const midi = deg2midi(n.d, leadBase) + (sec.k === 'A2' && b >= 4 ? 12 : 0);
+            const dur = n.len * s16;
+            ev.push({ t, k: 'lead', f: midi, dur: dur * 0.92 });
+            lead.push({ t, gs, midi, len: n.len, strong: s % 4 === 0, bar, beat: Math.floor(s / 4) });
+          }
+        }
+      }
+      if (song.style === 'highlife' && sec.drums >= 2) {
+        for (let s = 0; s < 16; s += 2) ev.push({ t: barT + s * s16, k: 'pluck', f: chord[(s / 2) % 3] + 12 + (s >= 8 ? 12 : 0), dur: s16 * 1.6 });
+      }
+    }
+  }
+  ev.sort((a, b) => a.t - b.t);
+  const total = bar * 16 * s16;
+  return { bpm, spb, s16, ev, lead, drumsC, total, style: song.style, name: song.name, introEnd: 4 * 16 * s16 };
+}
+
+function makeChart(comp, diffId, seed) {
+  const D = DIFFS.find(d => d.id === diffId) || DIFFS[1];
+  const r = rng(seed * 31 + D.grid * 101 + D.gap * 7);
+  const cands = comp.lead.map(n => ({ t: n.t, gs: n.gs, midi: n.midi, len: n.len, strong: n.strong, drum: -1 }))
+    .concat(comp.drumsC.map(d => ({ t: d.t, gs: d.gs, midi: null, len: 1, strong: true, drum: d.kind })));
+  cands.sort((a, b) => a.gs - b.gs);
+  const notes = [];
+  let lastGs = -99, lastLane = 1, lastMidi = null, holdUntil = -1, kickAlt = 0, snAlt = 0;
+  for (const c of cands) {
+    if (c.gs % D.grid !== 0) continue;
+    if (c.gs - lastGs < D.gap) continue;
+    if (c.gs < holdUntil) continue;
+    if (D.id === 'facile' && c.drum >= 0 && c.gs % 8 !== 0) continue;
+    let lane;
+    if (c.drum === 0) { lane = kickAlt; kickAlt ^= 1; }
+    else if (c.drum === 1) { lane = 2 + snAlt; snAlt ^= 1; }
+    else {
+      if (lastMidi == null) lane = Math.floor(r() * 4);
+      else {
+        const dlt = c.midi - lastMidi;
+        if (dlt === 0) lane = (D.gap <= 1 && c.gs - lastGs <= 1) ? lastLane : (r() < 0.6 ? lastLane : (lastLane + (r() < 0.5 ? 1 : 3)) % 4);
+        else {
+          const stp = Math.abs(dlt) >= 5 ? 2 : 1;
+          lane = lastLane + Math.sign(dlt) * stp;
+          if (lane < 0 || lane > 3) lane = lastLane - Math.sign(dlt) * stp;
+          lane = clamp(lane, 0, 3);
+          if (lane === lastLane) lane = (lane + 2) % 4;
+        }
+      }
+      lastMidi = c.midi;
+    }
+    let dur = 0;
+    if (c.drum < 0 && c.len >= D.holdMin * 4 && r() < 0.55) {
+      dur = (c.len - 1) * comp.s16;
+      holdUntil = c.gs + c.len + (D.id === 'facile' ? 2 : 0);
+    }
+    notes.push({ t: c.t, lane, dur });
+    if (D.dbl > 0 && dur === 0 && c.strong && c.gs % 16 === 0 && r() < D.dbl * 0.7) notes.push({ t: c.t, lane: (lane + 2) % 4, dur: 0 });
+    lastGs = c.gs; lastLane = lane;
+  }
+  return notes;
+}
+
+/* ---------------------------- Audio Web Audio ---------------------------- */
+const AU = { ctx: null, master: null, buses: {}, noise: null };
+function audioInit() {
+  if (AU.ctx) { if (AU.ctx.state === 'suspended' && !paused) AU.ctx.resume(); return; }
+  try {
+    const C = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    AU.ctx = C;
+    const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
+    AU.master = C.createGain(); AU.master.gain.value = save.opt.vol / 100;
+    comp.connect(AU.master); AU.master.connect(C.destination);
+    for (const k of ['drums', 'bass', 'lead', 'pad', 'sfx']) { const g = C.createGain(); g.gain.value = { drums: 0.9, bass: 0.7, lead: 0.55, pad: 0.35, sfx: 0.5 }[k]; g.connect(comp); AU.buses[k] = g; }
+    const len = C.sampleRate; const buf = C.createBuffer(1, len, C.sampleRate); const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    AU.noise = buf;
+  } catch (e) { AU.ctx = null; }
+}
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+function env(g, w, a, peak, dec, sus, rel) {
+  g.gain.setValueAtTime(0.0001, w);
+  g.gain.linearRampToValueAtTime(peak, w + a);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * sus), w + a + dec);
+  if (rel) g.gain.exponentialRampToValueAtTime(0.0001, w + a + dec + rel);
+}
+function noiseSrc(w, dur) { const s = AU.ctx.createBufferSource(); s.buffer = AU.noise; s.start(w, Math.random() * 0.5, dur + 0.05); return s; }
+function osc(type, f, w, end) { const o = AU.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, w); o.start(w); o.stop(end); return o; }
+function playEv(e, w) {
+  const C = AU.ctx; if (!C) return;
+  const B = AU.buses;
+  switch (e.k) {
+    case 'kick': { const o = osc('sine', 155, w, w + 0.4); o.frequency.exponentialRampToValueAtTime(42, w + 0.13); const g = C.createGain(); env(g, w, 0.002, 1.1, 0.32, 0.001); o.connect(g); g.connect(B.drums); break; }
+    case 'snare': { const n = noiseSrc(w, 0.25); const f = C.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1500; const g = C.createGain(); env(g, w, 0.001, 0.55 * (e.v || 0.8), 0.17, 0.001); n.connect(f); f.connect(g); g.connect(B.drums);
+      const o = osc('triangle', 195, w, w + 0.12); const g2 = C.createGain(); env(g2, w, 0.001, 0.35 * (e.v || 0.8), 0.08, 0.001); o.connect(g2); g2.connect(B.drums); break; }
+    case 'hat': { const d = e.open ? 0.22 : 0.045; const n = noiseSrc(w, d); const f = C.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7800; const g = C.createGain(); env(g, w, 0.001, 0.32 * (e.v || 0.3), d, 0.001); n.connect(f); f.connect(g); g.connect(B.drums); break; }
+    case 'shk': { const n = noiseSrc(w, 0.07); const f = C.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 6200; f.Q.value = 1.4; const g = C.createGain(); env(g, w, 0.008, 0.5 * (e.v || 0.2), 0.05, 0.001); n.connect(f); f.connect(g); g.connect(B.drums); break; }
+    case 'crash': { const n = noiseSrc(w, 1.2); const f = C.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 5000; const g = C.createGain(); env(g, w, 0.002, 0.16, 1.1, 0.001); n.connect(f); f.connect(g); g.connect(B.drums); break; }
+    case 'bass': { const end = w + e.dur + 0.05; const o = osc(curStyle === 'turbo' ? 'sawtooth' : 'triangle', mtof(e.f), w, end); const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, w); f.frequency.exponentialRampToValueAtTime(220, w + e.dur); const g = C.createGain(); env(g, w, 0.005, 0.8, e.dur, 0.25, 0.04); o.connect(f); f.connect(g); g.connect(B.bass); break; }
+    case 'stab': { for (const m of e.ch) { const o = osc('square', mtof(m), w, w + e.dur + 0.05); const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400; const g = C.createGain(); env(g, w, 0.003, 0.07, e.dur, 0.05, 0.03); o.connect(f); f.connect(g); g.connect(B.pad); } break; }
+    case 'pluck': { const o = osc('triangle', mtof(e.f), w, w + 0.6); const o2 = osc('square', mtof(e.f) * 2, w, w + 0.2); const g = C.createGain(); env(g, w, 0.002, 0.16, 0.4, 0.001); const g2 = C.createGain(); env(g2, w, 0.002, 0.03, 0.08, 0.001); o.connect(g); o2.connect(g2); g.connect(B.pad); g2.connect(B.pad); break; }
+    case 'pad': { for (const m of e.ch) for (const dt of [-7, 7]) { const o = osc('sawtooth', mtof(m), w, w + e.dur + 0.3); o.detune.value = dt; const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 850; const g = C.createGain(); g.gain.setValueAtTime(0.0001, w); g.gain.linearRampToValueAtTime(0.045 * (e.v || 1), w + 0.25); g.gain.setValueAtTime(0.045 * (e.v || 1), w + e.dur - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, w + e.dur + 0.25); o.connect(f); f.connect(g); g.connect(B.pad); } break; }
+    case 'lead': {
+      const f0 = mtof(e.f), end = w + e.dur + 0.3;
+      const g = C.createGain(); g.connect(B.lead);
+      if (curStyle === 'coupe') { // balafon
+        const o = osc('sine', f0, w, w + 0.7), o2 = osc('sine', f0 * 3.98, w, w + 0.15); const g2 = C.createGain(); env(g, w, 0.002, 0.55, 0.5, 0.001); env(g2, w, 0.001, 0.25, 0.08, 0.001); o.connect(g); o2.connect(g2); g2.connect(B.lead);
+      } else if (curStyle === 'highlife') { // guitare
+        const o = osc('triangle', f0, w, end), o2 = osc('sawtooth', f0, w, end); const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(3200, w); f.frequency.exponentialRampToValueAtTime(700, w + 0.4); const g2 = C.createGain(); g2.gain.value = 0.25; o2.connect(g2); g2.connect(f); o.connect(f); f.connect(g); env(g, w, 0.003, 0.45, Math.max(0.25, e.dur), 0.08, 0.1);
+      } else if (curStyle === 'zouk') { // flûte
+        const o = osc('sine', f0, w, end); const lfo = osc('sine', 5.2, w, end); const lg = C.createGain(); lg.gain.value = f0 * 0.012; lfo.connect(lg); lg.connect(o.frequency); const o2 = osc('triangle', f0 * 2, w, end); const g2 = C.createGain(); g2.gain.value = 0.12; o2.connect(g2); g2.connect(g); o.connect(g); env(g, w, 0.04, 0.5, e.dur, 0.6, 0.12);
+      } else if (curStyle === 'afro') { // cuivre
+        const o = osc('sawtooth', f0, w, end); const f = C.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(600, w); f.frequency.linearRampToValueAtTime(2600, w + 0.06); f.frequency.exponentialRampToValueAtTime(1300, w + Math.max(0.1, e.dur)); o.connect(f); f.connect(g); env(g, w, 0.025, 0.42, e.dur, 0.6, 0.08);
+      } else { // supersaw
+        for (const dt of [-12, 0, 12]) { const o = osc('sawtooth', f0, w, end); o.detune.value = dt; const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 3400; o.connect(f); f.connect(g); }
+        env(g, w, 0.006, 0.26, e.dur, 0.5, 0.08);
+      }
+      break;
+    }
+    case 'tick': { const o = osc('square', e.f || 1200, w, w + 0.05); const g = C.createGain(); env(g, w, 0.001, 0.15, 0.04, 0.001); o.connect(g); g.connect(B.sfx); break; }
+    case 'miss': { const o = osc('sawtooth', 160, w, w + 0.18); o.frequency.exponentialRampToValueAtTime(70, w + 0.16); const g = C.createGain(); env(g, w, 0.002, 0.12, 0.15, 0.001); o.connect(g); g.connect(B.sfx); break; }
+  }
+}
+function sfx(k, f) { if (AU.ctx) playEv({ k, f }, AU.ctx.currentTime + 0.005); }
+function leadDip() {
+  if (!AU.ctx || mode === 'duel') return;
+  const g = AU.buses.lead.gain, t = AU.ctx.currentTime;
+  g.cancelScheduledValues(t); g.setValueAtTime(0.12, t); g.linearRampToValueAtTime(0.55, t + 0.5);
+}
+
+/* ---------------------------- Horloge musicale ---------------------------- */
+let comp = null, curStyle = 'coupe', curSong = null, curDiff = 'normal', curSeed = 1;
+let songT0 = 0, schedIdx = 0, schedTimer = null, paused = false, playing = false;
+const clk = { ct: -1, pn: 0 };
+function audioLatency() { const C = AU.ctx; if (!C) return 0; return (C.outputLatency || 0) + (C.baseLatency || 0) * 0.5; }
+function songTime() {
+  const C = AU.ctx; if (!C) return 0;
+  const ct = C.currentTime, pn = performance.now();
+  if (ct !== clk.ct) { clk.ct = ct; clk.pn = pn; }
+  const ext = (C.state === 'running') ? Math.min(0.05, (pn - clk.pn) / 1000) : 0;
+  return ct + ext - songT0 - audioLatency() - save.opt.offset / 1000;
+}
+function scheduler() {
+  if (!AU.ctx || !comp || paused) return;
+  const horizon = AU.ctx.currentTime + 0.18;
+  while (schedIdx < comp.ev.length && songT0 + comp.ev[schedIdx].t < horizon) {
+    const e = comp.ev[schedIdx++];
+    const w = songT0 + e.t;
+    if (w >= AU.ctx.currentTime - 0.01) playEv(e, Math.max(w, AU.ctx.currentTime));
+  }
+}
+
+/* ---------------------------- Joueurs ---------------------------- */
+const JUDGE = [
+  { n: 'PARFAIT', w: 0.045, pts: 300, col: '#FFE27A', acc: 1 },
+  { n: 'SUPER', w: 0.09, pts: 200, col: '#7BE07B', acc: 0.8 },
+  { n: 'BIEN', w: 0.135, pts: 100, col: '#4FC3F7', acc: 0.5 }
+];
+const MISS_W = 0.16;
+function newPose() { return { lean: 0, squat: 0, jump: 0, aL1: 0.25, aL2: 0.4, aR1: 0.25, aR2: 0.4, tilt: 0, spin: 0, happy: 0, oops: 0 }; }
+function makePlayer(idx, skin, chart, keyset, name) {
+  return {
+    idx, skin, name, keyset,
+    notes: chart.map(n => ({ t: n.t, lane: n.lane, dur: n.dur, st: 0, hold: 0 })),
+    score: 0, combo: 0, maxCombo: 0, cnt: [0, 0, 0, 0], accSum: 0, accN: 0,
+    groove: 50, fever: 0, feverCount: 0, held: [false, false, false, false],
+    flash: [0, 0, 0, 0], judge: null, judgeT: 0, judgeIdx: 0, fx: [], nextIdx: 0,
+    pose: newPose(), move: -1, moveT: 0, done: false, lastHitT: -9, lastJ: -1
+  };
+}
+function accuracy(p) { return p.accN ? p.accSum / p.accN : 1; }
+function gradeOf(acc, p) { if (p && p.cnt[3] === 0 && p.accN > 0 && acc >= 0.97) return 'S+'; return acc >= 0.95 ? 'S' : acc >= 0.88 ? 'A' : acc >= 0.78 ? 'B' : acc >= 0.65 ? 'C' : 'D'; }
+function mult(p) { return Math.min(4, 1 + Math.floor(p.combo / 10)) * (p.fever > 0 ? 2 : 1); }
+function registerJudge(p, j, lane) {
+  if (j < 3) {
+    const J = JUDGE[j];
+    p.score += J.pts * mult(p);
+    p.combo++; p.maxCombo = Math.max(p.maxCombo, p.combo);
+    p.accSum += J.acc; p.accN++; p.cnt[j]++;
+    p.groove = clamp(p.groove + (j === 0 ? 2.2 : j === 1 ? 1.4 : 0.6), 0, 100);
+    p.flash[lane] = 1;
+    p.move = lane; p.moveT = 0.22; p.pose.happy = j === 0 ? 1 : 0.5;
+    if (p.combo > 0 && p.combo % 50 === 0) { p.fever = 8; p.feverCount++; sfx('tick', 1600); }
+    spawnBurst(p, lane, J.col, j === 0 ? 14 : 8);
+  } else {
+    p.combo = 0; p.cnt[3]++; p.accN++;
+    p.groove = clamp(p.groove - 6, 0, 100);
+    p.move = 4; p.moveT = 0.3; p.pose.oops = 1;
+    leadDip(); sfx('miss');
+  }
+  p.judge = j; p.judgeT = 0.6; p.lastJ = j;
+}
+function hitLane(p, lane, tSong) {
+  if (p.done || !playing) return;
+  p.held[lane] = true;
+  let best = null, bd = 1;
+  for (let i = p.nextIdx; i < p.notes.length; i++) {
+    const n = p.notes[i];
+    if (n.t - tSong > MISS_W) break;
+    if (n.st !== 0 || n.lane !== lane) continue;
+    const d = Math.abs(n.t - tSong);
+    if (d < bd && d <= MISS_W) { best = n; bd = d; }
+  }
+  if (!best) { p.flash[lane] = Math.max(p.flash[lane], 0.35); return; }
+  let j = 2; for (let k = 0; k < 3; k++) if (bd <= JUDGE[k].w) { j = k; break; }
+  if (bd > JUDGE[2].w) j = 2;
+  best.st = best.dur > 0 ? 3 : 1;
+  registerJudge(p, j, lane);
+}
+function releaseLane(p, lane, tSong) {
+  p.held[lane] = false;
+  for (let i = p.nextIdx; i < p.notes.length; i++) {
+    const n = p.notes[i];
+    if (n.t > tSong) break;
+    if (n.st === 3 && n.lane === lane) {
+      if (tSong < n.t + n.dur - 0.12) { n.st = 2; p.combo = 0; p.judge = 4; p.judgeT = 0.5; p.groove = clamp(p.groove - 3, 0, 100); }
+      else { n.st = 1; }
+    }
+  }
+}
+function updatePlayer(p, tSong, dt) {
+  // fautes & tenues
+  for (let i = p.nextIdx; i < p.notes.length; i++) {
+    const n = p.notes[i];
+    if (n.t - tSong > 0.5) break;
+    if (n.st === 0 && tSong - n.t > MISS_W) { n.st = 2; registerJudge(p, 3, n.lane); }
+    else if (n.st === 3) {
+      const end = n.t + n.dur;
+      if (tSong >= end) { n.st = 1; p.score += 50 * mult(p); spawnBurst(p, n.lane, '#fff', 6); }
+      else { n.hold += dt; if (n.hold > 0.1) { n.hold -= 0.1; p.score += 10 * mult(p); } p.flash[n.lane] = Math.max(p.flash[n.lane], 0.6); }
+    }
+  }
+  while (p.nextIdx < p.notes.length && (p.notes[p.nextIdx].st === 1 || p.notes[p.nextIdx].st === 2) && p.notes[p.nextIdx].t + p.notes[p.nextIdx].dur < tSong - 0.3) p.nextIdx++;
+  for (let l = 0; l < 4; l++) p.flash[l] = Math.max(0, p.flash[l] - dt * 4);
+  if (p.judgeT > 0) p.judgeT -= dt;
+  if (p.fever > 0) p.fever = Math.max(0, p.fever - dt);
+  if (p.moveT > 0) p.moveT -= dt; else p.move = -1;
+  for (const f of p.fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 600 * dt; f.life -= dt; }
+  p.fx = p.fx.filter(f => f.life > 0);
+  animatePose(p, tSong, dt);
+}
+function spawnBurst(p, lane, col, n) { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, s = 120 + Math.random() * 260; p.fx.push({ lane, x: 0, y: 0, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 180, life: 0.45 + Math.random() * 0.3, col }); } }
+
+/* ---------------------------- Danse de Kofi ---------------------------- */
+function beatPhase(tSong) { if (!comp) return (performance.now() / 1000 * 2) % 1; return ((tSong / comp.spb) % 1 + 1) % 1; }
+function animatePose(p, tSong, dt) {
+  const P = p.pose, bp = beatPhase(tSong), bounce = Math.abs(Math.sin(bp * Math.PI));
+  const intens = playing ? 0.4 + p.groove / 120 : 0.5;
+  let T = { lean: Math.sin(tSong * Math.PI / (comp ? comp.spb * 2 : 1)) * 0.15 * intens, squat: (1 - bounce) * 0.35 * intens, jump: 0, aL1: 0.35 + bounce * 0.25, aL2: 0.8, aR1: 0.35 + (1 - bounce) * 0.25, aR2: 0.8, tilt: Math.sin(tSong * 3) * 0.05, spin: 0 };
+  switch (p.move) {
+    case 0: T = { lean: -0.9, squat: 0.1, jump: 0, aL1: 2.5, aL2: 0.1, aR1: 0.6, aR2: 1.9, tilt: -0.22, spin: 0 }; break;
+    case 1: T = { lean: 0, squat: 1, jump: 0, aL1: 1.1, aL2: 1.4, aR1: 1.1, aR2: 1.4, tilt: 0.12, spin: 0 }; break;
+    case 2: T = { lean: 0, squat: 0, jump: 0.75, aL1: 2.75, aL2: 0.1, aR1: 2.75, aR2: 0.1, tilt: 0, spin: 0 }; break;
+    case 3: T = { lean: 0.9, squat: 0.1, jump: 0, aL1: 0.6, aL2: 1.9, aR1: 2.5, aR2: 0.1, tilt: 0.22, spin: 0 }; break;
+    case 4: T = { lean: Math.sin(tSong * 30) * 0.4, squat: 0.5, jump: 0, aL1: 1.7 + Math.sin(tSong * 25), aL2: 1, aR1: 1.7 - Math.sin(tSong * 25), aR2: 1, tilt: 0.3, spin: 0 }; break;
+  }
+  if (p.fever > 0 && p.move < 0) { T.aL1 = 2.4 + Math.sin(tSong * 8) * 0.4; T.aR1 = 2.4 - Math.sin(tSong * 8) * 0.4; T.aL2 = 0.3; T.aR2 = 0.3; }
+  const k = 1 - Math.exp(-dt * (p.move >= 0 ? 26 : 10));
+  for (const key of ['lean', 'squat', 'jump', 'aL1', 'aL2', 'aR1', 'aR2', 'tilt']) P[key] = lerp(P[key], T[key], k);
+  if (p.fever > 0 && p.combo % 50 < 4 && p.fever > 7) P.spin = (8 - p.fever) * 1; else P.spin = 0;
+  P.happy = Math.max(0, P.happy - dt * 1.6); P.oops = Math.max(0, P.oops - dt * 2);
+}
+function limb(c, x, y, a1, a2, l1, l2, side, w1, w2, col1, col2, endCol, endR) {
+  const ex = x + Math.sin(a1) * l1 * side, ey = y + Math.cos(a1) * l1;
+  const a = a1 + a2; const hx = ex + Math.sin(a) * l2 * side, hy = ey + Math.cos(a) * l2;
+  c.lineCap = 'round';
+  c.strokeStyle = col2; c.lineWidth = w2; c.beginPath(); c.moveTo(ex, ey); c.lineTo(hx, hy); c.stroke();
+  c.strokeStyle = col1; c.lineWidth = w1; c.beginPath(); c.moveTo(x, y); c.lineTo(ex, ey); c.stroke();
+  if (endCol) { c.fillStyle = endCol; c.beginPath(); c.arc(hx, hy, endR, 0, Math.PI * 2); c.fill(); }
+  return [hx, hy];
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function drawKofi(c, x, y, s, P, skinId, t, label) {
+  const S = SKINS[skinId] || SKINS.classique;
+  c.save();
+  c.translate(x, y);
+  // ombre
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(0, 0, 46 * s * (1 - P.jump * 0.3), 10 * s, 0, 0, Math.PI * 2); c.fill();
+  c.scale(s, s);
+  if (P.spin) c.scale(Math.cos(P.spin * Math.PI * 2), 1);
+  const hipY = -92 + P.squat * 20 - P.jump * 42, hipX = P.lean * 16;
+  // jambes
+  const footSp = 18 + P.squat * 10, knee = 10 + P.squat * 18;
+  for (const sd of [-1, 1]) {
+    const fx = sd * footSp + P.lean * 4, fy = -6 - P.jump * 42 * 0.9;
+    const kx = hipX + sd * (9 + knee * 0.6), ky = (hipY + fy) / 2 - 4 + P.squat * 6;
+    c.lineCap = 'round'; c.strokeStyle = S.pants; c.lineWidth = 17;
+    c.beginPath(); c.moveTo(hipX + sd * 9, hipY); c.lineTo(kx, ky); c.lineTo(fx, fy); c.stroke();
+    c.fillStyle = S.shoe; rr(c, fx - 12 + sd * 3, fy - 4, 24, 11, 5); c.fill();
+    c.fillStyle = KOFI.bag; c.fillRect(fx - 12 + sd * 3, fy + 3, 24, 3);
+  }
+  // torse
+  c.save(); c.translate(hipX, hipY); c.rotate(P.lean * 0.22);
+  const shY = -64;
+  // sac à dos rouge (derrière)
+  c.fillStyle = KOFI.bag2; rr(c, -33, shY - 4, 66, 62, 14); c.fill();
+  c.fillStyle = KOFI.bag; rr(c, -30, shY - 2, 60, 56, 13); c.fill();
+  // chemise
+  c.fillStyle = S.shirt; rr(c, -24, shY, 48, 70, 14); c.fill();
+  c.fillStyle = S.shirt2; c.fillRect(-24, -10, 48, 8);
+  // bretelles du sac
+  c.strokeStyle = KOFI.bag; c.lineWidth = 6; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-14, shY + 2); c.lineTo(-16, shY + 40); c.moveTo(14, shY + 2); c.lineTo(16, shY + 40); c.stroke();
+  c.fillStyle = '#FFE27A'; c.fillRect(-19, shY + 30, 6, 5); c.fillRect(13, shY + 30, 6, 5);
+  // bras
+  limb(c, -21, shY + 6, P.aL1, P.aL2, 26, 24, -1, 14, 11, S.shirt, KOFI.skin, KOFI.skin, 7.5);
+  limb(c, 21, shY + 6, P.aR1, P.aR2, 26, 24, 1, 14, 11, S.shirt, KOFI.skin, KOFI.skin, 7.5);
+  // tête
+  c.save(); c.translate(0, shY - 30); c.rotate(P.tilt);
+  const sw = Math.sin(t * 6) * 0.25 + P.lean * 0.5, jw = P.jump * 0.6 - P.squat * 0.25;
+  // locs arrière
+  for (let i = 0; i < 9; i++) {
+    const a = -1.25 + i * (2.5 / 8), bx = Math.sin(a) * 22, by = -Math.cos(a) * 20;
+    const len = 34 + (i % 3) * 6;
+    const ex2 = bx * 1.55 + sw * 18 + Math.sin(t * 7 + i) * 3, ey2 = by + len - jw * 14;
+    c.strokeStyle = KOFI.locs; c.lineWidth = 7; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx * 1.5, by + len * 0.4, ex2, ey2); c.stroke();
+    c.fillStyle = KOFI.bead; c.beginPath(); c.arc(ex2, ey2, 3, 0, Math.PI * 2); c.fill();
+  }
+  // visage
+  c.fillStyle = KOFI.skin; c.beginPath(); c.arc(0, 0, 24, 0, Math.PI * 2); c.fill();
+  c.fillStyle = KOFI.skinHi; c.beginPath(); c.arc(-7, -8, 9, 0, Math.PI * 2); c.fill();
+  // oreilles
+  c.fillStyle = KOFI.skin; c.beginPath(); c.arc(-24, 2, 5, 0, Math.PI * 2); c.arc(24, 2, 5, 0, Math.PI * 2); c.fill();
+  // dessus des locs
+  c.fillStyle = KOFI.locs; c.beginPath(); c.arc(0, -6, 25, Math.PI * 1.05, Math.PI * 1.95); c.quadraticCurveTo(0, -18, -24, -10); c.fill();
+  for (let i = 0; i < 5; i++) { c.strokeStyle = KOFI.locsHi; c.lineWidth = 2; c.beginPath(); c.moveTo(-16 + i * 8, -24); c.lineTo(-18 + i * 8, -13); c.stroke(); }
+  // locs avant
+  for (const sd of [-1, 1]) for (let i = 0; i < 2; i++) {
+    const bx = sd * (17 + i * 5), by = -14;
+    const ex2 = sd * (25 + i * 4) + sw * 10, ey2 = 22 + i * 6 - jw * 10;
+    c.strokeStyle = KOFI.locs; c.lineWidth = 6.5; c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(sd * (28 + i * 4), 2, ex2, ey2); c.stroke();
+    c.fillStyle = KOFI.bead; c.beginPath(); c.arc(ex2, ey2, 2.6, 0, Math.PI * 2); c.fill();
+  }
+  // yeux
+  c.fillStyle = '#1a0f08'; c.strokeStyle = '#1a0f08'; c.lineWidth = 2.6; c.lineCap = 'round';
+  if (P.happy > 0.3) { c.beginPath(); c.arc(-8, 1, 4.5, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); c.beginPath(); c.arc(8, 1, 4.5, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
+  else if (P.oops > 0.3) { c.beginPath(); c.moveTo(-11, -2); c.lineTo(-5, 3); c.moveTo(-11, 3); c.lineTo(-5, -2); c.moveTo(5, -2); c.lineTo(11, 3); c.moveTo(5, 3); c.lineTo(11, -2); c.stroke(); }
+  else { c.fillStyle = '#fff'; c.beginPath(); c.ellipse(-8, 0, 4.5, 5.5, 0, 0, Math.PI * 2); c.ellipse(8, 0, 4.5, 5.5, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = '#1a0f08'; c.beginPath(); c.arc(-7.5 + P.lean * 1.5, 1, 2.6, 0, Math.PI * 2); c.arc(8.5 + P.lean * 1.5, 1, 2.6, 0, Math.PI * 2); c.fill(); }
+  // bouche
+  if (P.oops > 0.3) { c.fillStyle = '#2a120a'; c.beginPath(); c.ellipse(0, 12, 4, 5, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = '#9fd8ff'; c.beginPath(); c.ellipse(19, -10, 3, 5, 0.3, 0, Math.PI * 2); c.fill(); }
+  else { c.fillStyle = '#2a120a'; c.beginPath(); c.arc(0, 9, 7 + P.happy * 2, 0.1 * Math.PI, 0.9 * Math.PI); c.closePath(); c.fill(); c.fillStyle = '#fff'; c.fillRect(-4, 9.5, 8, 2.4); }
+  c.fillStyle = 'rgba(255,120,120,.25)'; c.beginPath(); c.arc(-14, 8, 4, 0, Math.PI * 2); c.arc(14, 8, 4, 0, Math.PI * 2); c.fill();
+  c.restore(); // tête
+  c.restore(); // torse
+  c.restore();
+  if (label) {
+    c.font = '800 ' + Math.round(13 * Math.max(0.8, s)) + 'px "Plus Jakarta Sans",system-ui,sans-serif'; c.textAlign = 'center';
+    const ly = y - 238 * s;
+    const w = c.measureText(label).width + 14;
+    c.fillStyle = 'rgba(12,8,24,.75)'; rr(c, x - w / 2, ly - 15, w, 20, 8); c.fill();
+    c.fillStyle = '#fff'; c.fillText(label, x, ly);
+  }
+}
+
+/* ---------------------------- Réseau Biliba (KR_NET) ---------------------------- */
+const KR_NET = {
+  role: 'SOLO', myCid: 'HOST', myNick: 'Kofi', roomCode: '', players: [],
+  board: {}, _lastRep: 0, _lastBc: 0, hostState: 'menu', hostSong: '',
+  isOnline() { return this.role === 'HOST' || this.role === 'CLIENT'; },
+  isHost() { return this.role === 'HOST'; },
+  isClient() { return this.role === 'CLIENT'; },
+  post(msg) { if (!IN_HUB) return; try { window.parent.postMessage(msg, '*'); } catch (_) {} },
+  sendEvent(ev) { this.post({ type: 'KR_EVENT', ev }); },
+  sendState(st) { this.post({ type: 'KR_STATE', state: st }); },
+  sendInput(inp) { this.post({ type: 'KR_INPUT', input: inp }); },
+  nameOf(cid) { const p = this.players.find(x => x.cid === cid); return p ? p.name : 'Joueur'; },
+  applyPartyState(party) {
+    if (!party) return;
+    const was = this.role;
+    this.role = party.role || 'SOLO';
+    this.myCid = this.role === 'CLIENT' ? (party.myCid || 'ME') : 'HOST';
+    this.myNick = party.myNick || 'Kofi';
+    this.roomCode = party.roomCode || '';
+    this.players = Array.isArray(party.players) ? party.players : [];
+    if (this.isHost()) {
+      const alive = new Set(this.players.map(p => p.cid));
+      for (const cid of Object.keys(this.board)) if (!alive.has(cid)) delete this.board[cid];
+    }
+    if (this.isOnline() && mode !== 'online') { mode = 'online'; }
+    if (!this.isOnline() && was !== 'SOLO' && mode === 'online') { mode = 'solo'; }
+    syncMenu();
+  },
+  myReport(done) {
+    const p = players[0];
+    if (!p) return null;
+    return { _kr: 1, n: this.myNick, sk: save.opt.skin1, sc: p.score, cb: p.combo, mc: p.maxCombo, ac: Math.round(accuracy(p) * 1000), pr: comp ? Math.round(clamp(songTime() / comp.total, 0, 1) * 100) : 0, lj: p.lastJ, fv: p.fever > 0 ? 1 : 0, d: done ? 1 : 0, g: done ? gradeOf(accuracy(p), p) : '' };
+  },
+  tick(now) {
+    if (!this.isOnline()) return;
+    if (playing && now - this._lastRep > 200) {
+      this._lastRep = now;
+      const rep = this.myReport(players[0] && players[0].done);
+      if (rep) { if (this.isClient()) this.sendInput(rep); else this.board.HOST = Object.assign(rep, { cid: 'HOST', n: this.myNick }); }
+    }
+    if (this.isHost() && now - this._lastBc > 250) {
+      this._lastBc = now;
+      this.sendState({ _kr: 1, st: this.hostState, song: this.hostSong, b: Object.values(this.board) });
+    }
+  },
+  onRemoteReport(cid, d) {
+    if (!this.isHost() || !d) return;
+    const prevDone = this.board[cid] && this.board[cid].d;
+    this.board[cid] = { cid, n: String(d.n || this.nameOf(cid)).slice(0, 18), sk: SKINS[d.sk] ? d.sk : 'classique', sc: +d.sc || 0, cb: +d.cb || 0, mc: +d.mc || 0, ac: +d.ac || 0, pr: +d.pr || 0, lj: +d.lj, fv: d.fv ? 1 : 0, d: d.d ? 1 : 0, g: String(d.g || '').slice(0, 2) };
+    if (state === 'results' && (d.d ? 1 : 0) !== (prevDone ? 1 : 0)) renderResults();
+    else if (state === 'results' && !d.d && Math.random() < 0.25) renderResults();
+  },
+  applySnapshot(s) {
+    if (!s || !s._kr || !this.isClient()) return;
+    this.hostState = s.st; this.hostSong = s.song || '';
+    this.board = {};
+    for (const e of (s.b || [])) this.board[e.cid] = e;
+    if (state === 'menu') syncWaiting();
+    if (state === 'results') renderResults();
+  },
+  handleEvent(ev, fromCid) {
+    if (!ev || !ev.act) return;
+    if (this.isHost()) return; // les rapports passent par KR_INPUT
+    if (ev.act === 'START') {
+      startGame({ song: ev.song, seed: ev.seed, diff: ev.diff, fromNet: true });
+    } else if (ev.act === 'OPEN_MENU') {
+      openMenu(true);
+    }
+  },
+  sortedBoard() {
+    return Object.values(this.board).sort((a, b) => b.sc - a.sc);
+  }
+};
+window.addEventListener('message', (e) => {
+  const d = e.data;
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'KR_PARTY_STATE') KR_NET.applyPartyState(d.party);
+  else if (d.type === 'KR_HOST_INPUT' && d.cid && d.input) KR_NET.onRemoteReport(d.cid, d.input);
+  else if (d.type === 'KR_HOST_EVENT') KR_NET.handleEvent(d.ev && d.ev.ev ? d.ev.ev : d.ev, d.cid);
+  else if (d.type === 'KR_CLIENT_STATE') KR_NET.applySnapshot(d.state);
+  else if (d.type === 'KR_CLIENT_EVENT') KR_NET.handleEvent(d.ev && d.ev.ev ? d.ev.ev : d.ev, null);
+  else if (d.type === 'KR_PEER_LEFT' && d.cid) { delete KR_NET.board[d.cid]; }
+});
+
+/* ---------------------------- Flux de jeu ---------------------------- */
+let mode = 'solo'; // solo | duel | online
+let state = 'menu'; // menu | play | results
+let players = [];
+const KEYSETS = {
+  solo: [['ArrowLeft', 'KeyD'], ['ArrowDown', 'KeyF'], ['ArrowUp', 'KeyJ'], ['ArrowRight', 'KeyK']],
+  p1: [['KeyA'], ['KeyS'], ['KeyD'], ['KeyF']],
+  p2: [['ArrowLeft', 'KeyJ'], ['ArrowDown', 'KeyK'], ['ArrowUp', 'KeyL'], ['ArrowRight', 'Semicolon']]
+};
+let layoutMap = null;
+try { if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then(m => { layoutMap = m; syncMenu(); }).catch(() => {}); } catch (_) {}
+const AZ = { KeyA: 'Q', KeyQ: 'A', KeyW: 'Z', KeyZ: 'W', Semicolon: 'M', KeyM: ',' };
+function keyLabel(code) {
+  const arrows = { ArrowLeft: '←', ArrowDown: '↓', ArrowUp: '↑', ArrowRight: '→' };
+  if (arrows[code]) return arrows[code];
+  if (layoutMap && layoutMap.get(code)) return layoutMap.get(code).toUpperCase();
+  if (/^fr/i.test(navigator.language || '') && AZ[code]) return AZ[code];
+  return code.replace(/^Key/, '').replace('Semicolon', ';');
+}
+
+function startGame(opts) {
+  audioInit();
+  if (!AU.ctx) { alert('Audio indisponible dans ce navigateur.'); return; }
+  const songId = opts.song || save.opt.song;
+  curSeed = songId === 'surprise' ? (opts.seed || (1 + Math.floor(Math.random() * 1e6))) : 0;
+  curSong = resolveSong(songId, curSeed);
+  curDiff = opts.diff || save.opt.diff;
+  curStyle = curSong.style;
+  comp = composeSong(curSong);
+  const chart = makeChart(comp, curDiff, curSong.seed);
+  if (KR_NET.isOnline()) mode = 'online';
+  players = [];
+  if (mode === 'duel') {
+    players.push(makePlayer(0, save.opt.skin1, chart, KEYSETS.p1, 'Joueur 1'));
+    players.push(makePlayer(1, save.opt.skin2, chart, KEYSETS.p2, 'Joueur 2'));
+  } else {
+    players.push(makePlayer(0, save.opt.skin1, chart, KEYSETS.solo, KR_NET.isOnline() ? KR_NET.myNick : 'Kofi'));
+  }
+  if (KR_NET.isHost() && !opts.fromNet) {
+    KR_NET.board = {};
+    KR_NET.hostState = 'play'; KR_NET.hostSong = curSong.name;
+    KR_NET.sendEvent({ act: 'START', song: songId, seed: curSeed, diff: curDiff });
+  }
+  if (schedTimer) clearInterval(schedTimer);
+  const C = AU.ctx;
+  if (C.state === 'suspended') C.resume();
+  AU.buses.lead.gain.cancelScheduledValues(C.currentTime); AU.buses.lead.gain.setValueAtTime(0.55, C.currentTime);
+  songT0 = C.currentTime + Math.max(2.4, comp.spb * 4 + 0.4); schedIdx = 0; paused = false; playing = true; state = 'play';
+  // décompte : 4 clics
+  for (let i = 0; i < 4; i++) playEv({ k: 'tick', f: i === 3 ? 1500 : 1000 }, songT0 - comp.spb * (4 - i));
+  schedTimer = setInterval(scheduler, 25); scheduler();
+  $('menu').classList.add('hide'); $('results').classList.add('hide'); $('pause').classList.add('hide');
+  try { cv.focus(); window.focus(); } catch (_) {}
+}
+function stopAudio() {
+  if (schedTimer) { clearInterval(schedTimer); schedTimer = null; }
+  if (AU.ctx) { const g = AU.master.gain, t = AU.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.0001, t + 0.15); setTimeout(() => { if (AU.ctx) { AU.master.gain.cancelScheduledValues(AU.ctx.currentTime); AU.master.gain.setValueAtTime(save.opt.vol / 100, AU.ctx.currentTime + 0.05); } }, 200); }
+  schedIdx = comp ? comp.ev.length : 0;
+}
+function finishGame() {
+  playing = false; state = 'results';
+  if (schedTimer) { clearInterval(schedTimer); schedTimer = null; }
+  for (const p of players) p.done = true;
+  save.plays = (save.plays || 0) + 1;
+  let newRec = false;
+  {
+    for (const p of players) {
+      const key = (curSong.id === 'surprise' ? 'surprise' : curSong.id) + '|' + curDiff;
+      const acc = accuracy(p), gr = gradeOf(acc, p);
+      const prev = save.best[key];
+      if (!prev || p.score > prev.score) { save.best[key] = { score: p.score, grade: gr, acc: Math.round(acc * 1000) / 10, combo: p.maxCombo }; if (p.idx === 0) newRec = true; }
+    }
+  }
+  persist();
+  const p0 = players[0];
+  KR_NET.post({ type: 'KR_RESULT', score: p0.score, grade: gradeOf(accuracy(p0), p0), song: curSong.name, diff: curDiff, mode, newRec });
+  if (KR_NET.isOnline()) {
+    const rep = KR_NET.myReport(true);
+    if (KR_NET.isClient()) KR_NET.sendInput(rep); else { KR_NET.board.HOST = Object.assign(rep, { cid: 'HOST', n: KR_NET.myNick }); KR_NET.hostState = 'results'; }
+    setTimeout(() => { if (KR_NET.isClient() && state === 'results') KR_NET.sendInput(KR_NET.myReport(true)); }, 600);
+  }
+  lastNewRec = newRec;
+  renderResults();
+  $('results').classList.remove('hide');
+}
+let lastNewRec = false;
+function renderResults() {
+  const body = $('resBody');
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const D = DIFFS.find(d => d.id === curDiff) || DIFFS[1];
+  const head = `<div class="sub" style="margin:0">${esc(curSong ? curSong.name : '')} · ${D.name} · ${comp ? comp.bpm : ''} BPM</div>`;
+  const stats = p => { const a = accuracy(p); return `<div style="display:flex;gap:16px;align-items:center"><div class="res-grade" style="color:${gradeCol(gradeOf(a, p))}">${gradeOf(a, p)}</div><div><div style="font-size:28px;font-weight:900">${p.score.toLocaleString('fr-FR')}</div><div class="keys">Précision ${(a * 100).toFixed(1)} % · Combo max ${p.maxCombo}<br>Parfait ${p.cnt[0]} · Super ${p.cnt[1]} · Bien ${p.cnt[2]} · Raté ${p.cnt[3]}</div></div></div>`; };
+  let html = '';
+  if (mode === 'duel') {
+    const [a, b] = players;
+    const win = a.score === b.score ? 'Égalité parfaite !' : (a.score > b.score ? '🏆 Victoire du Joueur 1 !' : '🏆 Victoire du Joueur 2 !');
+    html = `<h1 style="font-size:34px">${win}</h1>${head}<div class="lbl">Joueur 1 — ${esc(SKINS[a.skin].name)}</div>${stats(a)}<div class="lbl">Joueur 2 — ${esc(SKINS[b.skin].name)}</div>${stats(b)}`;
+  } else if (mode === 'online') {
+    const list = KR_NET.sortedBoard();
+    const rows = list.map((e, i) => `<tr class="${e.cid === KR_NET.myCid ? 'me' : ''}"><td>${['🥇', '🥈', '🥉'][i] || (i + 1)}</td><td>${esc(e.n)}</td><td>${(+e.sc).toLocaleString('fr-FR')}</td><td>${(e.ac / 10).toFixed(1)} %</td><td>${e.mc}</td><td>${e.d ? esc(e.g || '✔') : '⏳ ' + e.pr + ' %'}</td></tr>`).join('');
+    const allDone = list.length && list.every(e => e.d);
+    html = `<h1 style="font-size:34px">${allDone ? 'Classement final' : 'Classement en direct'}</h1>${head}${stats(players[0])}<table><tr><th>#</th><th>Danseur</th><th>Score</th><th>Préc.</th><th>Combo</th><th>Note</th></tr>${rows}</table>`;
+  } else {
+    html = `<h1 style="font-size:34px">${lastNewRec ? '🎉 Nouveau record !' : 'Kofi a dansé !'}</h1>${head}${stats(players[0])}`;
+  }
+  body.innerHTML = html;
+  const isCl = KR_NET.isClient();
+  $('againBtn').style.display = isCl ? 'none' : '';
+  $('resMenuBtn').style.display = isCl ? 'none' : '';
+  $('resHubBtn').style.display = IN_HUB ? '' : 'none';
+  if (isCl) { if (!$('resWait')) { const d = document.createElement('div'); d.id = 'resWait'; d.className = 'sub'; d.style.textAlign = 'center'; d.style.marginTop = '10px'; d.textContent = "⏳ L'Hôte choisit le prochain morceau…"; body.appendChild(d); } }
+}
+function gradeCol(g) { return { 'S+': '#FFE27A', S: '#FFE27A', A: '#7BE07B', B: '#4FC3F7', C: '#FF9DBB', D: '#bbb' }[g] || '#fff'; }
+function openMenu(fromNet) {
+  if (!fromNet && KR_NET.isHost()) { KR_NET.sendEvent({ act: 'OPEN_MENU' }); KR_NET.hostState = 'menu'; KR_NET.board = {}; }
+  if (playing) stopAudio();
+  playing = false; paused = false; state = 'menu';
+  if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume();
+  $('results').classList.add('hide'); $('pause').classList.add('hide'); $('menu').classList.remove('hide');
+  syncMenu();
+}
+function setPause(on) {
+  if (state !== 'play') return;
+  if (KR_NET.isOnline()) { // pas de pause en ligne : le morceau continue
+    $('pause').classList.toggle('hide', !on);
+    $('pauseSub').textContent = 'En ligne, la musique continue ! Reviens vite.';
+    $('restartBtn').style.display = 'none';
+    $('quitBtn').textContent = KR_NET.isHost() ? '☰ Arrêter pour tous' : '🚪 Abandonner';
+    return;
+  }
+  paused = on;
+  $('restartBtn').style.display = ''; $('quitBtn').textContent = '☰ Menu';
+  $('pauseSub').textContent = 'Kofi reprend son souffle…';
+  if (AU.ctx) { if (on) AU.ctx.suspend(); else AU.ctx.resume(); }
+  $('pause').classList.toggle('hide', !on);
+}
+
+/* ---------------------------- Entrées ---------------------------- */
+function eventSongTime(e) { const t = songTime(); if (!e || !e.timeStamp) return t; const lag = (performance.now() - e.timeStamp) / 1000; return t - clamp(lag, 0, 0.05); }
+function laneFor(code) {
+  const out = [];
+  for (const p of players) for (let l = 0; l < 4; l++) if (p.keyset[l].includes(code)) out.push([p, l]);
+  return out;
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (state === 'play') { setPause($('pause').classList.contains('hide')); e.preventDefault(); }
+    return;
+  }
+  if (state !== 'play' || paused) return;
+  const hits = laneFor(e.code);
+  if (hits.length) { e.preventDefault(); if (e.repeat) return; const t = eventSongTime(e); for (const [p, l] of hits) hitLane(p, l, t); }
+});
+window.addEventListener('keyup', (e) => {
+  if (state !== 'play') return;
+  const t = eventSongTime(e);
+  for (const [p, l] of laneFor(e.code)) releaseLane(p, l, t);
+});
+// tactile (solo / en ligne)
+const touchLane = {};
+function touchToLane(x) { const L = layouts[0]; if (!L) return -1; if (x < L.hx - 20 || x > L.hx + L.hw + 20) return -1; return clamp(Math.floor((x - L.hx) / (L.hw / 4)), 0, 3); }
+cv.addEventListener('touchstart', (e) => { if (state !== 'play' || paused || mode === 'duel') return; e.preventDefault(); const t = songTime(); for (const tc of e.changedTouches) { const l = touchToLane(tc.clientX); if (l >= 0) { touchLane[tc.identifier] = l; hitLane(players[0], l, t); } } }, { passive: false });
+cv.addEventListener('touchend', (e) => { if (state !== 'play') return; const t = songTime(); for (const tc of e.changedTouches) { const l = touchLane[tc.identifier]; if (l != null) { releaseLane(players[0], l, t); delete touchLane[tc.identifier]; } } });
+// manettes
+const padPrev = [[], []];
+const PAD_MAP = [[14, 2], [13, 0], [12, 3], [15, 1]]; // ← ↓ ↑ → ou X A Y B
+function pollPads() {
+  if (state !== 'play' || paused || !navigator.getGamepads) return;
+  const pads = Array.from(navigator.getGamepads() || []).filter(Boolean);
+  pads.slice(0, 2).forEach((gp, pi) => {
+    const p = players[mode === 'duel' ? pi : 0]; if (!p) return;
+    for (let l = 0; l < 4; l++) {
+      const on = PAD_MAP[l].some(b => gp.buttons[b] && gp.buttons[b].pressed);
+      const was = !!padPrev[pi][l];
+      if (on && !was) hitLane(p, l, songTime()); else if (!on && was) releaseLane(p, l, songTime());
+      padPrev[pi][l] = on;
+    }
+  });
+}
+
+/* ---------------------------- Rendu ---------------------------- */
+let layouts = [];
+function computeLayout() {
+  layouts = [];
+  if (mode === 'duel') {
+    const hw = Math.min(W * 0.22, 300), hh = H;
+    layouts.push({ hx: W * 0.04, hy: 0, hw, hh, kx: W * 0.04 + hw + (W / 2 - W * 0.04 - hw) / 2, ky: H * 0.8, ks: Math.min(1.25, H / 520, (W / 2 - hw) / 260) });
+    layouts.push({ hx: W * 0.96 - hw, hy: 0, hw, hh, kx: W / 2 + (W * 0.96 - hw - W / 2) / 2, ky: H * 0.8, ks: Math.min(1.25, H / 520, (W / 2 - hw) / 260) });
+  } else if (W >= H * 0.9) {
+    const hw = Math.min(W * 0.38, 440);
+    layouts.push({ hx: W * 0.06, hy: 0, hw, hh: H, kx: W * 0.06 + hw + (W * 0.94 - hw - W * 0.06) * 0.5, ky: H * 0.8, ks: Math.min(1.7, H / 400, (W - hw) / 330) });
+  } else {
+    const hw = W * 0.92;
+    layouts.push({ hx: W * 0.04, hy: H * 0.3, hw, hh: H * 0.7, kx: W * 0.5, ky: H * 0.28, ks: Math.min(1, H / 900) });
+  }
+}
+function arrowPath(c, size) {
+  const s = size;
+  c.beginPath();
+  c.moveTo(0, -s * 0.5); c.lineTo(s * 0.48, -s * 0.02); c.lineTo(s * 0.2, -s * 0.02); c.lineTo(s * 0.2, s * 0.46);
+  c.lineTo(-s * 0.2, s * 0.46); c.lineTo(-s * 0.2, -s * 0.02); c.lineTo(-s * 0.48, -s * 0.02); c.closePath();
+}
+function drawArrow(c, x, y, size, lane, fill, stroke, lw) {
+  c.save(); c.translate(x, y); c.rotate(LANE_ROT[lane]);
+  arrowPath(c, size);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.lineJoin = 'round'; c.lineWidth = lw || 3; c.strokeStyle = stroke; c.stroke(); }
+  c.restore();
+}
+let menuT = 0;
+function drawStage(tSong, bp) {
+  const st = STYLES[curStyle] || STYLES.coupe;
+  const pal = st.pal;
+  const g = cx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, pal[0]); g.addColorStop(1, '#0c0818');
+  cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  const pulse = Math.pow(1 - bp, 3);
+  // faisceaux
+  cx.save(); cx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 5; i++) {
+    const a = Math.sin(tSong * 0.7 + i * 1.3) * 0.5;
+    const x0 = W * (0.1 + i * 0.2);
+    cx.fillStyle = i % 2 ? pal[1] : pal[2];
+    cx.globalAlpha = 0.06 + pulse * 0.08;
+    cx.beginPath(); cx.moveTo(x0, -10); cx.lineTo(x0 + Math.sin(a) * H - 80, H); cx.lineTo(x0 + Math.sin(a) * H + 80, H); cx.closePath(); cx.fill();
+  }
+  cx.restore();
+  // sol
+  const fy = H * 0.8;
+  cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(0, fy, W, H - fy);
+  const tiles = 12;
+  for (let i = 0; i < tiles; i++) {
+    const on = (Math.floor(tSong / (comp ? comp.spb : 0.5)) + i) % 3 === 0;
+    cx.fillStyle = on ? pal[2] : pal[1]; cx.globalAlpha = on ? 0.25 + pulse * 0.3 : 0.1;
+    cx.fillRect(i * W / tiles + 2, fy + 4, W / tiles - 4, 10);
+  }
+  cx.globalAlpha = 1;
+  // foule
+  for (let i = 0; i < 26; i++) {
+    const x = (i + 0.5) * W / 26, hop = Math.abs(Math.sin((bp + i * 0.37) * Math.PI)) * 8 * (playing ? 1 : 0.4);
+    cx.fillStyle = 'rgba(10,6,20,.85)';
+    cx.beginPath(); cx.arc(x, H - 26 - hop, 14, 0, Math.PI * 2); cx.fill();
+    rr(cx, x - 16, H - 18 - hop, 32, 40, 12); cx.fill();
+  }
+}
+function drawHighway(p, L, tSong) {
+  const { hx, hy, hw, hh } = L;
+  const laneW = hw / 4, hitY = hy + hh - Math.max(80, hh * 0.14);
+  const speed = save.opt.speed * hh * 0.085; // px/s
+  cx.fillStyle = p.fever > 0 ? 'rgba(60,20,70,.78)' : 'rgba(10,6,22,.72)';
+  rr(cx, hx, hy - 10, hw, hh + 20, 16); cx.fill();
+  if (p.fever > 0) { cx.strokeStyle = `hsl(${(tSong * 200) % 360},90%,65%)`; cx.lineWidth = 4; rr(cx, hx, hy - 10, hw, hh + 20, 16); cx.stroke(); }
+  for (let l = 0; l < 4; l++) {
+    const x = hx + l * laneW;
+    if (p.held[l] || p.flash[l] > 0) { const gr = cx.createLinearGradient(0, hitY, 0, hitY - hh * 0.5); gr.addColorStop(0, LANE_COL[l] + '55'); gr.addColorStop(1, LANE_COL[l] + '00'); cx.fillStyle = gr; cx.fillRect(x + 2, hy, laneW - 4, hitY - hy); }
+    if (l) { cx.fillStyle = 'rgba(255,255,255,.06)'; cx.fillRect(x - 1, hy, 2, hh); }
+  }
+  // mesures
+  if (comp) {
+    const first = Math.ceil((tSong - 0.3) / comp.spb);
+    for (let b = first; ; b++) { const tt = b * comp.spb; const y = hitY - (tt - tSong) * speed; if (y < hy) break; cx.fillStyle = (b % 4 === 0) ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.05)'; cx.fillRect(hx + 6, y, hw - 12, b % 4 === 0 ? 2 : 1); }
+  }
+  const size = Math.min(laneW * 0.78, 74);
+  // récepteurs
+  for (let l = 0; l < 4; l++) {
+    const x = hx + (l + 0.5) * laneW;
+    const sc = 1 + p.flash[l] * 0.15;
+    drawArrow(cx, x, hitY, size * sc, l, p.flash[l] > 0.5 ? LANE_COL[l] + '88' : 'rgba(255,255,255,.08)', p.held[l] ? '#fff' : LANE_COL[l], 3);
+  }
+  // notes
+  for (let i = p.nextIdx; i < p.notes.length; i++) {
+    const n = p.notes[i];
+    const y = hitY - (n.t - tSong) * speed;
+    if (y < hy - size) break;
+    const x = hx + (n.lane + 0.5) * laneW;
+    if (n.dur > 0 && n.st !== 1) {
+      const yEnd = hitY - (n.t + n.dur - tSong) * speed;
+      const yStart = n.st === 3 ? hitY : y;
+      if (yStart > yEnd) {
+        cx.fillStyle = n.st === 2 ? 'rgba(120,120,120,.4)' : LANE_COL[n.lane] + (n.st === 3 ? 'ee' : 'aa');
+        rr(cx, x - size * 0.16, Math.max(hy, yEnd), size * 0.32, yStart - Math.max(hy, yEnd), size * 0.14); cx.fill();
+      }
+    }
+    if (n.st === 1 || n.st === 3) continue;
+    if (n.st === 2 && n.dur === 0 && y > hitY + 60) continue;
+    if (y > hy + hh + size) continue;
+    drawArrow(cx, x, y, size, n.lane, n.st === 2 ? '#555' : LANE_COL[n.lane], '#0c0818', 3.5);
+    if (n.st === 0) { cx.save(); cx.translate(x, y); cx.rotate(LANE_ROT[n.lane]); cx.fillStyle = 'rgba(255,255,255,.45)'; cx.beginPath(); cx.moveTo(0, -size * 0.36); cx.lineTo(size * 0.22, -size * 0.1); cx.lineTo(-size * 0.22, -size * 0.1); cx.closePath(); cx.fill(); cx.restore(); }
+  }
+  // particules
+  for (const f of p.fx) { cx.globalAlpha = clamp(f.life * 2, 0, 1); cx.fillStyle = f.col; cx.beginPath(); cx.arc(hx + (f.lane + 0.5) * laneW + f.x, hitY + f.y, 4, 0, Math.PI * 2); cx.fill(); }
+  cx.globalAlpha = 1;
+  // jugement & combo
+  cx.textAlign = 'center';
+  if (p.judgeT > 0 && p.judge != null) {
+    const txt = p.judge < 3 ? JUDGE[p.judge].n : p.judge === 3 ? 'RATÉ' : 'LÂCHÉ';
+    const col = p.judge < 3 ? JUDGE[p.judge].col : '#FF6B6B';
+    const sc = 1 + Math.max(0, p.judgeT - 0.45) * 2;
+    cx.font = `900 ${Math.round(Math.min(34, hw / 9) * sc)}px "Plus Jakarta Sans",system-ui,sans-serif`;
+    cx.lineWidth = 6; cx.strokeStyle = '#0c0818'; cx.strokeText(txt, hx + hw / 2, hy + hh * 0.42); cx.fillStyle = col; cx.fillText(txt, hx + hw / 2, hy + hh * 0.42);
+  }
+  if (p.combo >= 5) {
+    cx.font = `900 ${Math.round(Math.min(46, hw / 7))}px "Plus Jakarta Sans",system-ui,sans-serif`;
+    cx.lineWidth = 6; cx.strokeStyle = '#0c0818'; cx.strokeText(p.combo, hx + hw / 2, hy + hh * 0.52); cx.fillStyle = '#fff'; cx.fillText(p.combo, hx + hw / 2, hy + hh * 0.52);
+    cx.font = '800 12px "JetBrains Mono",monospace'; cx.fillStyle = '#d8d0ff'; cx.fillText('COMBO  x' + mult(p), hx + hw / 2, hy + hh * 0.52 + 18);
+  }
+  // étiquettes de touches
+  cx.font = '700 12px "JetBrains Mono",monospace'; cx.fillStyle = 'rgba(255,255,255,.45)';
+  for (let l = 0; l < 4; l++) cx.fillText(p.keyset[l].map(keyLabel).join(' / '), hx + (l + 0.5) * laneW, hitY + size * 0.75);
+  return hitY;
+}
+function drawHud(p, L, tSong, align) {
+  const pad = 14;
+  const x = align === 'right' ? W - pad : (mode === 'duel' ? L.kx : W - pad);
+  cx.textAlign = mode === 'duel' ? 'center' : 'right';
+  const tx = mode === 'duel' ? L.kx : x;
+  cx.font = '900 30px "Plus Jakarta Sans",system-ui,sans-serif'; cx.fillStyle = '#fff';
+  cx.lineWidth = 5; cx.strokeStyle = '#0c0818';
+  const sc = p.score.toLocaleString('fr-FR');
+  cx.strokeText(sc, tx, 44); cx.fillText(sc, tx, 44);
+  cx.font = '800 13px "JetBrains Mono",monospace'; cx.fillStyle = '#d8d0ff';
+  const lbl = (mode === 'duel' ? p.name + ' · ' : '') + 'Précision ' + (accuracy(p) * 100).toFixed(1) + ' %';
+  cx.fillText(lbl, tx, 64);
+  // jauge de groove
+  const gw = Math.min(220, W * 0.22), gx = mode === 'duel' ? tx - gw / 2 : tx - gw, gy = 76;
+  cx.fillStyle = 'rgba(0,0,0,.5)'; rr(cx, gx, gy, gw, 12, 6); cx.fill();
+  cx.fillStyle = p.fever > 0 ? `hsl(${(tSong * 200) % 360},90%,60%)` : (p.groove > 66 ? '#7BE07B' : p.groove > 33 ? '#FFC93C' : '#FF5D8F');
+  rr(cx, gx, gy, Math.max(12, gw * p.groove / 100), 12, 6); cx.fill();
+  cx.font = '800 10px "JetBrains Mono",monospace'; cx.fillStyle = '#fff';
+  cx.fillText(p.fever > 0 ? '🔥 FIÈVRE x2 !' : 'GROOVE', mode === 'duel' ? tx : tx - 4, gy + 26);
+}
+function drawProgress(tSong) {
+  if (!comp) return;
+  const k = clamp(tSong / comp.total, 0, 1);
+  cx.fillStyle = 'rgba(0,0,0,.4)'; cx.fillRect(0, 0, W, 5);
+  cx.fillStyle = '#FFC93C'; cx.fillRect(0, 0, W * k, 5);
+  cx.textAlign = 'left'; cx.font = '800 12px "JetBrains Mono",monospace'; cx.fillStyle = 'rgba(255,255,255,.7)';
+  if (mode !== 'duel') cx.fillText('♪ ' + curSong.name + ' · ' + STYLES[curStyle].name + ' · ' + comp.bpm + ' BPM', layouts[0] ? layouts[0].hx + 8 : 10, 22);
+}
+const remotePoses = {};
+function drawOnlineCrew(tSong, dt, L) {
+  const list = KR_NET.sortedBoard();
+  // classement en direct
+  const bx = W - 14, by = 132;
+  cx.textAlign = 'right'; cx.font = '800 11px "JetBrains Mono",monospace'; cx.fillStyle = '#9b8fd0';
+  cx.fillText('CLASSEMENT DU SALON #' + KR_NET.roomCode, bx, by);
+  list.slice(0, 8).forEach((e, i) => {
+    const me = e.cid === KR_NET.myCid;
+    cx.font = (me ? '900 ' : '700 ') + '14px "Plus Jakarta Sans",system-ui,sans-serif';
+    cx.fillStyle = me ? '#FFC93C' : '#fff';
+    cx.fillText(`${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${e.n}  ${(+e.sc).toLocaleString('fr-FR')}${e.d ? ' ✔' : ''}`, bx, by + 20 + i * 19);
+  });
+  // amis en mini-Kofi
+  const others = list.filter(e => e.cid !== KR_NET.myCid).slice(0, 7);
+  others.forEach((e, i) => {
+    let rp = remotePoses[e.cid];
+    if (!rp) rp = remotePoses[e.cid] = { pose: newPose(), move: -1, moveT: 0, lastJ: -1, lastCb: 0, groove: 60, fever: 0, combo: 0 };
+    if (e.cb !== rp.lastCb) { if (e.cb > rp.lastCb) { rp.move = Math.floor(Math.random() * 4); rp.moveT = 0.22; rp.pose.happy = 0.6; } else { rp.move = 4; rp.moveT = 0.3; rp.pose.oops = 1; } rp.lastCb = e.cb; }
+    rp.fever = e.fv ? 1 : 0; rp.combo = e.cb;
+    if (rp.moveT > 0) rp.moveT -= dt; else rp.move = -1;
+    animatePose(rp, tSong + i * 0.07, dt);
+    const side = i % 2 ? 1 : -1, rank = Math.floor(i / 2) + 1;
+    const x = L.kx + side * (L.ks * 70 + rank * L.ks * 52), y = L.ky - 24 - rank * 6;
+    drawKofi(cx, x, y, L.ks * 0.48, rp.pose, e.sk, tSong + i, e.n);
+  });
+}
+function drawCountdown(tSong) {
+  if (tSong >= 0 || !comp) return;
+  const n = Math.ceil(-tSong / comp.spb);
+  if (n > 4) return;
+  cx.textAlign = 'center'; cx.font = '900 96px "Plus Jakarta Sans",system-ui,sans-serif';
+  cx.lineWidth = 10; cx.strokeStyle = '#0c0818'; cx.fillStyle = '#FFC93C';
+  const txt = n <= 1 ? 'Danse !' : String(n - 1);
+  cx.strokeText(txt, W / 2, H * 0.45); cx.fillText(txt, W / 2, H * 0.45);
+}
+const menuPose = newPose();
+const menuPlayer = { pose: menuPose, move: -1, moveT: 0, groove: 70, fever: 0, combo: 0 };
+let lastFrame = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+  computeLayout();
+  pollPads();
+  let tSong;
+  if (state === 'play' || state === 'results') tSong = songTime(); else { menuT += dt; tSong = menuT; }
+  const bp = state === 'menu' ? (menuT * 2) % 1 : beatPhase(tSong);
+  drawStage(tSong, bp);
+  if (state === 'menu') {
+    if (Math.random() < dt * 1.6) { menuPlayer.move = Math.floor(Math.random() * 4); menuPlayer.moveT = 0.3; menuPose.happy = 0.8; }
+    if (menuPlayer.moveT > 0) menuPlayer.moveT -= dt; else menuPlayer.move = -1;
+    const savedComp = comp; comp = null; animatePose(menuPlayer, menuT, dt); comp = savedComp;
+    drawKofi(cx, W * 0.5, H * 0.92, Math.min(1.4, H / 480), menuPose, save.opt.skin1, menuT);
+  } else {
+    if (state === 'play' && !paused) {
+      for (const p of players) updatePlayer(p, tSong, dt);
+      if (comp && tSong > comp.total + 0.6) finishGame();
+    } else if (state === 'results') { for (const p of players) animatePose(p, tSong, dt); }
+    if (mode === 'online') drawOnlineCrew(tSong, dt, layouts[0]);
+    players.forEach((p, i) => {
+      const L = layouts[i]; if (!L) return;
+      drawKofi(cx, L.kx, L.ky, L.ks, p.pose, p.skin, tSong + i * 0.3, mode === 'duel' ? p.name : null);
+      if (state === 'play') { drawHighway(p, L, tSong); drawHud(p, L, tSong, i ? 'right' : 'left'); }
+    });
+    if (mode === 'duel' && state === 'play' && players.length === 2) {
+      const a = players[0].score, b = players[1].score, tot = Math.max(1, a + b);
+      const bw = Math.min(260, W * 0.24), bx = W / 2 - bw / 2;
+      cx.fillStyle = 'rgba(0,0,0,.5)'; rr(cx, bx, H - 34, bw, 14, 7); cx.fill();
+      cx.fillStyle = (SKINS[players[0].skin] || SKINS.classique).shirt; rr(cx, bx, H - 34, bw * a / tot, 14, 7); cx.fill();
+      cx.fillStyle = (SKINS[players[1].skin] || SKINS.soleil).shirt; rr(cx, bx + bw * a / tot, H - 34, bw * b / tot, 14, 7); cx.fill();
+      cx.textAlign = 'center'; cx.font = '900 13px "JetBrains Mono",monospace'; cx.fillStyle = '#fff'; cx.fillText('VS', W / 2, H - 42);
+    }
+    if (state === 'play') { drawProgress(tSong); drawCountdown(tSong); }
+  }
+  KR_NET.tick(now);
+  requestAnimationFrame(frame);
+}
+
+/* ---------------------------- Menu ---------------------------- */
+function bestLabel(songId) {
+  const b = save.best[songId + '|' + save.opt.diff];
+  return b ? `🏆 ${b.grade} · ${b.score.toLocaleString('fr-FR')}` : '— pas encore dansé';
+}
+function syncMenu() {
+  const online = KR_NET.isOnline(), client = KR_NET.isClient();
+  if (online) mode = 'online'; else if (mode === 'online') mode = 'solo';
+  $('modeRow').classList.toggle('hide', online);
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  $('songs').innerHTML = SONGS.map(s => {
+    const st = s.style === '?' ? 'Style au hasard' : STYLES[s.style].name + ' · ' + STYLES[s.style].bpm[0] + '–' + STYLES[s.style].bpm[1] + ' BPM';
+    return `<button class="song${s.id === save.opt.song ? ' on' : ''}" data-song="${s.id}" ${client ? 'disabled' : ''}><b>${s.name}</b><i>${st}</i><span class="best">${bestLabel(s.id)}</span></button>`;
+  }).join('');
+  document.querySelectorAll('[data-song]').forEach(b => b.onclick = () => { save.opt.song = b.dataset.song; persist(); syncMenu(); });
+  $('diffs').innerHTML = DIFFS.map(d => `<button class="btn${d.id === save.opt.diff ? ' on' : ''}" data-diff="${d.id}" ${client ? 'disabled' : ''}>${d.name}</button>`).join('');
+  document.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { save.opt.diff = b.dataset.diff; persist(); syncMenu(); });
+  const sw = (which) => Object.keys(SKINS).map(k => `<div class="sw${save.opt[which] === k ? ' on' : ''}" title="${SKINS[k].name}" data-${which}="${k}" style="background:${SKINS[k].shirt}"></div>`).join('');
+  $('skins1').innerHTML = sw('skin1'); $('skins2').innerHTML = sw('skin2');
+  document.querySelectorAll('[data-skin1]').forEach(b => b.onclick = () => { save.opt.skin1 = b.dataset.skin1; persist(); syncMenu(); });
+  document.querySelectorAll('[data-skin2]').forEach(b => b.onclick = () => { save.opt.skin2 = b.dataset.skin2; persist(); syncMenu(); });
+  $('skin2Wrap').classList.toggle('hide', mode !== 'duel');
+  $('skinLbl1').textContent = mode === 'duel' ? 'Tenue du Joueur 1' : 'Tenue de Kofi';
+  const k = (set) => set.map(l => '<kbd>' + l.map(keyLabel).join('</kbd>/<kbd>') + '</kbd>').join(' ');
+  $('keysHelp').innerHTML = mode === 'duel'
+    ? `Joueur 1 : ${k(KEYSETS.p1)} &nbsp;·&nbsp; Joueur 2 : ${k(KEYSETS.p2)} &nbsp;·&nbsp; Manettes : croix ou X A Y B &nbsp;·&nbsp; <kbd>Échap</kbd> pause`
+    : `Touches : ${k(KEYSETS.solo)} &nbsp;·&nbsp; tactile : tape les pistes &nbsp;·&nbsp; manette : croix ou X A Y B &nbsp;·&nbsp; <kbd>Échap</kbd> pause<br>Garde la flèche enfoncée sur les notes longues. 50 combos = 🔥 Fièvre (points x2).`;
+  $('backHub').style.display = IN_HUB ? '' : 'none';
+  const bar = $('partyBar');
+  if (online) {
+    const n = KR_NET.players.length || 1;
+    bar.classList.remove('hide');
+    bar.textContent = `🌐 Salon #${KR_NET.roomCode} · ${n}/8 danseurs (${KR_NET.players.map(p => p.name).join(', ')})`;
+    $('menuSub').textContent = client ? "Choisis ta tenue : l'Hôte choisit le morceau et lance la danse pour tout le salon." : 'Tu es l’Hôte : choisis le morceau et la difficulté, puis lance la danse pour tout le salon. Le meilleur score gagne !';
+  } else {
+    bar.classList.add('hide');
+    $('menuSub').textContent = mode === 'duel' ? 'Duel sur le même écran : même morceau, deux Kofi, un seul gagnant !' : 'Appuie sur les flèches en cadence pour faire danser Kofi. Musique 100 % procédurale : chaque morceau est composé en direct par le jeu.';
+  }
+  const go = $('goBtn');
+  if (client) { go.disabled = true; go.textContent = "⏳ Attente de l'Hôte…"; syncWaiting(); }
+  else { go.disabled = false; go.textContent = online ? `▶ Lancer pour le salon (${KR_NET.players.length || 1}J)` : (mode === 'duel' ? '▶ Duel !' : '▶ Danser !'); }
+  $('optSpeed').value = save.opt.speed; $('optSpeedV').textContent = save.opt.speed;
+  $('optOffset').value = save.opt.offset; $('optOffsetV').textContent = (save.opt.offset > 0 ? '+' : '') + save.opt.offset + ' ms';
+  $('optVol').value = save.opt.vol;
+}
+function syncWaiting() {
+  if (!KR_NET.isClient()) return;
+  const go = $('goBtn');
+  if (KR_NET.hostState === 'play') go.textContent = '🎶 Partie en cours (' + (KR_NET.hostSong || '…') + ') — prochaine manche !';
+  else go.textContent = "⏳ Attente de l'Hôte…";
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; syncMenu(); });
+$('goBtn').onclick = () => { if (KR_NET.isClient()) return; startGame({ song: save.opt.song, diff: save.opt.diff }); };
+$('backHub').onclick = $('resHubBtn').onclick = () => { stopAudio(); playing = false; KR_NET.post({ type: 'KR_RETURN_HUB' }); };
+$('resumeBtn').onclick = () => setPause(false);
+$('restartBtn').onclick = () => { stopAudio(); startGame({ song: curSong.id, seed: curSeed, diff: curDiff }); };
+$('quitBtn').onclick = () => { if (KR_NET.isClient()) { stopAudio(); playing = false; state = 'menu'; $('pause').classList.add('hide'); $('menu').classList.remove('hide'); syncMenu(); return; } openMenu(false); };
+$('againBtn').onclick = () => { if (KR_NET.isClient()) return; startGame({ song: curSong.id, seed: curSeed, diff: curDiff }); };
+$('resMenuBtn').onclick = () => openMenu(false);
+$('optSpeed').oninput = e => { save.opt.speed = +e.target.value; $('optSpeedV').textContent = save.opt.speed; persist(); };
+$('optOffset').oninput = e => { save.opt.offset = +e.target.value; $('optOffsetV').textContent = (save.opt.offset > 0 ? '+' : '') + save.opt.offset + ' ms'; persist(); };
+$('optVol').oninput = e => { save.opt.vol = +e.target.value; if (AU.master) AU.master.gain.value = save.opt.vol / 100; persist(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play' && !KR_NET.isOnline() && !paused) setPause(true); });
+
+syncMenu();
+requestAnimationFrame(frame);
+KR_NET.post({ type: 'KR_NET_READY' });
+</script>
+</body>
+</html>

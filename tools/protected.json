@@ -1,0 +1,77 @@
+{
+  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Quand un nouveau jeu HISTORIQUE est ajouté au cœur, ajoute-le ici. Les jeux plugins games/<id>/ n'ont pas besoin d'y figurer.",
+  "coreFiles": [
+    "index.html",
+    "hub/hub-controller.js",
+    "hub/game-plugins.js",
+    "hub/style.css",
+    "cs-source/cs-engine.js",
+    "README.md"
+  ],
+  "requiredFiles": [
+    "index.html",
+    "version.json",
+    "README.md",
+    "hub/hub-controller.js",
+    "hub/game-plugins.js",
+    "hub/style.css",
+    "cs-source/cs-engine.js",
+    "roule-boule/hub.html",
+    "roule-boule/index.html",
+    "guimauves/hub.html",
+    "guimauves/index.html",
+    "turbo-tacot/index.html",
+    "bouee-prout/index.html",
+    "panique-cuisine/index.html",
+    "kofi-rythmique/index.html",
+    "breachline/index.html",
+    "games/_sdk/biliba-game.js",
+    "games/_template/game.json",
+    "games/_template/index.html"
+  ],
+  "requiredMarkers": {
+    "index.html": [
+      "id=\"gameHub\"",
+      "id=\"fgRoot\"",
+      "id=\"ttRoot\"",
+      "id=\"bpRoot\"",
+      "id=\"rbRoot\"",
+      "id=\"gmRoot\"",
+      "id=\"pcRoot\"",
+      "id=\"krRoot\"",
+      "<script src=\"cs-source/cs-engine.js",
+      "<script src=\"hub/hub-controller.js",
+      "<script src=\"hub/game-plugins.js"
+    ],
+    "hub/hub-controller.js": [
+      "__HUB_LOCK_CFG_START__",
+      "__HUB_LOCK_CFG_END__",
+      "\"id\":\"cs\"",
+      "\"id\":\"rb\"",
+      "\"id\":\"tt\"",
+      "\"id\":\"bp\"",
+      "\"id\":\"bl\"",
+      "\"id\":\"gm\"",
+      "\"id\":\"pc\"",
+      "\"id\": \"kr\"",
+      "\"id\":\"fg\"",
+      "const PANIQUE_CUISINE = {",
+      "const KOFI_RYTHMIQUE = {",
+      "const GUIMAUVES = {",
+      "const ROULE_BOULE = {",
+      "const TURBO_TACOT = {",
+      "const BOUEE_PROUT = {",
+      "const HUB_UPDATER = ",
+      "registerGame",
+      "BILIBA_PLUGINS"
+    ],
+    "cs-source/cs-engine.js": [
+      "const GAME_VERSION = ",
+      "sigSubscribe",
+      "NET_TAB_ID",
+      "PUB_ROOM_SEEN",
+      "broadcastPluginState",
+      "BILIBA_PLUGINS"
+    ]
+  }
+}

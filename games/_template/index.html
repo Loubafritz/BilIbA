@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Attrape-Étoiles — modèle de jeu Biliba</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1530; color: #fff; font: 700 16px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #ui { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; }
+  #ui span { background: #0008; padding: 6px 12px; border-radius: 10px; }
+  #back { position: fixed; bottom: 12px; left: 12px; padding: 8px 14px; border: 0; border-radius: 10px; background: #FFD166; font-weight: 800; cursor: pointer; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="ui"><span id="info">⭐ Attrape-Étoiles</span><span id="time"></span></div>
+<button id="back">⬅ Biliba</button>
+<script src="../_sdk/biliba-game.js"></script>
+<script>
+/* Modèle minimal d'un jeu plugin Biliba.
+   - L'HÔTE (ou le joueur SOLO) calcule la partie et envoie l'état ~15 fois/s.
+   - Chaque CLIENT bouge son propre point localement et envoie sa position. */
+const cv = document.getElementById('cv'), g = cv.getContext('2d');
+const COLORS = ['#ff5d8f', '#3ec8ff', '#7be07b', '#ffc93c', '#b388ff', '#ff8a3d', '#5ef2d6', '#ffffff'];
+const ROUND = 45;
+let S = { players: {}, star: { x: 0.5, y: 0.5 }, t: ROUND, over: false };
+let me = { x: 0.5, y: 0.5 }, keys = {}, lastSend = 0, resultSent = false;
+
+function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+addEventListener('resize', resize); resize();
+addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keyup', e => keys[e.code] = false);
+cv.addEventListener('pointermove', e => { if (e.buttons) { me.x = e.clientX / cv.width; me.y = e.clientY / cv.height; } });
+document.getElementById('back').onclick = () => BILIBA.returnToHub();
+
+const authority = () => !BILIBA.isClient();
+function newStar() { S.star = { x: 0.08 + Math.random() * 0.84, y: 0.12 + Math.random() * 0.78 }; }
+function ensurePlayers(party) {
+  const keep = {};
+  party.players.forEach((p, i) => { keep[p.cid] = S.players[p.cid] || { x: 0.2 + 0.08 * i, y: 0.5, s: 0 }; keep[p.cid].n = p.name; keep[p.cid].c = COLORS[i % COLORS.length]; });
+  S.players = keep;
+}
+function restart() { for (const k in S.players) S.players[k].s = 0; S.t = ROUND; S.over = false; resultSent = false; newStar(); }
+
+BILIBA.onParty(p => { if (authority()) { ensurePlayers(p); if (!S.started) { S.started = true; restart(); } } });
+BILIBA.on('input', (cid, inp) => { const pl = S.players[cid]; if (pl && inp) { pl.x = +inp.x || 0; pl.y = +inp.y || 0; } });
+BILIBA.on('state', st => { const mine = S.players[BILIBA.party.myCid]; S = st; if (S.players[BILIBA.party.myCid] && mine) Object.assign(S.players[BILIBA.party.myCid], { x: me.x, y: me.y }); });
+BILIBA.on('event', ev => { if (ev && ev.restart && authority()) restart(); });
+BILIBA.on('peerLeft', cid => { if (authority()) delete S.players[cid]; });
+addEventListener('keydown', e => { if (e.code === 'Space' && S.over) { if (authority()) restart(); else BILIBA.sendEvent({ restart: 1 }); } });
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const sp = 0.45 * dt;
+  if (keys.ArrowLeft || keys.KeyA || keys.KeyQ) me.x -= sp;
+  if (keys.ArrowRight || keys.KeyD) me.x += sp;
+  if (keys.ArrowUp || keys.KeyW || keys.KeyZ) me.y -= sp;
+  if (keys.ArrowDown || keys.KeyS) me.y += sp;
+  me.x = Math.max(0.02, Math.min(0.98, me.x)); me.y = Math.max(0.06, Math.min(0.98, me.y));
+  const myCid = BILIBA.party.myCid;
+  if (S.players[myCid]) { S.players[myCid].x = me.x; S.players[myCid].y = me.y; }
+
+  if (authority() && !S.over) {
+    S.t -= dt;
+    for (const cid in S.players) {
+      const p = S.players[cid];
+      if (Math.hypot(p.x - S.star.x, p.y - S.star.y) < 0.045) { p.s++; newStar(); }
+    }
+    if (S.t <= 0) { S.t = 0; S.over = true; }
+  }
+  if (now - lastSend > 66) {
+    lastSend = now;
+    if (BILIBA.isHost()) BILIBA.sendState(S);
+    else if (BILIBA.isClient()) BILIBA.sendInput({ x: me.x, y: me.y });
+  }
+  if (S.over && !resultSent && S.players[myCid]) { resultSent = true; BILIBA.result(S.players[myCid].s, { label: '⭐' }); }
+
+  // rendu
+  g.fillStyle = '#1b1530'; g.fillRect(0, 0, cv.width, cv.height);
+  const W = cv.width, H = cv.height;
+  g.font = '34px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('⭐', S.star.x * W, S.star.y * H);
+  for (const cid in S.players) {
+    const p = S.players[cid];
+    g.fillStyle = p.c; g.beginPath(); g.arc(p.x * W, p.y * H, 16, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 13px system-ui'; g.fillText(p.n + ' · ' + p.s, p.x * W, p.y * H - 28);
+  }
+  document.getElementById('time').textContent = S.over ? 'Terminé ! Espace pour rejouer' : '⏱ ' + Math.ceil(S.t) + ' s';
+  document.getElementById('info').textContent = '⭐ Attrape-Étoiles · ' + (BILIBA.isSolo() ? 'Solo' : BILIBA.isHost() ? 'Hôte' : 'Client');
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
