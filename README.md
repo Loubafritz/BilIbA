@@ -214,6 +214,9 @@ Détails : [`games/README.md`](games/README.md).
 
 ### v1.6 (18/12/2026)
 - **Œil admin visible à côté de l'étoile**
+- **🔧 Multijoueur réparé sur le site en ligne** : GitHub Pages passe le site dans Jekyll, qui **ignore les dossiers commençant par `_`**. `games/_sdk/biliba-game.js` répondait donc 404 en ligne : aucun jeu n'avait le SDK (pas de salon, pas de bouton « Retour Biliba », chaque joueur seul dans sa partie). Ajout d'un fichier vide `.nojekyll` à la racine (protégé dans `tools/protected.json`). En local et dans le banc de test, tout marchait, car Jekyll n'y passe pas.
+- **Diagnostic des jeux** (`hub/game-plugins.js`) : au chargement d'un jeu, le hub vérifie que le SDK est là et que le jeu répond au salon. Sinon, il recharge le SDK dans le jeu et l'écrit dans Admin › Journal (avec les erreurs du jeu), avec un message à l'écran.
+- **Blastouf v5** : se branche au salon même si le SDK arrive en retard.
 - Correctif v1.5 : l'étoile des favoris réutilisait l'élément de l'œil 👁 (même classe `hx-star`), si bien que l'œil n'apparaissait jamais. Elle cherche maintenant `.hx-star:not(.hx-eye)`.
 
 ### v1.5 (18/12/2026)
