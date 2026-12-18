@@ -67,7 +67,7 @@ function startMatch(cfg){
   G.me.yaw=Math.atan2(G.me.x-0,G.me.z-0);
   setScreen(null);showHUD(true);ui.board='';
   banner(MODES.find(m=>m.id===cfg.mode).name,G.eco?'Achète ton équipement : touche B':'');setTimeout(()=>{if(G&&G.stT<=3.2)banner('3')},900);
-  music.play('game');lockPointer();if(NET.role==='CLIENT')goFull();
+  music.play('game');lockPointer();
   NET.matchStarted();
 }
 function endMatch(silent){

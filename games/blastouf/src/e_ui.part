@@ -49,7 +49,7 @@ function buildMenu(){
     h+=o('Champ de vision','<input type="range" min="65" max="105" step="1" data-rng="fov" value="'+T.fov+'">');
     h+=o('Volume des effets','<input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+T.vol+'">');
     h+=o('Volume de la musique','<input type="range" min="0" max="1" step=".05" data-rng="mus" value="'+T.mus+'">');
-    h+=o('Inverser la souris (haut/bas)',tog('inv',T.inv));h+=o('Vue à la 3e personne',tog('tp',T.tp));h+=o('Plein écran en jeu (bloque les raccourcis du navigateur)',tog('fs',T.fs));h+=o('Balancement de l’arme',tog('bob',T.bob));
+    h+=o('Inverser la souris (haut/bas)',tog('inv',T.inv));h+=o('Vue à la 3e personne',tog('tp',T.tp));h+=o('Balancement de l’arme',tog('bob',T.bob));
   }else{
     h+='<ul style="text-align:left;font-weight:700;padding-left:20px;margin:6px 0"><li>Éclate les adversaires avec tes blasters à mousse. Un tir dans la tête fait bien plus mal.</li><li>Les <b>tremplins</b> roses t’envoient en l’air. Les <b>tomates</b> te propulsent aussi (saut-tomate !).</li><li><b>Mode Bombe</b> (façon CS) : une vie par manche, les camps s’échangent à chaque manche. Les attaquants posent la 💣 sur le site A ou B (maintiens <b>E</b> 3 s), les défenseurs la désamorcent (5 s, 2,5 s avec la pince). Achète tes armes avec tes bonbons 🍬 pendant le décompte (touche <b>B</b>).</li><li><b>Recul</b> : en rafale, l’arme monte et part de gauche à droite. Tire par petites rafales ou tire la souris vers le bas. Le 1er tir à l’arrêt est précis.</li><li><b>Écoute</b> : les pas en courant s’entendent (à gauche ou à droite). Accroupi, tu es silencieux.</li><li><b>Équipes</b> : tes équipiers ont un contour et un anneau de ta couleur et une flèche ▼ au-dessus de la tête. Ton viseur devient vert sur un équipier et rouge sur un ennemi.</li><li><b>Fumigène</b> ☁️ : un gros nuage de barbe à papa qui cache tout. <b>Flash</b> ✨ : aveugle ceux qui le regardent (pas toi).</li><li>Ramasse les ❤ pour te soigner et les caisses jaunes pour changer d’arme.</li><li>En <b>Escalade d’armes</b>, un K.O. au maillet fait reculer ta victime.</li></ul>';
     h+='<div class="keys">'+(isTouch?'Joystick à gauche pour bouger, fais glisser à droite pour viser, boutons pour tirer.':'<kbd>Z Q S D</kbd>/<kbd>W A S D</kbd> bouger · <kbd>Souris</kbd> viser · <kbd>Clic</kbd> tirer · <kbd>Clic droit</kbd> zoom · <kbd>Espace</kbd> sauter · <kbd>Maj</kbd> sprint · <kbd>Ctrl</kbd>/<kbd>C</kbd> s’accroupir (glissade en sprint) · <kbd>R</kbd> recharger · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>/<kbd>molette</kbd> armes · <kbd>G</kbd> bombe à eau · <kbd>T</kbd> fumigène · <kbd>E</kbd> flash · <kbd>F</kbd> coup de maillet · <kbd>B</kbd> acheter (Bombe/Élimination) · <kbd>E</kbd> poser/désamorcer la bombe · <kbd>X</kbd>/<kbd>clic molette</kbd> marquer un ennemi · <kbd>J</kbd> danse · <kbd>V</kbd> vue 3e personne · <kbd>Tab</kbd> scores · <kbd>Échap</kbd> pause')+'</div>';
@@ -78,6 +78,7 @@ menu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)retur
   else if(b.dataset.act==='quit'){quitToMenu();return}
   else if(b.dataset.act==='again'){NET.start();return}
   else if(b.dataset.act==='menu'){quitToMenu();return}
+  else if(b.dataset.act==='hub'){try{if(G)endMatch()}catch(e){}unlockPointer();if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});BILIBA.returnToHub();return}
   else return;
   sfx('click',null,true);saveSel();buildMenu();
 });
@@ -186,13 +187,13 @@ function showResults(r){
   h+='<div class="awards">'+aw.map(a=>'<div><b>'+a[0]+'</b>'+esc(a[1].n)+' · '+a[2](a[1])+'</div>').join('')+'</div>';
   if(meR)h+='<div class="prof"><span>+'+xp+' XP</span><span>⭐ Niveau '+level()+'</span></div>';
   const c=NET.role==='CLIENT';
-  h+='<div class="row2">'+(c?'<span class="sumline">L’hôte peut relancer une partie</span>':'<button class="btn big" data-act="again">Rejouer</button>')+'<button class="btn ghost" data-act="menu">Menu</button></div>';
+  h+='<div class="row2">'+(c?'<span class="sumline">L’hôte peut relancer une partie</span>':'<button class="btn big" data-act="again">Rejouer</button>')+'<button class="btn ghost" data-act="menu">Menu</button>'+(window.BILIBA&&BILIBA.inHub?'<button class="btn ghost" data-act="hub">🕹️ Retour Biliba</button>':'')+'</div>';
   setScreen(h,false);
   NET.toParent({type:'BF_MATCH_FINISHED',mode:NET.mp?NET.role:'SOLO',game:r.mode,map:G?G.cfg.map:'',won:!!won,kills:meR?meR.k:0,deaths:meR?meR.d:0,skin:sel.skin});
   // célébration : l'équipe gagnante danse
   if(G){for(const p of G.players){const w=r.teams?p.team===r.winner:p.id===r.winner;if(w&&p.alive){p.emote=99}}G.celebrate=true}
 }
-function pauseMenu(){if(!G||G.state==='end')return;G.paused=!NET.mp;setScreen('<h2>Pause</h2>'+(NET.mp?'<p>La partie continue en ligne !</p>':'')+scoreTables(resultsOf(null),true)+'<div class="row2"><button class="btn big" data-act="resume">Reprendre</button><button class="btn ghost" data-act="quit">Quitter la partie</button></div>'+'<div class="opt"><span class="l">Sensibilité</span><input type="range" min=".2" max="3" step=".05" data-rng="sens" value="'+sel.set.sens+'"></div><div class="opt"><span class="l">Volume</span><input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+sel.set.vol+'"></div>');
+function pauseMenu(){if(!G||G.state==='end')return;G.paused=!NET.mp;setScreen('<h2>Pause</h2>'+(NET.mp?'<p>La partie continue en ligne !</p>':'')+scoreTables(resultsOf(null),true)+'<div class="row2"><button class="btn big" data-act="resume">Reprendre</button><button class="btn ghost" data-act="quit">Quitter la partie</button>'+(window.BILIBA&&BILIBA.inHub?'<button class="btn ghost" data-act="hub">🕹️ Retour Biliba</button>':'')+'</div>'+'<div class="opt"><span class="l">Sensibilité</span><input type="range" min=".2" max="3" step=".05" data-rng="sens" value="'+sel.set.sens+'"></div><div class="opt"><span class="l">Volume</span><input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+sel.set.vol+'"></div>');
   for(const r of menu.querySelectorAll('[data-rng]'))r.oninput=()=>{sel.set[r.dataset.rng]=+r.value;saveSel()}}
 function resume(){if(!G)return;G.paused=false;setScreen(null);lockPointer()}
 function quitToMenu(){endMatch();previewMap=null;preview=null;music.play('menu');unlockPointer();buildMenu();if(NET.role==='HOST'&&NET.mp)NET.broadcast({e:'lobby'})}
