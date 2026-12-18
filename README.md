@@ -1,8 +1,8 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.2`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.3`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.2` (*Outils admin : journal et dépannage*).
+- **Version actuelle** : `v1.3` (*Comptes sécurisés, menu téléphone, favoris et amis*).
 - **Site** : `https://loubafritz.github.io/biliba-game/`
 - **Dépôt GitHub** : `Loubafritz/biliba-game`
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
@@ -26,9 +26,11 @@ core/version.js         version, identité du joueur (BILIBA_ME), site (BILIBA_S
 core/accounts.js        comptes, records, classement, défis du jour & badges (window.ACCOUNTS, window.CHALLENGES)
 core/net.js             salon multijoueur P2P / relais cloud, indépendant de tout jeu (window.NET)
 core/rejoin.js          retour automatique dans le salon après un rechargement
+core/cloud-auth.js      connexion Firebase Authentication des comptes (jeton sur les écritures)
 core/api.js             API unique window.BILIBA_CORE (alias de compatibilité : window.CS_BRIDGE) + démarrage du cœur
 hub/hub-controller.js   le menu (grille, salon, compte, classement, admin, mises à jour)
 hub/game-plugins.js     découverte et lancement des jeux games/<id>/, pont réseau jeu ↔ salon
+hub/hub-extras.js       menu téléphone (onglets en bas), favoris, derniers jeux, amis
 hub/admin-tools.js      outils admin : journal (window.BILIBA_LOG) et dépannage (salons / présences fantômes)
 hub/style.css           styles du hub
 games/index.json        liste officielle des jeux du site (marche aussi avec un dépôt privé)
@@ -75,6 +77,13 @@ Détails : [`games/README.md`](games/README.md).
 8. **Restructuration** (code déplacé d'un fichier à l'autre) : la déclarer dans `tools/restructure.json` (`allowShrink`, `movedMarkers`, `movedFiles`) et la vider une fois la PR fusionnée.
 
 ---
+
+## 🛡️ Sécurité de la base (v1.3)
+
+- Les comptes se connectent à **Firebase Authentication** (`core/cloud-auth.js`). La clé `PUBLIC_WEB_API_KEY` est la clé Web publique du projet : elle identifie le projet, elle n'est pas secrète, et `biliba-check` ne l'accepte que dans ce fichier.
+- Les règles de la Realtime Database sont dans **`tools/firebase/database.rules.json`**. Pour les mettre en ligne : console Firebase → Realtime Database → onglet **Règles** → coller le fichier → **Publier**.
+- La liste des admins pour la base est `arcade_hub_v26/admins/<uid>: true`. Le premier admin s'ajoute à la main dans la console (onglet Données) ; ensuite, promouvoir un joueur admin dans le Panel Admin l'ajoute automatiquement.
+- À chaque modification des règles, les tester avec l'émulateur Firebase (`firebase emulators:start --only database`) avant de les publier.
 
 ## 🔐 Portail Sécurisé & Comptes Temps Réel (`#hubSecurityGate`, `#hubAcctModal`, `#hubBannedOverlay`)
 
@@ -201,6 +210,17 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.3 (18/12/2026)
+- **Comptes sécurisés, menu téléphone, favoris et amis**
+- **🔐 Comptes protégés par Firebase Authentication** (`core/cloud-auth.js`, `window.CLOUD_AUTH`) : chaque compte a un utilisateur Firebase (adresse fictive `pseudo@comptes.biliba`, aucun e-mail envoyé). Google vérifie le mot de passe, et toutes les écritures vers la base portent le jeton de connexion. Les anciens comptes sont reliés tout seuls à leur prochaine connexion (ancien mot de passe vérifié, puis utilisateur Firebase créé). Une fois relié, l'empreinte du mot de passe n'est plus stockée dans la base.
+- **Synchronisation compte par compte** : au lieu de renvoyer toute la base, chaque joueur n'envoie que les changements de son propre compte ; les admins envoient en plus rôles, bannissements, suppressions, réglages du site et la liste `admins/`.
+- **Règles de la base** dans `tools/firebase/database.rules.json` (voir « Sécurité de la base » plus haut) : un joueur ne peut modifier que son compte, sans pouvoir se mettre admin ni se débannir ; réglages, suppressions, journal admin et liste des admins réservés aux admins ; records réservés aux joueurs connectés ; salons, présence, invitations et réseau restent ouverts aux invités.
+- **Réinitialisation du mot de passe par un admin** : le compte est délié et sera relié à un nouvel utilisateur Firebase avec le nouveau mot de passe à la prochaine connexion du joueur.
+- **📱 Menu téléphone** (`hub/hub-extras.js`) : barre d'onglets en bas (Jeux · Salon · Classement · Compte), en-tête sur une ligne, salon et chat sur leur propre onglet, pastille du nombre de joueurs du salon.
+- **⭐ Favoris et 🕘 derniers jeux joués** : étoile sur chaque carte et rangée en tête du menu (clic : sélectionner, double-clic : jouer). Rangés dans le compte, donc retrouvés sur tous les appareils.
+- **👫 Amis** : ajout depuis « Personnes connectées » (➕) ou par pseudo, statut en ligne et jeu en cours, bouton « Rejoindre » quand l'ami est dans un salon **public** (la présence publie désormais le code des seuls salons publics).
+- Outils : `tools/biliba-check.js` accepte la seule clé Web publique de Firebase dans `core/cloud-auth.js` ; le banc de test simule Firebase Authentication (aucun compte réel créé).
 
 ### v1.2 (18/12/2026)
 - **Outils admin : journal et dépannage**

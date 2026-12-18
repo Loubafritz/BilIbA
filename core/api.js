@@ -60,6 +60,7 @@ const BILIBA_CORE = {
         game: String(u.game || 'hub'),
         ver: String(u.ver || ''),
         inRoom: !!u.inRoom,
+        room: /^[0-9]{3,6}$/.test(String(u.room || '')) ? String(u.room) : '',
         updatedAt: upd
       };
       if (entry.key && !entry.isGuest) {

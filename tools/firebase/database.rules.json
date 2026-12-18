@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "arcade_hub_v26": {
+      ".read": true,
+      "v": { ".write": "auth != null" },
+      "updatedAt": { ".write": "auth != null" },
+      "nextId": { ".write": "auth != null", ".validate": "newData.isNumber() && (!data.exists() || newData.val() >= data.val())" },
+      "resetEpoch": { ".write": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true" },
+      "policy": { ".write": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true" },
+      "deletedKeys": { ".write": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true" },
+      "admins": { ".write": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true" },
+      "adminLog": { ".write": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true" },
+      "accounts": {
+        "$k": {
+          ".write": "auth != null && (root.child('arcade_hub_v26/admins/' + auth.uid).val() === true || data.child('uid').val() === auth.uid || (!data.child('uid').exists() && newData.child('uid').val() === auth.uid && (auth.token.email.beginsWith($k + '@') || auth.token.email.beginsWith($k + '+'))))",
+          "uid": { ".validate": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true || newData.val() === auth.uid" },
+          "id": { ".validate": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true || newData.val() === data.val() || !data.exists()" },
+          "role": { ".validate": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true || newData.val() === data.val() || (!data.exists() && newData.val() === 'player')" },
+          "banned": { ".validate": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true || newData.val() === data.val() || (!data.exists() && newData.val() === false)" },
+          "banReason": { ".validate": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true || newData.val() === data.val() || (!data.exists() && newData.val() === '')" },
+          "bannedBy": { ".validate": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true || newData.val() === data.val() || (!data.exists() && newData.val() === '')" },
+          "bannedAt": { ".validate": "root.child('arcade_hub_v26/admins/' + auth.uid).val() === true || newData.val() === data.val() || (!data.exists() && newData.val() === 0)" }
+        }
+      },
+      "records": { ".write": "auth != null" },
+      "onlineUsers": { ".write": true },
+      "invites": { ".write": true },
+      "publicRooms": { ".write": true },
+      "sig": { ".write": true },
+      "relay": { ".write": true }
+    }
+  }
+}

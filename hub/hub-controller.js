@@ -1791,7 +1791,11 @@ const HUB_AP = (() => {
 
   renderAll();
   const listGames = () => GAMES.map(g => ({ id: g.id, short: g.short, isP2P: g.isP2P, isDirect: g.isDirect, adminOnly: g.adminOnly, order: g.order }));
-  return { setTheme, setView, renderGrid, renderSpotlight, renderAll, launchGameById, registerGame, listGames };
+  // (v1.3) Pour hub/hub-extras.js (favoris, récents) : infos d'affichage d'un jeu et sélection.
+  const gameInfo = id => { const g = GAMES.find(x => x.id === (OLD_IDS[id] || id)); return g ? { id: g.id, short: g.short, genre: g.genre, accent: g.accent, artSvg: g.artSvg, adminOnly: g.adminOnly } : null; };
+  const selectGame = id => { const g = GAMES.find(x => x.id === (OLD_IDS[id] || id)); if (!g) return; selectedId = g.id; try { localStorage.setItem(SEL_KEY, selectedId); } catch (_) {} renderGrid(); renderSpotlight(); };
+  const getView = () => curView;
+  return { setTheme, setView, getView, renderGrid, renderSpotlight, renderAll, launchGameById, registerGame, listGames, gameInfo, selectGame };
 })();
 window.HUB_AP = HUB_AP;
 document.getElementById('hubFsBtn').onclick = () => {
@@ -1942,7 +1946,7 @@ async function doHubLogin() {
     if (window.CS_BRIDGE.getCloudUrl && window.CS_BRIDGE.getCloudUrl()) {
       await window.CS_BRIDGE.syncCloud(false);
     }
-    const ok = window.CS_BRIDGE.login(document.getElementById('hubAuthUser').value, document.getElementById('hubAuthPin').value);
+    const ok = await window.CS_BRIDGE.login(document.getElementById('hubAuthUser').value, document.getElementById('hubAuthPin').value);
     if (ok) { document.getElementById('hubAuthPin').value = ''; }
     ARCADE_HUB.refreshAll();
   } finally {
@@ -1957,7 +1961,7 @@ async function doHubRegister() {
     if (window.CS_BRIDGE.getCloudUrl && window.CS_BRIDGE.getCloudUrl()) {
       await window.CS_BRIDGE.syncCloud(false);
     }
-    const ok = window.CS_BRIDGE.register(
+    const ok = await window.CS_BRIDGE.register(
       document.getElementById('hubRegUser').value,
       document.getElementById('hubRegPass').value,
       document.getElementById('hubRegPass2').value
@@ -1980,9 +1984,9 @@ document.getElementById('hubProfLogoutBtn').onclick = () => {
   if (window.CS_BRIDGE) window.CS_BRIDGE.logout();
   ARCADE_HUB.refreshAll();
 };
-document.getElementById('hubOwnPwdSaveBtn').onclick = () => {
+document.getElementById('hubOwnPwdSaveBtn').onclick = async () => {
   if (!window.CS_BRIDGE) return;
-  const res = window.CS_BRIDGE.changeOwnPassword(
+  const res = await window.CS_BRIDGE.changeOwnPassword(
     document.getElementById('hubOwnPwdCurr').value,
     document.getElementById('hubOwnPwdNew').value
   );
@@ -2188,13 +2192,13 @@ document.getElementById('hubCloudClearBtn').onclick = () => {
   ARCADE_HUB.refreshAdminUI();
 };
 
-/* -------------------- GITHUB AUTO-UPDATE CHECKER (v1.2) -------------------- */
+/* -------------------- GITHUB AUTO-UPDATE CHECKER (v1.3) -------------------- */
 const HUB_UPDATER = (() => {
   const REPO = 'Loubafritz/biliba-game';
   // (v1) version.json du site lui-même : marche aussi quand le dépôt GitHub est privé.
   const SITE_MANIFEST_URL = 'version.json';
   const SITE_PLAY_URL = 'https://loubafritz.github.io/biliba-game/';
-  const LOCAL_VER = (window.CS_BRIDGE && window.CS_BRIDGE.version) ? window.CS_BRIDGE.version : 'v1.2';
+  const LOCAL_VER = (window.CS_BRIDGE && window.CS_BRIDGE.version) ? window.CS_BRIDGE.version : 'v1.3';
   const RAW_MANIFEST_URL = 'https://raw.githubusercontent.com/' + REPO + '/main/version.json';
   const RELEASES_API_URL = 'https://api.github.com/repos/' + REPO + '/releases/latest';
   const RELEASES_WEB_URL = 'https://github.com/' + REPO + '/releases';

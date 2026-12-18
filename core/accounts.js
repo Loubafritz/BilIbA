@@ -281,6 +281,8 @@ const PROFILE_AUTO_SYNC = {
 /*__HUB_CLOUD_CFG_START__*/const HUB_CLOUD_DEFAULT_URL = "https://biliba-default-rtdb.europe-west1.firebasedatabase.app";/*__HUB_CLOUD_CFG_END__*/
 /*__HUB_POLICY_CFG_START__*/const HUB_POLICY_DEFAULT = { hubPasswordEnabled: false, requireAccountToPlay: false, allowRegistration: true };/*__HUB_POLICY_CFG_END__*/
 const ACCOUNTS_CLOUD_LS_KEY = 'arcade_hub_cloud_url_v26';
+// (v1.3) JSON à clés triées : compare un compte local à sa copie dans la base (envoi des seuls changements).
+const stableJSON = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((o, kk) => { o[kk] = x[kk]; return o; }, {}) : x);
 const ACCOUNTS_POLICY_LS_KEY = 'arcade_hub_policy_v26';
 
 const ACCOUNTS = {
@@ -528,25 +530,8 @@ const ACCOUNTS = {
           }
         }
         if (pushAfter) {
-          this.ensureSchema();
-          const payload = {
-            v: 26,
-            resetEpoch: Number(this.db.resetEpoch) || 0,
-            updatedAt: Date.now(),
-            nextId: this.db.nextId,
-            policy: this.getPolicy(),
-            deletedKeys: this.db.deletedKeys || {},
-            accounts: this.db.accounts
-          };
-          const pr = await fetch(endpoint, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          if (pr.status === 401 || pr.status === 403) {
-            return { ok: false, status: pr.status, msg: '❌ Écriture refusée par Firebase (HTTP ' + pr.status + ') : active les règles .write sur arcade_hub_v26.' };
-          }
-          if (!pr.ok) return { ok: false, msg: 'Erreur écriture Cloud (HTTP ' + pr.status + ')' };
+          const pr = await this._cloudPush(endpoint);
+          if (pr && !pr.ok) return pr;
         }
         this._cloudLastAt = Date.now();
         this.saveDB();
@@ -559,6 +544,107 @@ const ACCOUNTS = {
     })();
     this._cloudSyncPromise = run;
     try { return await run; } finally { if (this._cloudSyncPromise === run) this._cloudSyncPromise = null; }
+  },
+  // (v1.3) Copie d'un compte telle qu'elle est rangée dans la base : sans champs propres à l'appareil,
+  // et sans empreinte de mot de passe une fois le compte relié à Firebase Authentication (uid).
+  _cloudAcc(acc) {
+    const o = { ...acc };
+    delete o.source;
+    if (o.uid) { delete o.pwdHash; delete o.pwdSalt; delete o.pinHash; }
+    return JSON.parse(JSON.stringify(o));
+  },
+  _snapFromRemote(remote) {
+    if (!this._cloudSnap) this._cloudSnap = { accounts: {}, admins: {}, deletedKeys: '{}', policy: '', nextId: 0, resetEpoch: 0 };
+    const S = this._cloudSnap;
+    if ('accounts' in remote) {
+      S.accounts = {};
+      const ra = (remote.accounts && typeof remote.accounts === 'object') ? remote.accounts : {};
+      for (const [k, a] of Object.entries(ra)) if (a && typeof a === 'object') S.accounts[k] = stableJSON(this._cloudAcc(a));
+    }
+    if ('admins' in remote) S.admins = (remote.admins && typeof remote.admins === 'object') ? { ...remote.admins } : {};
+    if ('deletedKeys' in remote) S.deletedKeys = stableJSON(remote.deletedKeys || {});
+    if ('policy' in remote) S.policy = stableJSON(remote.policy || {});
+    if ('nextId' in remote) S.nextId = Number(remote.nextId) || 0;
+    if ('resetEpoch' in remote) S.resetEpoch = Number(remote.resetEpoch) || 0;
+  },
+  // (v1.3) Envoi des changements, chemin par chemin (règles de la base : chacun n'écrit que son compte,
+  // les admins écrivent le reste). Sans session Firebase, rien n'est envoyé.
+  async _cloudPush(endpoint) {
+    const C = window.CLOUD_AUTH;
+    if (!C || !C.session) return { ok: true, skipped: true };
+    this.ensureSchema();
+    const S = this._cloudSnap || { accounts: {}, admins: {}, deletedKeys: '{}', policy: '', nextId: 0, resetEpoch: 0 };
+    const myKey = C.key();
+    const admin = this.isSessionAdmin();
+    const mine = {}, adm = {};
+    for (const [k, acc] of Object.entries(this.db.accounts)) {
+      if (!acc || !acc.key) continue;
+      if (k !== myKey && !admin) continue;
+      const js = stableJSON(this._cloudAcc(acc));
+      if (S.accounts[k] !== js) (k === myKey ? mine : adm)['accounts/' + k] = JSON.parse(js);
+    }
+    if ((Number(this.db.nextId) || 0) > (S.nextId || 0)) mine.nextId = Number(this.db.nextId);
+    if (admin) {
+      for (const k of Object.keys(S.accounts)) if (!this.db.accounts[k] && this.db.deletedKeys[k]) adm['accounts/' + k] = null;
+      const dk = this.db.deletedKeys || {};
+      if (stableJSON(dk) !== S.deletedKeys) { let rem = {}; try { rem = JSON.parse(S.deletedKeys || '{}') || {}; } catch (_) {} for (const [k, t] of Object.entries(dk)) if (rem[k] !== t) adm['deletedKeys/' + k] = t; }
+      const pol = this.getPolicy();
+      if (stableJSON(pol) !== S.policy) adm.policy = pol;
+      if ((Number(this.db.resetEpoch) || 0) !== (S.resetEpoch || 0)) adm.resetEpoch = Number(this.db.resetEpoch) || 0;
+      for (const acc of Object.values(this.db.accounts)) {
+        if (!acc || !acc.uid) continue;
+        const want = this.isAdmin(acc), have = S.admins[acc.uid] === true;
+        if (want !== have) adm['admins/' + acc.uid] = want ? true : null;
+      }
+    }
+    const send = async (upd) => {
+      if (!Object.keys(upd).length) return { ok: true };
+      const body = Object.assign({}, upd, { updatedAt: Date.now(), v: 26 });
+      const r = await fetch(endpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (r.ok) {
+        for (const [p, v] of Object.entries(upd)) {
+          if (p.startsWith('accounts/')) { const k = p.slice(9); if (v === null) delete S.accounts[k]; else S.accounts[k] = stableJSON(v); }
+          else if (p.startsWith('admins/')) { const u = p.slice(7); if (v === null) delete S.admins[u]; else S.admins[u] = v; }
+          else if (p === 'nextId') S.nextId = v;
+          else if (p === 'policy') S.policy = stableJSON(v);
+          else if (p === 'resetEpoch') S.resetEpoch = v;
+        }
+        if (Object.keys(upd).some(p => p.startsWith('deletedKeys/'))) S.deletedKeys = stableJSON(this.db.deletedKeys || {});
+        this._cloudSnap = S;
+        return { ok: true };
+      }
+      return { ok: false, status: r.status, msg: (r.status === 401 || r.status === 403) ? '❌ Écriture refusée par la base (droits insuffisants).' : 'Erreur écriture Cloud (HTTP ' + r.status + ')' };
+    };
+    // Mon compte d'abord, puis les changements d'admin à part : un refus côté admin ne bloque pas mon profil.
+    const r1 = await send(mine);
+    const r2 = await send(adm);
+    if (!r2.ok && window.BILIBA_LOG) window.BILIBA_LOG.add('alerte', 'Changements admin refusés par la base : ' + r2.msg);
+    return r1.ok ? { ok: true } : r1;
+  },
+  // (v1.3) Connexion Firebase du compte : vérifie le mot de passe chez Google, ou relie à la première
+  // connexion un ancien compte (vérifié avec son empreinte locale) à un utilisateur Firebase.
+  async _cloudSignIn(acc, pwd) {
+    const C = window.CLOUD_AUTH;
+    if (!C || !this.getCloudUrl()) return this.verifyAccPwd(acc, pwd) ? { ok: true, local: true } : { ok: false, msg: 'Mot de passe incorrect !' };
+    if (acc.uid) {
+      const r = await C.signIn(acc.key, acc.authGen || '', pwd);
+      if (r.ok) return { ok: true };
+      if (r.error === 'NETWORK' && this.verifyAccPwd(acc, pwd)) return { ok: true, offline: true };
+      return { ok: false, msg: r.msg || 'Mot de passe incorrect !' };
+    }
+    if (!this.verifyAccPwd(acc, pwd)) return { ok: false, msg: 'Mot de passe incorrect !' };
+    let r = await C.signUp(acc.key, acc.authGen || '', pwd);
+    if (!r.ok && r.error === 'EMAIL_EXISTS') r = await C.signIn(acc.key, acc.authGen || '', pwd);
+    if (!r.ok && r.error === 'NETWORK') return { ok: true, offline: true };
+    if (!r.ok && /EMAIL_EXISTS|INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD/.test(r.error || '')) {
+      const gen = Date.now().toString(36);
+      r = await C.signUp(acc.key, gen, pwd);
+      if (r.ok) acc.authGen = gen;
+    }
+    if (!r.ok) return { ok: false, msg: r.msg || 'Connexion en ligne impossible.' };
+    acc.uid = r.session.uid;
+    acc.updatedAt = Date.now();
+    return { ok: true, migrated: true };
   },
   showBanAlert(kind, title, desc, reasonText = '') {
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) {}
@@ -607,6 +693,8 @@ const ACCOUNTS = {
       game: window.ACTIVE_GAME || 'hub',
       ver: GAME_VERSION,
       inRoom: (typeof NET !== 'undefined' && NET.role !== 'SOLO'),
+      // (v1.3) code du salon s'il est PUBLIC (bouton « Rejoindre » de la liste d'amis) ; jamais un salon privé.
+      room: (typeof NET !== 'undefined' && NET.role !== 'SOLO' && NET.isPublic && NET.roomCode) ? String(NET.roomCode) : '',
       updatedAt: now
     };
     this.onlineUsers[this._presenceId] = payload;
@@ -835,6 +923,7 @@ const ACCOUNTS = {
   mergeCloudPayload(remote) {
     if (!remote || typeof remote !== 'object') return;
     this.ensureSchema();
+    this._snapFromRemote(remote);
     const prevActiveKey = this.db.activeKey;
     const prevAcc = prevActiveKey ? this.db.accounts[prevActiveKey] : null;
     const prevName = prevAcc ? prevAcc.name : prevActiveKey;
@@ -1096,7 +1185,7 @@ const ACCOUNTS = {
     }
   },
 
-  createAccount(rawName, rawPwd, rawPwdConfirm) {
+  async createAccount(rawName, rawPwd, rawPwdConfirm) {
     this.ensureSchema();
     const pol = this.getPolicy();
     if (!pol.allowRegistration && !this.isSessionAdmin()) {
@@ -1115,6 +1204,16 @@ const ACCOUNTS = {
     if (this.db.accounts[key]) {
       this.setAuthMsg(`❌ Le pseudo "${name}" est déjà pris ! Utilise l'onglet Connexion.`, 'err');
       return false;
+    }
+    // (v1.3) Utilisateur Firebase Authentication du compte (mot de passe vérifié par Google).
+    let cloudUid = null, authGen = '';
+    const C = window.CLOUD_AUTH;
+    if (C && this.getCloudUrl()) {
+      let r = await C.signUp(key, '', pwd);
+      if (!r.ok && r.error === 'EMAIL_EXISTS') { authGen = Date.now().toString(36); r = await C.signUp(key, authGen, pwd); }
+      if (!r.ok && r.error !== 'NETWORK') { this.setAuthMsg('❌ ' + (r.msg || 'Création du compte en ligne impossible.'), 'err'); return false; }
+      if (r.ok) cloudUid = r.session.uid; else authGen = '';
+      if (this.db.accounts[key]) { this.setAuthMsg(`❌ Le pseudo "${name}" est déjà pris ! Utilise l'onglet Connexion.`, 'err'); return false; }
     }
 
     const assignedId = this.db.nextId++;
@@ -1146,6 +1245,8 @@ const ACCOUNTS = {
       history: [],
       settings: collectCurrentSettings(),
     };
+    if (cloudUid) acc.uid = cloudUid;
+    if (authGen) acc.authGen = authGen;
     this.impersonatorKey = null;
     this.db.accounts[key] = acc;
     this.db.activeKey = key;
@@ -1165,7 +1266,7 @@ const ACCOUNTS = {
     return true;
   },
 
-  login(rawName, rawPwd) {
+  async login(rawName, rawPwd) {
     this.ensureSchema();
     const name = (rawName || '').trim().slice(0, 16);
     const key = this.normKey(name);
@@ -1175,8 +1276,9 @@ const ACCOUNTS = {
       this.setAuthMsg(`🚫 Compte banni par ${acc.bannedBy || 'un Administrateur'}${acc.banReason ? ' : ' + acc.banReason : ''}.`, 'err');
       return false;
     }
-    if (!this.verifyAccPwd(acc, rawPwd)) {
-      this.setAuthMsg('❌ Mot de passe incorrect !', 'err');
+    const auth = await this._cloudSignIn(acc, rawPwd);
+    if (!auth.ok) {
+      this.setAuthMsg('❌ ' + (auth.msg || 'Mot de passe incorrect !'), 'err');
       return false;
     }
 
@@ -1201,6 +1303,7 @@ const ACCOUNTS = {
   logout() {
     this.impersonatorKey = null;
     this.db.activeKey = null;
+    if (window.CLOUD_AUTH) window.CLOUD_AUTH.signOut();
     BILIBA_ME.name = 'Invité';
     const ni = BILIBA_UI.byId('nickInput'); if (ni) ni.value = 'Invité';
     const hni = BILIBA_UI.byId('hubNickInput'); if (hni) hni.value = 'Invité';
@@ -1210,14 +1313,26 @@ const ACCOUNTS = {
     this.publishPresence(true);
   },
 
-  changeOwnPassword(currPwd, newPwd) {
+  async changeOwnPassword(currPwd, newPwd) {
     const act = this.getActive();
     if (!act) return { ok: false, msg: '❌ Aucun compte connecté.' };
-    if (!this.impersonatorKey && !this.verifyAccPwd(act, currPwd)) {
-      return { ok: false, msg: '❌ Mot de passe actuel incorrect.' };
-    }
     if (String(newPwd || '').length < 4) {
       return { ok: false, msg: '❌ Le nouveau mot de passe doit faire au moins 4 caractères.' };
+    }
+    const C = window.CLOUD_AUTH;
+    if (act.uid && C && this.getCloudUrl()) {
+      if (this.impersonatorKey) {
+        // Un admin ne peut pas changer le mot de passe Google d'un autre : le compte sera relié à nouveau
+        // (avec ce mot de passe) à la prochaine connexion du joueur.
+        delete act.uid; act.authGen = Date.now().toString(36);
+      } else {
+        const r = await C.signIn(act.key, act.authGen || '', currPwd);
+        if (!r.ok) return { ok: false, msg: '❌ ' + (r.error === 'INVALID_LOGIN_CREDENTIALS' ? 'Mot de passe actuel incorrect.' : r.msg) };
+        const u = await C.setPassword(newPwd);
+        if (!u.ok) return { ok: false, msg: '❌ ' + u.msg };
+      }
+    } else if (!this.impersonatorKey && !this.verifyAccPwd(act, currPwd)) {
+      return { ok: false, msg: '❌ Mot de passe actuel incorrect.' };
     }
     act.pwdSalt = this._randHex(16);
     act.pwdHash = this._hashPwd(newPwd, act.pwdSalt);
@@ -1420,6 +1535,8 @@ const ACCOUNTS = {
       target.fgCrowns = Math.max(0, Math.round(patch.fgCrowns));
     }
     if (patch.newPwd && String(patch.newPwd).length >= 4) {
+      // (v1.3) Le joueur sera relié à un nouvel utilisateur Firebase avec ce mot de passe à sa prochaine connexion.
+      if (target.uid) { delete target.uid; target.authGen = Date.now().toString(36); }
       target.pwdSalt = this._randHex(16);
       target.pwdHash = this._hashPwd(String(patch.newPwd), target.pwdSalt);
       delete target.pinHash;

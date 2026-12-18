@@ -4,7 +4,7 @@
    BILIBA_ME : pseudo et équipe préférée du joueur, partagés par le hub,
    le salon (core/net.js), les comptes (core/accounts.js) et les jeux.
    ========================================================================= */
-window.BILIBA_VERSION = 'v1.2';
+window.BILIBA_VERSION = 'v1.3';
 // Site de cette copie de Biliba : la base Firebase est partagée avec l'ancien site (dépôt biliba) ;
 // chaque site n'affiche que ses propres salons publics.
 window.BILIBA_SITE = 'biliba-game';
