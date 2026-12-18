@@ -171,7 +171,7 @@ const TEAMN=['Rouges','Bleus'], TEAMC=['#ff5a5a','#4aa8ff'];
 // ---------- Sélection sauvegardée ----------
 const DEF_SEL={mode:'tdm',fmt:'2v2',map:'bonbon',skin:'kofi',prim:'gresil',
   cust:{bots:true,diff:1,score:0,time:5,hp:100,grav:1,speed:1,ff:false,resp:3,mut:'none',dj:false,pick:true,rounds:3,eco:true},
-  set:{sens:1,fov:80,vol:.7,mus:.5,inv:false,tp:false,bob:true,name:'',fs:true}};
+  set:{sens:1,fov:80,vol:.7,mus:.5,inv:false,tp:false,bob:true,name:'',fs:false}};
 const sel=JSON.parse(JSON.stringify(DEF_SEL));
 try{const s=JSON.parse(lsGet('blastouf-sel')||'null');if(s){for(const k of ['mode','fmt','map','skin','prim'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}
 const STATS={games:0,wins:0,kills:0,deaths:0,heads:0,xp:0,best:0};

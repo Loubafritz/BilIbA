@@ -147,7 +147,7 @@ const NET={role:'SOLO',mp:false,myCid:null,nick:null,party:null,sels:{},sendT:0,
     else humans=this.party.players.slice(0,10).map((p,i)=>{const s=p.cid===this.myCid?{skin:sel.skin,prim:sel.prim}:(this.sels[p.cid]||{skin:'kofi',prim:'gresil'});return {name:String(p.name||'Joueur').slice(0,16),skin:s.skin,prim:s.prim,cid:p.cid}});
     cfg.roster=buildRoster(cfg,humans);
     if(this.role==='HOST')this.broadcast({e:'start',cfg});
-    goFull();beginMatch(cfg)},
+    beginMatch(cfg)},
   matchStarted(){this.sendT=0},
   tick(dt){if(!this.mp||!G)return;this.sendT-=dt;if(this.sendT>0)return;this.sendT=.05;
     if(this.role==='HOST'){this.toParent({type:'BF_SEND_STATE',state:{_bf:1,t:G.timeLeft===Infinity?-1:Math.round(G.timeLeft*10)/10,st:G.state,sk:Math.round(G.stT*10)/10,sc:G.score.map(v=>Math.round(v*4)/4),rd:G.round,
