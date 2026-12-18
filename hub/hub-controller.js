@@ -2188,13 +2188,13 @@ document.getElementById('hubCloudClearBtn').onclick = () => {
   ARCADE_HUB.refreshAdminUI();
 };
 
-/* -------------------- GITHUB AUTO-UPDATE CHECKER (v1.1) -------------------- */
+/* -------------------- GITHUB AUTO-UPDATE CHECKER (v1.2) -------------------- */
 const HUB_UPDATER = (() => {
   const REPO = 'Loubafritz/biliba-game';
   // (v1) version.json du site lui-même : marche aussi quand le dépôt GitHub est privé.
   const SITE_MANIFEST_URL = 'version.json';
   const SITE_PLAY_URL = 'https://loubafritz.github.io/biliba-game/';
-  const LOCAL_VER = (window.CS_BRIDGE && window.CS_BRIDGE.version) ? window.CS_BRIDGE.version : 'v1.1';
+  const LOCAL_VER = (window.CS_BRIDGE && window.CS_BRIDGE.version) ? window.CS_BRIDGE.version : 'v1.2';
   const RAW_MANIFEST_URL = 'https://raw.githubusercontent.com/' + REPO + '/main/version.json';
   const RELEASES_API_URL = 'https://api.github.com/repos/' + REPO + '/releases/latest';
   const RELEASES_WEB_URL = 'https://github.com/' + REPO + '/releases';

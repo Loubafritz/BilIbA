@@ -1,10 +1,9 @@
 {
-  "version": "v1.1",
+  "version": "v1.2",
   "date": "2026-12-18",
-  "title": "Tous les jeux dans games/",
+  "title": "Outils admin : journal et dépannage",
   "notes": [
-    "Tous les jeux, Breachline compris, sont maintenant dans games/ : plus aucun jeu à la racine.",
-    "Breachline s'ouvre toujours comme une page, grâce à l'option \"direct\": true du game.json."
+    "Outils admin : journal et dépannage"
   ],
   "downloadUrl": "https://loubafritz.github.io/biliba-game/",
   "playUrl": "https://loubafritz.github.io/biliba-game/"
