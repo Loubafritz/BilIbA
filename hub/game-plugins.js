@@ -286,6 +286,8 @@
       const q = active.queue.splice(0); for (const m of q) post(m);
     }
     else if (d.type === 'BG_RETURN_HUB') { if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true); }
+    // (v1.4) Spectateur : il regarde la partie d'un autre, rien ne compte pour lui (scores, records, défis).
+    else if (C && C.isSpectating && C.isSpectating() && /^BG_(RESULT|RECORD|CHALLENGE|PROGRESS|SYNC_RECORDS|SUMMARY)$/.test(d.type)) { /* ignoré */ }
     else if (d.type === 'BG_STATE' && d.state != null && C && C.broadcastGameState) C.broadcastGameState(id, d.state);
     else if (d.type === 'BG_INPUT' && d.input != null && C && C.sendGameInput) C.sendGameInput(id, d.input);
     else if (d.type === 'BG_EVENT' && d.ev != null && C && C.sendGameEvent) C.sendGameEvent(id, d.ev, d.to ? { to: String(d.to) } : (d.exclude ? { exclude: String(d.exclude) } : {}));

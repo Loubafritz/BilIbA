@@ -1,8 +1,8 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.3`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.4`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.3` (*Comptes sécurisés, menu téléphone, favoris et amis*).
+- **Version actuelle** : `v1.4` (*Profils des joueurs et mode spectateur*).
 - **Site** : `https://loubafritz.github.io/biliba-game/`
 - **Dépôt GitHub** : `Loubafritz/biliba-game`
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
@@ -31,6 +31,7 @@ core/api.js             API unique window.BILIBA_CORE (alias de compatibilité :
 hub/hub-controller.js   le menu (grille, salon, compte, classement, admin, mises à jour)
 hub/game-plugins.js     découverte et lancement des jeux games/<id>/, pont réseau jeu ↔ salon
 hub/hub-extras.js       menu téléphone (onglets en bas), favoris, derniers jeux, amis
+hub/hub-profiles.js     profils des joueurs (stats, dernière connexion), bouton « Regarder » (spectateur)
 hub/admin-tools.js      outils admin : journal (window.BILIBA_LOG) et dépannage (salons / présences fantômes)
 hub/style.css           styles du hub
 games/index.json        liste officielle des jeux du site (marche aussi avec un dépôt privé)
@@ -210,6 +211,14 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.4 (18/12/2026)
+- **Profils des joueurs et mode spectateur**
+- **👤 Profils des joueurs** (`hub/hub-profiles.js`, `window.BILIBA_PROFILES`) : clic sur un pseudo dans « Personnes connectées », « Amis » ou le classement, ou « 👤 Mon profil » dans le compte. Statut en ligne (jeu en cours, salon) ou dernière connexion, date d'inscription, rang, parties lancées et temps de jeu par jeu, jeu préféré, dernier jeu, records, couronnes, stats CS. Boutons Regarder, Rejoindre et Ami.
+- **📈 Suivi automatique** : le hub compte les parties (`plays`) et le temps de jeu (`playMs`) de chaque jeu sur le compte, et note la dernière connexion (`lastSeenAt`, envoyée toutes les 4 minutes). Rien à ajouter dans les jeux.
+- **👁️ Mode spectateur** (`core/net.js`, `core/api.js`) : « Regarder » entre dans le salon public d'un joueur sans prendre de place (6 spectateurs max en plus des 8 joueurs). Le jeu s'ouvre comme pour un client dont `myCid` est le joueur regardé : on voit sa caméra et son écran. Tout ce qu'envoie un spectateur est ignoré par l'hôte, et ses scores, records et défis ne comptent pas. En arrivant en cours de partie, il reçoit le jeu lancé et les derniers événements de la partie (carte, manche…). Les messages que l'hôte envoie au joueur regardé lui sont aussi transmis. Un bandeau « 👁️ Tu regardes … · Arrêter » reste affiché.
+- **Pour les jeux** : ça marche tout seul pour tout jeu `games/<id>/` qui passe par le SDK, y compris les futurs. Le SDK ajoute `BILIBA.isSpectator()` et `party.spectator` (pour masquer des commandes tactiles par exemple). Un jeu qui ne peut pas être regardé met `"spectate": false` dans son `game.json` : c'est le cas de CS:Source, qui ferme son salon pendant un match.
+- Présence : ajoute `rc` (place du joueur dans son salon public) et `spec` (il regarde une partie).
 
 ### v1.3 (18/12/2026)
 - **Comptes sécurisés, menu téléphone, favoris et amis**

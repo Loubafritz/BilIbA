@@ -2,7 +2,7 @@
 'use strict';
 
 // Incrémenté à chaque modification du jeu !
-const GAME_VERSION = 'v1.3';
+const GAME_VERSION = 'v1.4';
 
 /* ============================================================================
    1. MATH UTILITIES (Vec3 & Mat4)
