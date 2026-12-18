@@ -151,7 +151,8 @@
         genre: String(m.genre || 'Jeu').slice(0, 24), desc: String(m.desc || '').slice(0, 160),
         categories: Array.isArray(m.categories) ? m.categories.filter(c => ['p2p', 'fun', 'fps'].includes(c)) : ['fun'],
         players: String(m.players || '1').slice(0, 12), accent: hex(m.accent, '#5B6CE2'), accentSoft: hex(m.accentSoft, '#EEF0FF'),
-        launchUrl: '', isDirect: false, isP2P: !!m.multiplayer, adminOnly: m.adminOnly === true,
+        // "direct": true = jeu autonome ouvert dans la page (sans salon Biliba), ex. Breachline
+        launchUrl: m.direct === true ? `games/${id}/${m.entry}` : '', isDirect: m.direct === true, isP2P: m.direct !== true && !!m.multiplayer, adminOnly: m.adminOnly === true,
         order: isFinite(+m.order) ? +m.order : 100,
         artSvg: it.art
       };
@@ -217,6 +218,15 @@
     if (!AH) return;
     if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
     if (AH.ensureAccountAllowed && !AH.ensureAccountAllowed()) return;
+    const m0 = manifests.get(id);
+    if (m0 && m0.direct === true) {
+      // Jeu autonome (son propre réseau) : on ouvre simplement sa page, comme un lien.
+      if (fromHostSignal) return;
+      if (m0.adminOnly === true && !(CORE() && CORE().isSessionAdmin && CORE().isSessionAdmin())) { toast('🔒 ' + m0.name + ' est réservé aux administrateurs.', 'err'); return; }
+      toast('🚀 Lancement de ' + m0.name + '…', 'ok');
+      setTimeout(() => { window.location.href = `games/${encodeURIComponent(id)}/${m0.entry}`; }, 160);
+      return;
+    }
     const p = party();
     if (!fromHostSignal && p && p.role === 'CLIENT') {
       const hs = document.getElementById('hubPartyStatus');

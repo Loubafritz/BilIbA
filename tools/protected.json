@@ -1,5 +1,5 @@
 {
-  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Depuis la v1, tous les jeux sont dans games/<id>/ : les jeux du site sont listés ici (requiredFiles) et dans games/index.json.",
+  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Depuis la v1, tous les jeux (Breachline compris) sont dans games/<id>/ : ils sont listés ici (requiredFiles) et dans games/index.json. Plus aucun jeu à la racine.",
   "coreFiles": [
     "index.html",
     "hub/hub-controller.js",
@@ -20,15 +20,7 @@
     "hub/game-plugins.js",
     "hub/style.css",
     "games/cs-source/cs-engine.js",
-    "roule-boule/hub.html",
-    "roule-boule/index.html",
-    "guimauves/hub.html",
-    "guimauves/index.html",
-    "turbo-tacot/index.html",
-    "bouee-prout/index.html",
-    "panique-cuisine/index.html",
-    "kofi-rythmique/index.html",
-    "breachline/index.html",
+    "games/breachline/index.html",
     "games/_sdk/biliba-game.js",
     "games/_template/game.json",
     "games/_template/index.html",
@@ -57,7 +49,8 @@
     "games/fall-guys/index.html",
     "games/fall-guys/game.json",
     "games/fall-guys/fall-guys.js",
-    "games/fall-guys/fg-bridge.js"
+    "games/fall-guys/fg-bridge.js",
+    "games/breachline/game.json"
   ],
   "requiredMarkers": {
     "index.html": [
@@ -71,7 +64,6 @@
     "hub/hub-controller.js": [
       "__HUB_LOCK_CFG_START__",
       "__HUB_LOCK_CFG_END__",
-      "\"id\":\"bl\"",
       "const HUB_UPDATER = ",
       "registerGame",
       "BILIBA_PLUGINS"
@@ -112,13 +104,17 @@
       "\"panique-cuisine\"",
       "\"kofi-rythmique\"",
       "\"cs-source\"",
-      "\"fall-guys\""
+      "\"fall-guys\"",
+      "\"breachline\""
     ],
     "games/cs-source/cs-engine.js": [
       "const GAME_VERSION = "
     ],
     "games/fall-guys/game.json": [
       "\"adminOnly\": true"
+    ],
+    "games/breachline/game.json": [
+      "\"direct\": true"
     ]
   }
 }

@@ -95,6 +95,15 @@ async function soloTests(browser) {
     await page.evaluate(() => { const A = window.ACCOUNTS; A.getActive().role = 'player'; });
     ok('Fall Guys : refusé sans être admin, ouvert pour un admin, retour au hub', denied && open && back === 'hub' && errors.length === before, `refusé=${denied}, ouvert(admin)=${open}, retour=${back}${errors.length > before ? ', erreurs: ' + errors.slice(before, before + 3).join(' | ') : ''}`);
   }
+  // Breachline (jeu « direct » de games/breachline/) : sa carte est dans le menu et ouvre sa page (ancien id 'bl' compris)
+  if (!opt.games) {
+    const card = await page.evaluate(() => window.HUB_AP.listGames().find(g => g.id === 'plugin:breachline') || null);
+    await launch(page, 'bl');
+    await page.waitForURL(/games\/breachline\/index\.html/, { timeout: 15000 }).catch(() => {});
+    await sleep(1500);
+    const url = page.url(), title = await page.title().catch(() => '');
+    ok('Breachline : carte dans le menu, ouvre games/breachline/', !!(card && card.isDirect) && /games\/breachline\/index\.html/.test(url) && title === 'Breachline', `carte=${!!card}, direct=${card && card.isDirect}, url=${url}, titre=${title}`);
+  }
   ok('Aucune écriture réelle hors sig/ et relay/', store.realWrites.every(w => /\/(sig|relay)\//.test(w)), '');
   await ctx.close();
 }

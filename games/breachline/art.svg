@@ -1,0 +1,9 @@
+<svg viewBox="0 0 280 160" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="280" height="160" fill="#E8EEFF"/>
+        <rect x="28" y="24" width="224" height="112" rx="10" fill="#FFFFFF" stroke="#181A1F" stroke-width="2.5"/>
+        <path d="M28 80 H112 M168 80 H252 M140 24 V56 M140 104 V136" stroke="#C7D2FE" stroke-width="2.5"/>
+        <rect x="52" y="42" width="54" height="24" rx="4" fill="#5B6CE2" opacity="0.22" stroke="#5B6CE2" stroke-width="2"/>
+        <rect x="174" y="94" width="54" height="24" rx="4" fill="#5B6CE2" opacity="0.22" stroke="#5B6CE2" stroke-width="2"/>
+        <g class="svg-bl-shield"><polygon points="140,42 174,60 174,98 140,118 106,98 106,60" fill="#5B6CE2" stroke="#181A1F" stroke-width="2.5"/>
+        <path d="M128 80 L137 89 L155 70" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </svg>

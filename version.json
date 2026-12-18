@@ -1,12 +1,10 @@
 {
-  "version": "v1.0",
+  "version": "v1.1",
   "date": "2026-12-18",
-  "title": "Grande réorganisation : salon multi et comptes indépendants, tous les jeux dans games/",
+  "title": "Tous les jeux dans games/",
   "notes": [
-    "Salon multi et comptes indépendants (dossier core/)",
-    "Tous les jeux rangés dans games/<id>/, y compris CS:Source",
-    "SDK des jeux étendu : défis, records cloud, records mondiaux, stockage, compte",
-    "Mêmes sauvegardes, records, défis et badges qu'avant"
+    "Tous les jeux, Breachline compris, sont maintenant dans games/ : plus aucun jeu à la racine.",
+    "Breachline s'ouvre toujours comme une page, grâce à l'option \"direct\": true du game.json."
   ],
   "downloadUrl": "https://loubafritz.github.io/biliba-game/",
   "playUrl": "https://loubafritz.github.io/biliba-game/"
