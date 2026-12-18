@@ -1,0 +1,420 @@
+// =====================================================================
+//  PARTIE : joueurs, rôles, manches, déplacements, déguisements, tirs,
+//  capacités (leurre, provocation, flair, farine), bots
+// =====================================================================
+let G=null;
+const SPD_SEEK=5.8,SPD_HUM=5.5,EYE=1.55,GRAV=18,JUMP=6.6,DMG=22,RATE=.24;
+const fwd=yaw=>[-Math.sin(yaw),-Math.cos(yaw)];
+const camDir=(yaw,pitch)=>[-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
+function dims(p){if(p.form){const P=PROPS[p.form.k];return {r:P.r*p.form.s,h:P.h*p.form.s}}return {r:.34,h:1.7}}
+const isAuth=()=>!B.isClient();
+const modeDef=()=>MODES.find(m=>m.id===G.cfg.mode);
+
+// ---------- composition des joueurs ----------
+function buildRoster(cfg,humans){
+  const md=MODES.find(m=>m.id===cfg.mode);const N=md.solo?(cfg.mode==='survie'?4:1):Math.max(FMT_N[cfg.fmt]||4,humans.length);
+  const r=humans.slice(0,10).map(h=>Object.assign({bot:false},h));
+  const names=BOT_NAMES.slice().sort(()=>Math.random()-.5);let bi=0;
+  const fill=cfg.cust.bots||md.solo;
+  while(fill&&r.length<N)r.push({name:names[bi++%names.length],skin:SKINS[(r.length*5+3)%SKINS.length].id,bot:true});
+  if(cfg.mode==='traque')for(let i=0;i<6;i++)r.push({name:names[bi++%names.length],skin:SKINS[(i*3+1)%SKINS.length].id,bot:true});
+  if(cfg.mode==='survie')for(let i=0;i<2;i++)r.push({name:names[bi++%names.length],skin:SKINS[(i*4+6)%SKINS.length].id,bot:true});
+  // équipes : alternées
+  r.forEach((p,i)=>{p.team=cfg.mode==='teams'?i%2:-1});
+  return r}
+
+function mkPlayer(d,i){
+  const P=buildChar(d.skin);const root=new THREE.Group();root.add(P.root);scene.add(root);
+  const p={id:i,name:d.name,skin:d.skin,cid:d.cid||null,bot:!!d.bot,remote:false,team:d.team,role:'H',alive:true,hp:100,maxhp:100,
+    x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,onGround:true,form:null,fyaw:0,lock:false,decoys:0,flour:0,sniffCD:0,tauntCD:0,dashT:0,dashCD:0,morphCD:0,fireCD:0,
+    stun:0,score:0,finds:0,surv:0,taunts:0,floured:0,taunt:0,dmgBy:{},hitT:0,moving:0,mesh:{root,P,prop:null,propKey:''},ai:null,forms:{},ghostT:0};
+  return p}
+
+function startMatch(cfg){
+  endMatch(true);
+  G={cfg,t:0,players:[],me:null,state:'intro',stT:3.5,round:0,rounds:cfg.cust.rounds,decoys:[],projs:[],objet:null,auth:isAuth(),mp:!B.isSolo(),
+    sendT:0,beepT:0,tickT:0,elapsed:0,spawnT:40,nextDecoy:1,teamScore:[0,0],roundLog:[],beams:[],winner:null,specIdx:0,lastSniff:null};
+  if(cfg.mode==='teams')G.rounds=Math.max(2,cfg.cust.rounds+(cfg.cust.rounds%2));
+  if(modeDef().solo)G.rounds=1;
+  W=makeWorld(cfg.map,cfg.seed,cfg.cust.mod);buildMapMeshes(W,cfg.cust.mod==='nuit');
+  cfg.roster.forEach((d,i)=>{const p=mkPlayer(d,i);G.players.push(p)});
+  // qui suis-je ?
+  // spectateur Biliba (bouton 👁 du hub) : on suit le joueur regardé, sans rien contrôler
+  G.watch=!!(B.isSpectator&&B.isSpectator());
+  const myCid=B.party.myCid;G.me=G.players.find(p=>!p.bot&&(B.isSolo()?true:p.cid===myCid));
+  // arrivé en cours de partie (pas dans la liste) : spectateur jusqu'à la prochaine partie
+  if(!G.me){G.me={id:-1,name:'Spectateur',skin:sel.skin,role:'G',alive:false,hp:0,maxhp:100,x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:-.3,form:null,score:0,finds:0,surv:0,taunts:0,decoys:0,flour:0,dmgBy:{},forms:{},spectator:true,stun:0,moving:0};setTimeout(()=>ui.toast('Partie en cours : tu regardes, tu joueras à la prochaine !'),1500)}
+  for(const p of G.players)if(!p.bot&&p!==G.me&&G.auth)p.remote=true;
+  if(!G.auth)for(const p of G.players)if(p!==G.me)p.netOnly=true;
+  for(const p of G.players)if(p.bot&&G.auth)p.ai=newAI();
+  setVM(G.me.skin);
+  ui.gameStart();music.play('game');
+  if(G.auth)startRound(0);
+}
+function endMatch(silent){
+  if(!G)return;for(const p of G.players)scene.remove(p.mesh.root);for(const d of G.decoys)if(d.mesh)scene.remove(d.mesh);for(const o of G.projs)if(o.mesh)scene.remove(o.mesh);for(const b of G.beams)scene.remove(b);
+  clearFX();G=null;torch.intensity=0;if(!silent)music.play('menu')}
+function newAI(){return {t:0,path:null,pathT:0,goal:null,plan:null,sus:{},tgt:null,tgtT:0,stuckT:0,lx:0,lz:0,react:0,fakeT:rnd(3,8),visited:{},hideT:0,flee:0,threat:0,tauntT:rnd(6,14),fireHold:0,aimErr:[0,0]}}
+
+// ---------- manches ----------
+function rolesFor(r){const n=G.players.length,mode=G.cfg.mode,c=G.cfg.cust;const S=new Set();
+  if(mode==='traque'){S.add(G.me.id)}
+  else if(mode==='survie'){G.players.forEach((p,i)=>{if(i>=4)S.add(i)})}
+  else if(mode==='teams'){const first=G.firstTeam==null?(G.firstTeam=sel.first==='S'?G.me.team:sel.first==='H'?1-G.me.team:(Math.random()<.5?0:1)):G.firstTeam;const t=(first+r)%2;G.players.forEach(p=>{if(p.team===t)S.add(p.id)})}
+  else{const K=mode==='infect'?(n>=8?2:1):(c.seekers>0?Math.min(n-1,c.seekers):Math.max(1,Math.round(n/4)));
+    if(G.rotOff==null)G.rotOff=sel.first==='S'?G.me.id:sel.first==='H'?G.me.id+K:Math.floor(Math.random()*n);
+    for(let j=0;j<K;j++)S.add((G.rotOff+r*K+j)%n)}
+  return G.players.map(p=>S.has(p.id)?'S':'H')}
+function spawnSpot(list,i,n){const base=list[i%list.length];const a=i*2.39996,rr=i<list.length?0:.9+((i/list.length)|0)*.7;return [base[0]+Math.cos(a)*rr,base[1]+Math.sin(a)*rr]}
+function startRound(r){
+  G.round=r;const roles=rolesFor(r);const c=G.cfg.cust;
+  G.objet=c.mod==='objet'?pick(Object.keys(W.def.pool)):null;
+  let si=0,hi=0;const sp=[];
+  G.players.forEach((p,i)=>{const role=roles[i];let x,z;
+    if(role==='S'){[x,z]=spawnSpot(W.spC,si++)}else{[x,z]=spawnSpot(W.spH,hi++)}
+    const yaw=Math.atan2(-(0-x),-(0-z))+rnd(-.3,.3);sp.push([r2(x),r2(z),r2(yaw)]);
+    resetForRound(p,role,x,z,yaw)});
+  for(const d of G.decoys)if(d.mesh)scene.remove(d.mesh);G.decoys=[];for(const b of G.beams)scene.remove(b);G.beams=[];
+  G.state='intro';G.stT=3.5;G.elapsed=0;G.tickT=0;G.lastAnn=0;G.beepT=0;G.spawnT=40;G.autoT=c.taunt||1e9;
+  if(G.mp)NET.event({e:'round',rd:r,roles,sp,ob:G.objet});
+  onRoundStartFx();
+}
+function resetForRound(p,role,x,z,yaw){const c=G.cfg.cust;
+  p.role=role;p.alive=true;p.form=null;p.lock=false;p.stun=0;p.floured=0;p.taunt=0;p.dmgBy={};p.forms={};
+  p.maxhp=role==='S'?100:Math.round(100*c.hp);p.hp=p.maxhp;p.decoys=c.decoys;p.flour=c.flour;p.sniffCD=0;p.tauntCD=0;p.dashCD=0;p.morphCD=0;p.fireCD=0;p.ghostT=0;
+  p.x=x;p.z=z;p.y=0;p.vx=p.vy=p.vz=0;p.yaw=yaw;p.pitch=0;p.nt=null;p.roundPts=0;
+  if(p.ai)Object.assign(p.ai,newAI());
+  updPlayerMesh(p,0,true)}
+function onRoundStartFx(){
+  const me=G.me;sfx('round',null,true);ui.roleCard();
+  if(G.objet)setTimeout(()=>G&&ui.toast('⭐ Objet du jour : '+PROPS[G.objet].name+' (points ×2)'),1800);
+}
+function phaseTo(st){G.state=st;const c=G.cfg.cust;
+  if(st==='hide')G.stT=c.hide;else if(st==='seek')G.stT=G.cfg.mode==='survie'||G.cfg.mode==='traque'?1e9:c.seek;else if(st==='post')G.stT=6;
+  phaseVisual(st);
+  if(G.mp&&G.auth)NET.event({e:'phase',st,t:G.stT>1e8?1e9:G.stT})}
+// fin de manche
+function endRound(hidersWin){
+  if(G.state==='post'||G.state==='end')return;
+  const hiders=G.players.filter(p=>p.role==='H'),alive=hiders.filter(p=>p.alive);
+  for(const p of alive){p.score+=15;p.surv++;p.roundPts+=15}
+  if(!hidersWin)for(const p of G.players)if(p.role==='S'){p.score+=5}
+  const msg=hidersWin?(alive.length+' Planqué'+(alive.length>1?'s ont':' a')+' tenu jusqu’au bout · regarde où ils étaient !'):'Les Chercheurs gagnent la manche';
+  G.roundLog.push({rd:G.round,hw:hidersWin,alive:alive.map(p=>p.id)});
+  phaseTo('post');
+  const reveal=alive.map(p=>[p.id,p.form?p.form.k:null]);
+  doFx({f:'roundEnd',hw:hidersWin?1:0,msg,rv:reveal});
+}
+function doFx(ev){fxApply(ev);if(G&&G.mp&&G.auth)NET.event({e:'fx',ev})}
+function finishMatch(){
+  G.state='end';const r=buildResults();if(G.mp)NET.event({e:'end',r});showResults(r)}
+
+// ---------- boucle de partie (autorité : hôte ou solo) ----------
+function gameStep(dt){
+  G.t+=dt;const c=G.cfg.cust;
+  for(const p of G.players){p.taunt=Math.max(0,p.taunt-dt);p.floured=Math.max(0,p.floured-dt);p.hitT=Math.max(0,p.hitT-dt)}
+  if(!G.auth){clientStep(dt);return}
+  if(G.state!=='end')G.stT-=dt;
+  if(G.state==='intro'&&G.stT<=0)phaseTo('hide');
+  else if(G.state==='hide'&&G.stT<=0){// les Planqués restés humains sont transformés en objet au hasard : pas de triche
+    for(const p of G.players)if(p.role==='H'&&p.alive&&!p.form){const near=nearProps(W,p.x,p.z,2).filter(o=>o.y<.01);const o=near.length?pick(near):pick(W.props);setForm(p,{k:o.k,v:o.v,s:o.s*(c.mod==='mini'?.6:1)},o.yaw)}
+    phaseTo('seek')}
+  else if(G.state==='seek'){
+    G.elapsed+=dt;
+    // points des Planqués toutes les 5 s
+    G.tickT+=dt;if(G.tickT>=5){G.tickT-=5;for(const p of G.players)if(p.role==='H'&&p.alive){const k=G.objet&&p.form&&p.form.k===G.objet?2:1;p.score+=k;p.roundPts+=k}}
+    // provocation forcée
+    if(c.taunt>0){G.autoT-=dt;if(G.autoT<=0){G.autoT=c.taunt;for(const p of G.players)if(p.role==='H'&&p.alive)doTaunt(p,true)}}
+    // planque finale : bips
+    if(c.final&&G.stT<30){G.beepT-=dt;if(G.beepT<=0){G.beepT=6;for(const p of G.players)if(p.role==='H'&&p.alive)doFx({f:'beep',i:p.id})}}
+    if(G.cfg.mode==='survie'){G.spawnT-=dt;if(G.spawnT<=0){G.spawnT=40;addSurvieSeeker()}}
+    // Infection : bonus au dernier Planqué
+    if(G.cfg.mode==='infect'&&!G.lastAnn){const al=G.players.filter(p=>p.role==='H'&&p.alive);if(al.length===1&&G.players.filter(p=>p.role==='H').length>2){G.lastAnn=1;al[0].score+=10;doFx({f:'last',i:al[0].id})}}
+    if(G.stT<=0)endRound(true);
+    else if(!G.players.some(p=>p.role==='H'&&p.alive))endRound(false);
+    else if(G.cfg.mode==='survie'&&!G.me.alive)endRound(false);
+  }
+  else if(G.state==='post'&&G.stT<=0){
+    if(G.round+1>=G.rounds)finishMatch();else startRound(G.round+1)}
+  // joueurs
+  for(const p of G.players){
+    if(p.remote){netPlayer(p,dt);continue}
+    let inp=null;
+    if(p===G.me&&!G.autoMe)inp=localInput();else if(p.bot||G.autoMe&&p===G.me)inp=botThink(p,dt);
+    if(inp)simPlayer(p,inp,dt);
+  }
+  for(const p of G.players)if(p.stun>0){p.stun-=dt;if(p.stun<=0){p.stun=0;p.hp=p.maxhp}}
+  updDecoys(dt);updProjs(dt);
+  // infection : les trouvés deviennent Chercheurs
+  for(const p of G.players)if(p.infectT>0){p.infectT-=dt;if(p.infectT<=0){p.infectT=0;const [x,z]=spawnSpot(W.spC,p.id);resetForRound(p,'S',x,z,p.yaw);p.maxhp=p.hp=100;if(G.mp)NET.event({e:'respawn',i:p.id,x:r2(x),z:r2(z),role:'S'});if(p===G.me)ui.toast('🧟 Tu rejoins les Chercheurs !')}}
+}
+function clientStep(dt){
+  if(G.state!=='end')G.stT-=dt;
+  for(const p of G.players){if(p===G.me&&!G.watch){if(G.autoMe)simPlayer(p,botThink(p,dt),dt);else simPlayer(p,localInput(),dt)}else netPlayer(p,dt)}
+  for(const p of G.players)if(p.stun>0)p.stun=Math.max(0,p.stun-dt);
+  updDecoys(dt);updProjs(dt);
+}
+function addSurvieSeeker(){const d={name:pick(BOT_NAMES)+' ★',skin:pick(SKINS).id,bot:true,team:-1};const p=mkPlayer(d,G.players.length);G.players.push(p);p.ai=newAI();const [x,z]=spawnSpot(W.spC,p.id);resetForRound(p,'S',x,z,0);banner('RENFORT !','un Chercheur de plus');sfx('seekgo',null,true)}
+
+// ---------- déplacement ----------
+function canMove(p){if(!p.alive)return false;if(G.state==='intro'||G.state==='end')return false;if(p.role==='S'&&G.state==='hide')return false;if(p.stun>0)return false;return true}
+function dynObs(self){const out=[];for(const o of G.players)if(o!==self&&o.alive&&o.form){const P=PROPS[o.form.k];out.push({x:o.x,y:o.y,z:o.z,r:P.r*o.form.s,h:P.h*o.form.s})}
+  for(const d of G.decoys)if(d.k){const P=PROPS[d.k];out.push({x:d.x,y:d.y,z:d.z,r:P.r*d.s,h:P.h*d.s})}return out}
+function simPlayer(p,inp,dt){
+  const c=G.cfg.cust;const D=dims(p);
+  if(!p.alive){p.vx=p.vz=0;return}
+  if(inp.yaw!=null){p.yaw=inp.yaw;p.pitch=inp.pitch}
+  let sp=p.role==='S'?SPD_SEEK:p.form?propSpeed(p.form.k,p.form.s):SPD_HUM;if(c.mod==='turbo')sp*=1.35;
+  if(p.dashT>0){p.dashT-=dt;sp*=1.9}
+  p.dashCD=Math.max(0,p.dashCD-dt);p.morphCD=Math.max(0,p.morphCD-dt);p.fireCD=Math.max(0,p.fireCD-dt);p.sniffCD=Math.max(0,p.sniffCD-dt);p.tauntCD=Math.max(0,p.tauntCD-dt);
+  let mx=0,mz=0;const mv=canMove(p);
+  if(mv){const f=fwd(p.yaw);const rx=-f[1],rz=f[0];mx=f[0]*inp.mz+rx*inp.mx;mz=f[1]*inp.mz+rz*inp.mx;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}}
+  const ac=p.onGround?14:5;p.vx+=(mx*sp-p.vx)*Math.min(1,ac*dt);p.vz+=(mz*sp-p.vz)*Math.min(1,ac*dt);
+  if(mv&&inp.jump&&p.onGround){p.vy=JUMP*(p.form?.9:1);p.onGround=false;if(p===G.me)sfx('jump',p)}
+  const g=c.mod==='lune'?6:GRAV;p.vy-=g*dt;
+  const ox=p.x,oz=p.z;p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;
+  const dyn=dynObs(p);pushOut(W,p,D.r,D.h,dyn);
+  const gy=groundAt(W,p.x,p.z,D.r,p.y,dyn);
+  if(p.y<=gy){if(!p.onGround&&p.vy<-5&&p===G.me)sfx('land',p);p.y=gy;p.vy=0;p.onGround=true}else if(p.y>gy+.05)p.onGround=false;
+  p.moving=Math.hypot(p.x-ox,p.z-oz)/Math.max(dt,1e-4);
+  // orientation de l'objet : suit la caméra sauf si bloquée
+  if(p.form&&!p.lock)p.fyaw=p.yaw;
+  if(mv&&p===G.me&&inp.dash&&p.role==='H'&&p.dashCD<=0){p.dashT=.35;p.dashCD=5;sfx('dash',p);puff(p.x,p.y+.2,p.z,.8,'#ffffff',4)}
+}
+// joueur distant : interpolation
+function netPlayer(p,dt){const t=p.nt;if(!t)return;const f=Math.min(1,dt*12);const ox=p.x,oz=p.z;if(Math.hypot(t.x-p.x,t.z-p.z)>6){p.x=t.x;p.y=t.y;p.z=t.z}else{p.x+=(t.x-p.x)*f;p.y+=(t.y-p.y)*f;p.z+=(t.z-p.z)*f}
+  p.yaw+=wrapA(t.yaw-p.yaw)*f;p.pitch+=(t.pitch-p.pitch)*f;p.fyaw+=wrapA((t.fyaw||0)-p.fyaw)*f;p.vx=t.vx||0;p.vz=t.vz||0;p.onGround=t.og!==0;p.moving=Math.hypot(p.x-ox,p.z-oz)/Math.max(dt,1e-4)}
+
+// ---------- déguisement ----------
+function setForm(p,form,yaw){
+  if(form&&!PROPS[form.k])return;const ratio=p.hp/p.maxhp;
+  p.form=form;p.maxhp=Math.round((form?propHp(form.k,form.s):100)*G.cfg.cust.hp);p.hp=Math.max(1,Math.round(ratio*p.maxhp));
+  if(form){p.fyaw=yaw!=null?yaw:p.yaw;p.lock=yaw!=null;p.forms[form.k]=(p.forms[form.k]||0)+1}
+}
+// objet visé par un Planqué (rayon depuis la caméra)
+function aimedProp(p,o,d){const tw=rayWorld(W,o,d,14);const hit=rayProps(W,o,d,tw);if(!hit)return null;const pr=hit.p;if(Math.hypot(pr.x-p.x,pr.z-p.z)>7.5)return null;return pr}
+function tryMorph(p,pr){
+  if(!pr||p.role!=='H'||!p.alive||p.morphCD>0||(G.state!=='hide'&&G.state!=='seek'))return false;
+  const s=pr.s*(G.cfg.cust.mod==='mini'?.6:1);
+  if(p.form&&p.form.k===pr.k&&p.form.v===pr.v&&Math.abs(p.form.s-s)<.01){p.fyaw=pr.yaw;p.lock=true;return false}
+  // ne pas se coincer dans un mur en grossissant
+  setForm(p,{k:pr.k,v:pr.v,s},pr.yaw);p.morphCD=1.2;
+  const D=dims(p);pushOut(W,p,D.r,D.h,dynObs(p));
+  if(G.auth)doFx({f:'morph',i:p.id,k:pr.k,v:pr.v,s:r2(s)});else{fxApply({f:'morph',i:p.id,k:pr.k,v:pr.v,s:r2(s)});NET.event({e:'morph',i:p.id,k:pr.k,v:pr.v,s:r2(s),y:r2(pr.yaw)})}
+  return true}
+
+// ---------- tir des Chercheurs ----------
+function shootRay(p,o,d){
+  const tw=rayWorld(W,o,d,60);let best=tw,hit={t:'x'};
+  const pr=rayProps(W,o,d,best);if(pr){best=pr.t;hit={t:'w',i:pr.p.i}}
+  for(const h of G.players){if(h===p||h.role!=='H'||!h.alive)continue;const D=dims(h);const t=rayCyl(o,d,h.x,h.z,D.r*(h.form?.95:1),h.y,h.y+D.h,best);if(t>=0&&t<best){best=t;hit={t:'p',i:h.id}}}
+  for(const dc of G.decoys){const P=dc.k?PROPS[dc.k]:null;const r=P?P.r*dc.s:.4,h=P?P.h*dc.s:1.7;const t=rayCyl(o,d,dc.x,dc.z,r,dc.y,dc.y+h,best);if(t>=0&&t<best){best=t;hit={t:'d',i:dc.id}}}
+  hit.end=[o[0]+d[0]*best,o[1]+d[1]*best,o[2]+d[2]*best];return hit}
+function fire(p,o,d){
+  if(p.fireCD>0||!canMove(p)||G.state!=='seek')return;p.fireCD=RATE;
+  const hit=shootRay(p,o,d);const mz=muzzle(p,o,d);
+  if(G.auth){applyShot(p,hit,mz)}
+  else{// client : effet immédiat, l'hôte décide des dégâts
+    fxApply({f:'shot',o:p.id,a:mz,b:hit.end.map(r2),h:hit.t,local:1});if(hit.t==='p')ui.hitmark('h');else if(hit.t==='w')ui.hitmark('miss');
+    NET.event({e:'shot',i:p.id,t:hit.t,ti:hit.i,b:hit.end.map(r2)})}
+}
+function muzzle(p,o,d){if(p===G.me&&!G.autoMe){const f=fwd(p.yaw);return [o[0]+d[0]*1.1-f[1]*.22,o[1]-.2+d[1]*1.1,o[2]+d[2]*1.1+f[0]*.22].map(r2)}return [p.x+d[0]*.5,p.y+1.25,p.z+d[2]*.5].map(r2)}
+function applyShot(p,hit,mz){
+  doFx({f:'shot',o:p.id,a:mz,b:hit.end.map(r2),h:hit.t});
+  if(hit.t==='p'){const h=G.players[hit.i];if(h&&h.role==='H'&&h.alive)hurtHider(h,DMG,p)}
+  else if(hit.t==='w'){const pr=W.props[hit.i];if(pr)penalty(p,pr)}
+  else if(hit.t==='d'){const dc=G.decoys.find(x=>x.id===hit.i);if(dc)popDecoy(dc,p)}
+}
+function hurtHider(h,dmg,by){
+  h.hp-=dmg;h.dmgBy[by.id]=G.t;h.hitT=.25;if(by===G.me)ui.hitmark('h');
+  doFx({f:'hit',i:h.id,a:dmg,o:by.id});
+  if(h.bot&&h.ai)h.ai.threat=9;
+  if(h.hp<=0)found(h,by)}
+function penalty(s,pr){const pen=G.cfg.cust.pen;doFx({f:'miss',o:s.id,w:pr.i,a:pen});if(s===G.me)ui.hitmark('miss');if(pen>0)hurtSeeker(s,pen)}
+function hurtSeeker(s,dmg){if(s.stun>0)return;s.hp-=dmg;if(s.hp<=0){s.hp=0;s.stun=5;doFx({f:'stun',i:s.id})}}
+function found(h,by){
+  h.alive=false;h.hp=0;by.finds++;by.score+=12;
+  for(const id in h.dmgBy){const o=G.players[id];if(o&&o!==by&&G.t-h.dmgBy[id]<6){o.score+=4}}
+  doFx({f:'found',i:h.id,o:by.id,k:h.form?h.form.k:null});
+  if(G.cfg.mode==='infect'){h.infectT=3}
+  else h.role='G';
+}
+
+// ---------- capacités ----------
+function doTaunt(p,forced){
+  if(!p.alive||p.role!=='H'||G.state!=='seek')return;
+  if(!G.auth){if(!forced&&p.tauntCD<=0){p.tauntCD=8;NET.event({e:'taunt',i:p.id})}return}
+  if(!forced){if(p.tauntCD>0)return;p.tauntCD=8;p.score+=3;p.taunts++}else p.score+=1;
+  doFx({f:'taunt',i:p.id,n:Math.floor(Math.random()*TAUNTS),x:r2(p.x),z:r2(p.z)});
+  // les bots Chercheurs entendent
+  for(const s of G.players)if(s.bot&&s.role==='S'&&s.ai){const d=Math.hypot(s.x-p.x,s.z-p.z);if(d<32){const e=[7,4,2][G.cfg.cust.diff]*d/20;s.ai.heard={x:p.x+rnd(-e,e),z:p.z+rnd(-e,e),t:G.t};const k=s.ai.sus;k[p.id]=(k[p.id]||0)+.25}}
+}
+function doDecoy(p){
+  if(!p.alive||p.role!=='H'||p.decoys<=0||(G.state!=='seek'&&G.state!=='hide'))return;
+  if(!G.auth){p.decoys--;NET.event({e:'decoy',i:p.id,y:r2(p.yaw)});return}
+  p.decoys--;const f=fwd(p.yaw);
+  const dc={id:G.nextDecoy++,o:p.id,k:p.form?p.form.k:null,v:p.form?p.form.v:0,s:p.form?p.form.s:1,skin:p.skin,x:p.x+f[0]*.4,y:p.y,z:p.z+f[1]*.4,yaw:p.form?p.fyaw:p.yaw,dir:p.yaw,run:3.2,life:40,vy:0,og:true};
+  G.decoys.push(dc);mkDecoyMesh(dc);doFx({f:'decoy',i:p.id,x:r2(dc.x),z:r2(dc.z)})}
+function mkDecoyMesh(dc){if(dc.mesh)return;if(dc.k){dc.mesh=propMesh(dc.k,dc.v);dc.mesh.scale.setScalar(dc.s)}else{const P=buildChar(dc.skin);dc.mesh=P.root;dc.P=P}scene.add(dc.mesh);dc.hop=0}
+function updDecoys(dt){
+  for(let i=G.decoys.length-1;i>=0;i--){const dc=G.decoys[i];mkDecoyMesh(dc);
+    if(G.auth){dc.life-=dt;if(dc.life<=0){scene.remove(dc.mesh);G.decoys.splice(i,1);continue}
+      if(dc.run>0){dc.run-=dt;const f=fwd(dc.dir);const sp=dc.k?propSpeed(dc.k,dc.s):SPD_HUM;const q={x:dc.x+f[0]*sp*dt,y:dc.y,z:dc.z+f[1]*sp*dt};const P=dc.k?PROPS[dc.k]:null;const r=P?P.r*dc.s:.34;
+        pushOut(W,q,r,P?P.h*dc.s:1.7);if(Math.hypot(q.x-dc.x-f[0]*sp*dt,q.z-dc.z-f[1]*sp*dt)>.02)dc.dir+=rnd(.8,2.2)*(Math.random()<.5?-1:1);dc.x=q.x;dc.z=q.z;dc.y=groundAt(W,dc.x,dc.z,r,dc.y+.3);dc.moving=sp}else dc.moving=0}
+    // animation
+    dc.hop+=dt;const m=dc.mesh;m.position.set(dc.x,dc.y,dc.z);
+    if(dc.k){m.rotation.y=dc.yaw;const inner=m.userData.inner;if(dc.moving>.5){inner.position.y=Math.abs(Math.sin(dc.hop*12))*.14;const s=1+Math.sin(dc.hop*24)*.06;inner.scale.set(1/s,s,1/s)}else{inner.position.y=0;inner.scale.set(1,1,1)}}
+    else{m.rotation.y=dc.dir+PI;animChar(dc.P,{vx:dc.moving?Math.sin(dc.dir)*5:0,vz:dc.moving?5:0,onGround:true,role:'H'},dt)}
+  }}
+function popDecoy(dc,by){doFx({f:'pop',id:dc.id,x:r2(dc.x),y:r2(dc.y),z:r2(dc.z),o:by?by.id:-1});const i=G.decoys.indexOf(dc);if(i>=0){scene.remove(dc.mesh);G.decoys.splice(i,1)}}
+function doSniff(p){
+  if(!G.cfg.cust.sniff||p.role!=='S'||p.sniffCD>0||G.state!=='seek'||!canMove(p))return null;p.sniffCD=16;
+  if(!G.auth){NET.event({e:'sniff',i:p.id});sfx('sniff',p);return null}
+  const R=16;let n=0,best=null,bd=1e9;for(const h of G.players)if(h.role==='H'&&h.alive){const d=Math.hypot(h.x-p.x,h.z-p.z);if(d<R)n++;if(d<bd){bd=d;best=h}}
+  const res={n,d:best?Math.round(bd):-1,dx:best?r1(best.x-p.x):0,dz:best?r1(best.z-p.z):0};
+  doFx({f:'sniff',o:p.id,x:r2(p.x),z:r2(p.z)});
+  if(p===G.me)ui.sniffResult(res);else if(p.remote&&p.cid)NET.eventTo(p.cid,{e:'sniffr',r:res});
+  return Object.assign(res,{h:best})}
+function doFlour(p,o,v){
+  if(p.role!=='S'||p.flour<=0||G.state!=='seek'||!canMove(p))return;p.flour--;
+  if(!G.auth){NET.event({e:'flour',i:p.id,o,v});spawnProj(p.id,o,v,false);sfx('throw',p);return}
+  spawnProj(p.id,o,v,true);if(G.mp)NET.event({e:'fx',ev:{f:'throw',o:p.id,a:o,v}});sfx('throw',p)}
+function spawnProj(owner,o,v,real){const m=new THREE.Group();addM(m,GEO.sph,'#ffffff',[0,0,0],null,[.16,.16,.16]);addM(m,GEO.box,'#ffd23f',[0,.12,0],null,[.12,.06,.12]);scene.add(m);G.projs.push({owner,x:o[0],y:o[1],z:o[2],vx:v[0],vy:v[1],vz:v[2],t:0,mesh:m,real})}
+function updProjs(dt){for(let i=G.projs.length-1;i>=0;i--){const o=G.projs[i];o.t+=dt;o.vy-=14*dt;const nx=o.x+o.vx*dt,ny=o.y+o.vy*dt,nz=o.z+o.vz*dt;
+  const d=[nx-o.x,ny-o.y,nz-o.z],L=Math.hypot(...d)||1e-4;const t=rayWorld(W,[o.x,o.y,o.z],[d[0]/L,d[1]/L,d[2]/L],L);
+  let boom=t<L||ny<.05||o.t>4;
+  if(!boom)for(const h of G.players)if(h.role==='H'&&h.alive&&o.real){const D=dims(h);if(Math.hypot(h.x-nx,h.z-nz)<D.r+.15&&ny>h.y&&ny<h.y+D.h){boom=true;break}}
+  if(boom){const k=Math.min(t,L)/L;const bx=o.x+d[0]*k,by=Math.max(.1,o.y+d[1]*k),bz=o.z+d[2]*k;scene.remove(o.mesh);G.projs.splice(i,1);if(o.real)flourBoom(o.owner,bx,by,bz);continue}
+  o.x=nx;o.y=ny;o.z=nz;o.mesh.position.set(nx,ny,nz);o.mesh.rotation.x+=dt*8}}
+function flourBoom(owner,x,y,z){const R=3.4;doFx({f:'flour',x:r2(x),y:r2(y),z:r2(z)});const by=G.players[owner];
+  for(const h of G.players)if(h.role==='H'&&h.alive){const D=dims(h);if(Math.hypot(h.x-x,h.z-z)<R+D.r&&Math.abs(h.y+D.h/2-y)<R){h.floured=7;if(by)hurtHider(h,10,by)}}
+  for(const dc of G.decoys.slice())if(Math.hypot(dc.x-x,dc.z-z)<R)popDecoy(dc,by)}
+
+// ---------- maillages des joueurs ----------
+function updPlayerMesh(p,dt,force){
+  const M=p.mesh;const show=p.alive||p.role==='G'&&false;
+  const key=p.form?p.form.k+':'+p.form.v:'';
+  if(key!==M.propKey||force){if(M.prop){M.root.remove(M.prop);M.prop=null}M.propKey=key;if(p.form){M.prop=propMesh(p.form.k,p.form.v);M.root.add(M.prop)}}
+  M.root.position.set(p.x,p.y,p.z);
+  // le Chercheur en vue subjective ne voit pas son propre corps
+  const fp=p===G.me&&p.role==='S'&&!G.specCam;
+  M.P.root.visible=!p.form&&(p.alive||p.found>0)&&!fp;
+  if(M.prop){M.prop.visible=p.alive;M.prop.scale.setScalar(p.form.s);M.prop.rotation.y=p.fyaw;
+    const inner=M.prop.userData.inner;M.hop=(M.hop||0)+dt;
+    if(p.moving>.6&&p.onGround){inner.position.y=Math.abs(Math.sin(M.hop*12))*.14;const s=1+Math.sin(M.hop*24)*.06;inner.scale.set(1/s,s,1/s);inner.rotation.z=Math.sin(M.hop*12)*.06}
+    else if(p.taunt>0){const t=p.taunt;inner.position.y=Math.abs(Math.sin(t*14))*.2;inner.rotation.z=Math.sin(t*20)*.2;inner.scale.set(1,1,1)}
+    else{inner.position.y=0;inner.rotation.z=0;const k=p.hitT>0?1+Math.sin(p.hitT*40)*.12:1;inner.scale.set(1/k,k,1/k)}
+    setPropInk(M.prop,p.floured>0?INK_FLOUR:INK)}
+  else{M.P.root.rotation.y=p.yaw+PI;animChar(M.P,p,dt)}
+  if(p.floured>0&&Math.random()<dt*10){const D=dims(p);burst(p.x+rnd(-D.r,D.r),p.y+rnd(0,D.h),p.z+rnd(-D.r,D.r),'#ffffff',1,1,.07,2)}
+}
+
+// =====================================================================
+//  BOTS
+// =====================================================================
+function botThink(p,dt){const a=p.ai||(p.ai=newAI());a.t+=dt;
+  const inp={mx:0,mz:0,jump:false,dash:false,yaw:p.yaw,pitch:p.pitch};
+  if(!p.alive||!canMove(p))return inp;
+  if(p.role==='H')botHider(p,a,inp,dt);else if(p.role==='S')botSeeker(p,a,inp,dt);
+  return inp}
+function followPath(p,a,inp,dt,tx,tz,speedK){
+  a.pathT-=dt;if(!a.path||a.pathT<=0||a.pathGoal&&Math.hypot(a.pathGoal[0]-tx,a.pathGoal[1]-tz)>1){a.path=pathTo(W,p.x,p.z,tx,tz);a.pathT=2.5;a.pathGoal=[tx,tz]}
+  if(!a.path||!a.path.length)return true;
+  let [wx,wz]=a.path[0];if(Math.hypot(wx-p.x,wz-p.z)<.7){a.path.shift();if(!a.path.length)return true;[wx,wz]=a.path[0]}
+  const want=Math.atan2(-(wx-p.x),-(wz-p.z));const turn=wrapA(want-p.yaw);p.yaw+=cl(turn,-8*dt,8*dt);inp.yaw=p.yaw;
+  inp.mz=Math.abs(turn)<1.2?(speedK||1):.2;
+  // coincé ?
+  a.stuckT=(Math.hypot(p.x-a.lx,p.z-a.lz)<.4*dt*5&&inp.mz>0)?a.stuckT+dt:0;a.lx=p.x;a.lz=p.z;
+  if(a.stuckT>.5){inp.jump=true;inp.mx=Math.random()<.5?-1:1;if(a.stuckT>1.5){a.path=null;a.stuckT=0}}
+  return false}
+function goodHideSpot(p,a,far){
+  const diff=G.cfg.cust.diff;const cands=W.props.filter(o=>o.y<.01&&!o.gone);
+  let best=null,bs=-1e9;
+  for(let i=0;i<24;i++){const o=pick(cands);if(!o)break;
+    let s=Math.random()*2;
+    const same=nearProps(W,o.x,o.z,2).filter(q=>q!==o&&q.k===o.k&&Math.hypot(q.x-o.x,q.z-o.z)<3.5).length;
+    s+=diff>=1?same*2.2:same*.5;
+    const dS=Math.hypot(o.x-W.spC[0][0],o.z-W.spC[0][1]);s+=Math.min(dS,25)*.08;
+    if(far)s+=Math.min(Math.hypot(o.x-far.x,o.z-far.z),20)*.3;
+    for(const q of G.players)if(q!==p&&q.role==='H'&&q.ai&&q.ai.plan&&Math.hypot(q.ai.plan.x-o.x,q.ai.plan.z-o.z)<3)s-=4;
+    if(diff===0)s+=Math.random()*4;
+    if(s>bs){bs=s;best=o}}
+  if(!best)return null;
+  // emplacement libre à côté de l'objet modèle
+  const r=best.r*(G.cfg.cust.mod==='mini'?.6:1);
+  for(let k=0;k<12;k++){const ang=Math.random()*6.28,dd=best.r+r+.2+Math.random()*.4;const x=best.x+Math.cos(ang)*dd,z=best.z+Math.sin(ang)*dd;
+    const q={x,y:0,z};pushOut(W,q,r,1);if(Math.hypot(q.x-x,q.z-z)<.05){const [cx,cz]=cellOf(W,x,z);if(W.walk[cz]&&W.walk[cz][cx])return {x,z,o:best,yaw:diff>=1?best.yaw+(Math.random()<.5?0:PI/2*Math.floor(Math.random()*4)):Math.random()*6.28}}}
+  return {x:best.x+best.r+r+.3,z:best.z,o:best,yaw:best.yaw}}
+function botHider(p,a,inp,dt){
+  const diff=G.cfg.cust.diff;
+  if(!a.plan||a.plan.done&&a.flee>0){a.plan=goodHideSpot(p,a,a.fleeFrom);a.fleeFrom=null}
+  const pl=a.plan;if(!pl)return;
+  // menace : un Chercheur proche qui regarde par ici
+  if(G.state==='seek'){let th=0,src=null;for(const s of G.players)if(s.role==='S'&&s.alive&&s.stun<=0){const d=Math.hypot(s.x-p.x,s.z-p.z);if(d<5.5){const ang=Math.abs(wrapA(Math.atan2(-(p.x-s.x),-(p.z-s.z))-s.yaw));if(ang<.45&&losClear(W,[s.x,EYE,s.z],[p.x,p.y+.4,p.z])){th+=dt*(6-d)/3;src=s}}}
+    a.threat=Math.max(0,a.threat+th-dt*.6);
+    if(a.threat>[2.6,1.8,1.3][diff]&&pl.done&&src&&Math.random()<.5+diff*.2){// fuite !
+      a.threat=0;a.flee=1;a.fleeFrom={x:src.x,z:src.z};pl.done=false;a.plan=goodHideSpot(p,a,a.fleeFrom);
+      if(p.decoys>0&&Math.random()<.4+diff*.25){const keep=p.yaw;p.yaw=Math.atan2(-(p.x-src.x),-(p.z-src.z))+rnd(-1.2,1.2);doDecoy(p);p.yaw=keep}
+      p.dashT=.35;p.dashCD=5;return}
+    if(a.threat>9){a.threat=0}
+    // provocation quand personne n'est proche
+    a.tauntT-=dt;if(a.tauntT<=0){a.tauntT=rnd(8,18);let near=99;for(const s of G.players)if(s.role==='S'&&s.alive)near=Math.min(near,Math.hypot(s.x-p.x,s.z-p.z));if(near>[10,13,16][diff]&&Math.random()<[.3,.5,.7][diff])doTaunt(p)}
+  }
+  if(pl.done){inp.yaw=p.yaw;return}
+  const P=a.plan;
+  // se déguiser dès qu'on est près de l'objet modèle
+  if(P.o&&(!p.form||p.form.k!==P.o.k||p.form.v!==P.o.v)&&Math.hypot(P.o.x-p.x,P.o.z-p.z)<6&&p.morphCD<=0){const s=P.o.s*(G.cfg.cust.mod==='mini'?.6:1);setForm(p,{k:P.o.k,v:P.o.v,s},P.o.yaw);p.lock=false;p.morphCD=1.2;doFx({f:'morph',i:p.id,k:P.o.k,v:P.o.v,s:r2(s)})}
+  const arrived=followPath(p,a,inp,dt,P.x,P.z,a.flee?1:.9)||Math.hypot(P.x-p.x,P.z-p.z)<.35;
+  if(a.flee&&p.dashCD<=0&&Math.random()<dt)inp.dash=true;
+  if(arrived){P.done=true;a.flee=0;inp.mz=0;p.vx*=.2;p.vz*=.2;p.fyaw=P.yaw;p.lock=true}
+}
+function botSeeker(p,a,inp,dt){
+  if(G.state!=='seek'){return}
+  const diff=G.cfg.cust.diff;const eye=[p.x,p.y+EYE,p.z];
+  // --- perception (4 fois par seconde) ---
+  a.scanT=(a.scanT||0)-dt;
+  if(a.scanT<=0){a.scanT=.25;const k=a.sus;
+    for(const h of G.players){if(h.role!=='H'||!h.alive)continue;const dx=h.x-p.x,dz=h.z-p.z,d=Math.hypot(dx,dz);if(d>17){k[h.id]=Math.max(0,(k[h.id]||0)-.05);continue}
+      const ang=Math.abs(wrapA(Math.atan2(-dx,-dz)-p.yaw));const D=dims(h);
+      if(ang>.95||!losClear(W,eye,[h.x,h.y+D.h*.6,h.z])){k[h.id]=Math.max(0,(k[h.id]||0)-.03);continue}
+      let inc=[.3,.55,.9][diff];
+      if(!h.form)inc*=9;if(h.moving>.6)inc*=6;if(h.floured>0)inc*=10;if(h.taunt>0)inc*=4;
+      if(h.form){const same=nearProps(W,h.x,h.z,2).filter(o=>o.k===h.form.k&&Math.hypot(o.x-h.x,o.z-h.z)<3.5).length;inc*=same?.6:2.6;if(Math.abs(wrapA(h.fyaw*4))>.4&&PROPS[h.form.k].r>.3)inc*=1.4}
+      inc*=Math.max(.15,1.25-d/15)*(h.form?.5+dims(h).r*1.2:1);
+      k[h.id]=(k[h.id]||0)+inc*.25}
+    for(const dc of G.decoys){if(dc.moving&&Math.hypot(dc.x-p.x,dc.z-p.z)<14&&losClear(W,eye,[dc.x,dc.y+.4,dc.z]))a.decoyT=dc}
+    if(!a.tgt){let bk=null,bv=1;for(const id in k)if(k[id]>bv){const h=G.players[id];if(h&&h.alive&&h.role==='H'){bv=k[id];bk=h}}if(bk){a.tgt=bk;a.tgtT=0;a.react=[.55,.35,.2][diff]}
+      else if(a.decoyT&&G.decoys.includes(a.decoyT)){a.tgt={decoy:a.decoyT};a.react=.3}}
+    // tir « au jugé » sur un objet louche (souvent un vrai objet : ça coûte des PV, comme pour un humain)
+    a.fakeT-=.25;if(a.fakeT<=0&&!a.tgt){a.fakeT=rnd(3,7)*[1.3,1,.8][diff];if(p.hp>G.cfg.cust.pen*2+10){
+      const inFov=(x,z,dd)=>{const d=Math.hypot(x-p.x,z-p.z);return d<dd&&Math.abs(wrapA(Math.atan2(-(x-p.x),-(z-p.z))-p.yaw))<.6};
+      const cand=[];for(const o of nearProps(W,p.x,p.z,4))if(inFov(o.x,o.z,10))cand.push([{prop:o,n:rint(1,2)},1]);
+      for(const h of G.players)if(h.role==='H'&&h.alive&&h.form&&inFov(h.x,h.z,10)&&losClear(W,eye,[h.x,h.y+.3,h.z])){const same=nearProps(W,h.x,h.z,2).some(o=>o.k===h.form.k&&Math.hypot(o.x-h.x,o.z-h.z)<3.5);cand.push([h,1+(k[h.id]||0)*5+(same?0:2.5)+diff])}
+      let tot=0;for(const c of cand)tot+=c[1];let r=Math.random()*tot;for(const c of cand){r-=c[1];if(r<=0){a.tgt=c[0];a.tgtT=0;a.react=.3;break}}}}
+  }
+  // --- viser et tirer ---
+  if(a.tgt){a.react-=dt;let tx,ty,tz,ok=true;const T=a.tgt;
+    if(T.decoy){if(!G.decoys.includes(T.decoy)){a.tgt=null;return}tx=T.decoy.x;tz=T.decoy.z;ty=T.decoy.y+.4}
+    else if(T.prop){tx=T.prop.x;tz=T.prop.z;ty=T.prop.y+T.prop.h*.5}
+    else{if(!T.alive||T.role!=='H'){a.tgt=null;delete a.sus[T.id];return}const D=dims(T);tx=T.x;tz=T.z;ty=T.y+D.h*.5;
+      if(!losClear(W,eye,[tx,ty,tz])){a.tgtT+=dt;if(a.tgtT>2){a.tgt=null;a.sus[T.id]=.5;return}ok=false}}
+    const dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz);const wantY=Math.atan2(-dx,-dz),wantP=Math.atan2(ty-eye[1],d);
+    const tr=[3,5,8][diff]*dt;p.yaw+=cl(wrapA(wantY-p.yaw),-tr,tr);p.pitch+=cl(wantP-p.pitch,-tr,tr);inp.yaw=p.yaw;inp.pitch=p.pitch;
+    if(d>[5,7,9][diff]&&!T.prop)followPath(p,a,inp,dt,tx,tz,.8);else if(d<2.2)inp.mz=-.6;
+    if(ok&&a.react<=0&&Math.abs(wrapA(wantY-p.yaw))<.07&&Math.abs(wantP-p.pitch)<.1&&p.fireCD<=0){
+      const e=[.05,.03,.015][diff];const dir=camDir(p.yaw+rnd(-e,e),p.pitch+rnd(-e,e));fire(p,eye,dir);
+      if(T.prop){T.n--;if(T.n<=0)a.tgt=null}}
+    return}
+  // --- flair ---
+  if(p.sniffCD<=0&&G.cfg.cust.sniff&&Math.random()<dt*.5){const r=doSniff(p);if(r&&r.h){const e=[6,4,2.5][diff];a.goal=[r.h.x+rnd(-e,e),r.h.z+rnd(-e,e)];a.path=null}}
+  // --- farine sur un endroit louche ---
+  if(p.flour>0&&Math.random()<dt*.6){for(const id in a.sus){const h=G.players[id];if(h&&h.alive&&h.role==='H'&&a.sus[id]>.35&&a.sus[id]<1){const d=Math.hypot(h.x-p.x,h.z-p.z);if(d<12&&d>3){const t=d/12+.3;const v=[(h.x-p.x)/t,(h.y+.5-(p.y+EYE))/t+7*t,(h.z-p.z)/t];doFlour(p,[p.x,p.y+EYE,p.z],v.map(r2));break}}}}
+  // --- se déplacer ---
+  if(a.heard&&G.t-a.heard.t<8){a.goal=[a.heard.x,a.heard.z];a.heard.t-=99;a.path=null}
+  if(!a.goal||Math.hypot(a.goal[0]-p.x,a.goal[1]-p.z)<1.2){
+    let best=null,bs=-1e9;for(let i=0;i<10;i++){const f=pick(W.floor);const key=f[0]+','+f[1];const s=-(a.visited[key]||-30)*.05+nearProps(W,W.cx2x(f[0]),W.cz2z(f[1]),1).length*.4+Math.random()*2-Math.hypot(W.cx2x(f[0])-p.x,W.cz2z(f[1])-p.z)*.03;if(s>bs){bs=s;best=f}}
+    a.visited[best[0]+','+best[1]]=G.t;a.goal=[W.cx2x(best[0])+rnd(-.5,.5),W.cz2z(best[1])+rnd(-.5,.5)];a.path=null}
+  followPath(p,a,inp,dt,a.goal[0],a.goal[1],.85);
+  // regarde autour (balayage)
+  p.pitch=lerp(p.pitch,-.15+Math.sin(a.t*1.3)*.12,dt*2);inp.pitch=p.pitch;
+}
