@@ -1701,7 +1701,7 @@ function bfBridge(){const B=window.BILIBA;if(!B)return;const run=d=>{try{NET.onM
   B.on('peerLeft',(cid,name,reason,msg)=>run({type:'BF_PEER_LEFT',cid,name,reason,msg}));
   B.onLeave(()=>{try{if(G)endMatch(true)}catch(e){}});
   if(B.account&&B.account.name&&!B.account.isGuest&&!sel.set.name){sel.set.name=String(B.account.name).slice(0,16)}}
-function beginMatch(cfg){if(preview){scene.remove(preview.P.root);preview=null}previewMap=null;startMatch(cfg)}
+function beginMatch(cfg){$('hubb').hidden=true;if(preview){scene.remove(preview.P.root);preview=null}previewMap=null;startMatch(cfg)}
 // =====================================================================
 //  BOUCLE PRINCIPALE
 // =====================================================================
