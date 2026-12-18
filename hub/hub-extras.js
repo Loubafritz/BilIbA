@@ -41,7 +41,8 @@
     const host = $('hubFavShelf'); if (!host || !H().gameInfo) return;
     const f = favs().map(id => ({ id, fav: true }));
     const r = recents().filter(id => !favs().includes(id)).map(id => ({ id, fav: false }));
-    const items = f.concat(r).map(x => Object.assign(x, { g: H().gameInfo(x.id) })).filter(x => x.g).slice(0, 10);
+    const hid = isAdm() ? [] : hiddenList();
+    const items = f.concat(r).map(x => Object.assign(x, { g: H().gameInfo(x.id) })).filter(x => x.g && !hid.includes(x.g.id)).slice(0, 10);
     if (!items.length) { host.style.display = 'none'; host.innerHTML = ''; return; }
     host.style.display = '';
     host.innerHTML = `<div class="ap-shelf-head"><div class="ap-shelf-left"><span class="ap-grid-label">${f.length ? '⭐ Favoris' : ''}${f.length && r.length ? ' · ' : ''}${r.length ? '🕘 Joués récemment' : ''}</span></div></div>
@@ -52,8 +53,34 @@
       b.ondblclick = () => H().launchGameById && H().launchGameById(b.dataset.gid);
     });
   }
+  // (v1.5) Admins : 👁 sur chaque carte pour masquer un jeu à tout le monde (sauf aux admins)
+  const isAdm = () => { try { return !!(window.CS_BRIDGE && CS_BRIDGE.isSessionAdmin && CS_BRIDGE.isSessionAdmin()); } catch (_) { return false; } };
+  const hiddenList = () => { try { const p = CS_BRIDGE.getPolicy(); return Array.isArray(p.hiddenGames) ? p.hiddenGames : []; } catch (_) { return []; } };
+  function toggleHidden(id) {
+    if (!isAdm() || !window.ACCOUNTS || !ACCOUNTS.adminSetPolicy) return;
+    const cur = hiddenList(); const on = cur.includes(id);
+    const r = ACCOUNTS.adminSetPolicy({ hiddenGames: on ? cur.filter(x => x !== id) : cur.concat(id) });
+    const g = H().gameInfo && H().gameInfo(id);
+    if (r && r.ok) toast(on ? `👁 ${g ? g.short : id} est de nouveau visible pour tout le monde.` : `🙈 ${g ? g.short : id} est masqué (visible seulement par les admins).`);
+    if (H().renderAll) H().renderAll();
+  }
   function decorateGrid() {
     const grid = $('hubGamesGrid'); if (!grid) return;
+    const adm = isAdm(), hid = hiddenList();
+    grid.querySelectorAll('.ap-g-card[data-gid]').forEach(card => {
+      const id = card.dataset.gid; let eye = card.querySelector('.hx-eye');
+      if (!adm) { if (eye) eye.remove(); return; }
+      if (!eye) {
+        eye = document.createElement('span'); eye.className = 'hx-star hx-eye'; eye.setAttribute('role', 'button'); eye.tabIndex = 0;
+        eye.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); toggleHidden(id); });
+        eye.addEventListener('dblclick', e => { e.stopPropagation(); e.preventDefault(); });
+        eye.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); toggleHidden(id); } });
+        (card.querySelector('.ap-g-thumb') || card).appendChild(eye);
+      }
+      const h = hid.includes(id);
+      eye.textContent = h ? '🙈' : '👁'; eye.classList.toggle('on', h);
+      eye.title = h ? 'Masqué pour les joueurs : cliquer pour le rendre visible' : 'Masquer ce jeu pour tout le monde sauf les admins'; eye.setAttribute('aria-label', eye.title);
+    });
     const f = favs();
     grid.querySelectorAll('.ap-g-card[data-gid]').forEach(card => {
       const id = card.dataset.gid; const on = f.includes(id);
@@ -180,6 +207,9 @@
   .ap-g-thumb{position:relative}
   .hx-star{position:absolute;top:6px;right:7px;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1;background:var(--ap-card);border:2px solid var(--ap-line);color:var(--ap-muted);cursor:pointer;z-index:2;opacity:.85}
   .hx-star.on{color:#f5b301;opacity:1}
+  .hx-eye{right:41px;font-size:14px}
+  .hx-eye.on{background:#fde68a;opacity:1}
+  .ap-g-card .hx-hidden-tag{top:auto;bottom:6px}
   .hx-star:hover{opacity:1;transform:scale(1.08)}
   .hx-x{border:none;background:transparent;color:var(--ap-muted);cursor:pointer;font-size:13px;padding:2px 4px}
   .hx-x:hover{color:#dc2626}

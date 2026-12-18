@@ -411,6 +411,7 @@ const ACCOUNTS = {
       hubPasswordEnabled: HUB_POLICY_DEFAULT.hubPasswordEnabled !== false,
       requireAccountToPlay: !!HUB_POLICY_DEFAULT.requireAccountToPlay,
       allowRegistration: HUB_POLICY_DEFAULT.allowRegistration !== false,
+      hiddenGames: [], // (v1.5) jeux masqués à tous sauf aux admins
       updatedAt: 0
     };
     try {
@@ -421,11 +422,15 @@ const ACCOUNTS = {
           if (typeof p.hubPasswordEnabled === 'boolean') base.hubPasswordEnabled = p.hubPasswordEnabled;
           if (typeof p.requireAccountToPlay === 'boolean') base.requireAccountToPlay = p.requireAccountToPlay;
           if (typeof p.allowRegistration === 'boolean') base.allowRegistration = p.allowRegistration;
+          base.hiddenGames = this._cleanHidden(p.hiddenGames);
           if (typeof p.updatedAt === 'number') base.updatedAt = p.updatedAt;
         }
       }
     } catch (_) {}
     return base;
+  },
+  _cleanHidden(v) {
+    return Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && /^plugin:[a-z0-9][a-z0-9_-]{0,40}$/.test(x)))].slice(0, 60) : [];
   },
   _savePolicy(pol) {
     try { localStorage.setItem(ACCOUNTS_POLICY_LS_KEY, JSON.stringify(pol)); } catch (_) {}
@@ -437,6 +442,7 @@ const ACCOUNTS = {
       hubPasswordEnabled: typeof patch.hubPasswordEnabled === 'boolean' ? patch.hubPasswordEnabled : cur.hubPasswordEnabled,
       requireAccountToPlay: typeof patch.requireAccountToPlay === 'boolean' ? patch.requireAccountToPlay : cur.requireAccountToPlay,
       allowRegistration: typeof patch.allowRegistration === 'boolean' ? patch.allowRegistration : cur.allowRegistration,
+      hiddenGames: Array.isArray(patch.hiddenGames) ? this._cleanHidden(patch.hiddenGames) : cur.hiddenGames,
       updatedAt: Date.now()
     };
     this._savePolicy(next);
@@ -453,6 +459,7 @@ const ACCOUNTS = {
       hubPasswordEnabled: typeof pol.hubPasswordEnabled === 'boolean' ? pol.hubPasswordEnabled : cur.hubPasswordEnabled,
       requireAccountToPlay: typeof pol.requireAccountToPlay === 'boolean' ? pol.requireAccountToPlay : cur.requireAccountToPlay,
       allowRegistration: typeof pol.allowRegistration === 'boolean' ? pol.allowRegistration : cur.allowRegistration,
+      hiddenGames: 'hiddenGames' in pol ? this._cleanHidden(pol.hiddenGames) : cur.hiddenGames,
       updatedAt: pol.updatedAt || Date.now()
     };
     this._savePolicy(next);

@@ -45,7 +45,7 @@ hc = hc.replace(/(LOCAL_VER = [^;]*')v[\d.]+(')/, `$1${NEW}$2`).replace(/(AUTO-U
 wr('hub/hub-controller.js', hc);
 // index.html : toutes les mentions de la version courante
 // (v1) + pages des jeux du cœur (CS:Source, Fall Guys) qui affichent la version et chargent leurs scripts avec ?v=
-for (const f of ['index.html', 'games/cs-source/index.html', 'games/fall-guys/index.html']) {
+for (const f of ['index.html', 'games/cs-source/index.html']) {
   if (!fs.existsSync(path.join(ROOT, f))) continue;
   let ix = rd(f);
   ix = ix.replace(new RegExp(esc(OLD) + '(?![\\d])', 'g'), NEW).replace(new RegExp('\\?v=' + esc(oldN) + '(?![\\d])', 'g'), '?v=' + newN);

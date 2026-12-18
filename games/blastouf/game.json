@@ -10,10 +10,10 @@
   "categories": ["p2p", "fun"],
   "accent": "#FF5FA2",
   "accentSoft": "#FFE6F1",
-  "version": "3",
+  "version": "4",
   "entry": "index.html",
   "art": "art.svg",
-  "order": 15,
+  "order": 1,
   "author": "Mattheo",
   "challenges": [
     { "id": "victoire", "title": "🍅 Victoire Blastouf", "desc": "Gagne une partie de Blastouf.", "target": 1, "badge": "🍅 Blasteur" }

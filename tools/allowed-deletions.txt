@@ -1,3 +1,33 @@
 # Fichiers de main qu'une PR a le droit de supprimer (un chemin par ligne).
 # Toute autre suppression est bloquée par tools/biliba-check.js.
 # Vide ce fichier une fois la PR fusionnée.
+# (v1.5) Fall Guys et Breachline retirés du site à la demande de Louis :
+games/breachline/README.md
+games/breachline/art.svg
+games/breachline/game.json
+games/breachline/index.html
+games/breachline/js/audio.js
+games/breachline/js/bots.js
+games/breachline/js/combat.js
+games/breachline/js/data.js
+games/breachline/js/fx.js
+games/breachline/js/game.js
+games/breachline/js/main.js
+games/breachline/js/models.js
+games/breachline/js/net.js
+games/breachline/js/player.js
+games/breachline/js/store.js
+games/breachline/js/textures.js
+games/breachline/js/ui.js
+games/breachline/js/world.js
+games/breachline/server/.gitignore
+games/breachline/server/package.json
+games/breachline/server/server.js
+games/breachline/style.css
+games/breachline/vendor/three.min.js
+games/fall-guys/art.svg
+games/fall-guys/fall-guys.css
+games/fall-guys/fall-guys.js
+games/fall-guys/fg-bridge.js
+games/fall-guys/game.json
+games/fall-guys/index.html

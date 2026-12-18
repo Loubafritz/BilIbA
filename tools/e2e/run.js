@@ -82,27 +82,23 @@ async function soloTests(browser) {
     const errs = errors.slice(before);
     ok(`Solo ${id} : se lance et revient au hub`, ag && ag !== 'hub' && vis && back === 'hub' && !/ÉCHEC|pilote:/.test(extra) && errs.length === 0, `ACTIVE_GAME=${ag}, visible=${vis}${extra ? ', ' + extra : ''}, retour=${back}${errs.length ? ', erreurs: ' + errs.slice(0, 3).join(' | ') : ''}`);
   }
-  // Jeu réservé admin (Fall Guys) : refusé à un joueur, ouvert à un admin (rôle donné LOCALEMENT au compte de test)
+  // (v1.5) Jeu masqué par un admin (👁 sur la carte) : caché pour les joueurs, visible (« MASQUÉ ») pour les admins
   if (!opt.games) {
     const before = errors.length;
-    await launch(page, 'plugin:fall-guys'); await sleep(4000);
-    const denied = (await activeGame(page)) === 'hub';
-    await page.evaluate(() => { const A = window.ACCOUNTS; A.getActive().role = 'admin'; });
-    await launch(page, 'plugin:fall-guys'); await sleep(7000);
-    const ag = await activeGame(page);
-    const open = ag === 'plugin:fall-guys' && await frameOf(page).evaluate(() => !!document.querySelector('#fgRoot.open'));
-    const back = await backToHub(page);
-    await page.evaluate(() => { const A = window.ACCOUNTS; A.getActive().role = 'player'; });
-    ok('Fall Guys : refusé sans être admin, ouvert pour un admin, retour au hub', denied && open && back === 'hub' && errors.length === before, `refusé=${denied}, ouvert(admin)=${open}, retour=${back}${errors.length > before ? ', erreurs: ' + errors.slice(before, before + 3).join(' | ') : ''}`);
-  }
-  // Breachline (jeu « direct » de games/breachline/) : sa carte est dans le menu et ouvre sa page (ancien id 'bl' compris)
-  if (!opt.games) {
-    const card = await page.evaluate(() => window.HUB_AP.listGames().find(g => g.id === 'plugin:breachline') || null);
-    await launch(page, 'bl');
-    await page.waitForURL(/games\/breachline\/index\.html/, { timeout: 15000 }).catch(() => {});
-    await sleep(1500);
-    const url = page.url(), title = await page.title().catch(() => '');
-    ok('Breachline : carte dans le menu, ouvre games/breachline/', !!(card && card.isDirect) && /games\/breachline\/index\.html/.test(url) && title === 'Breachline', `carte=${!!card}, direct=${card && card.isDirect}, url=${url}, titre=${title}`);
+    const id = 'plugin:kofi-rythmique';
+    const cardIn = () => page.evaluate(id => !!document.querySelector('#hubGamesGrid .ap-g-card[data-gid="' + id + '"]'), id);
+    await page.evaluate(() => { window.ACCOUNTS.getActive().role = 'admin'; window.HUB_AP.renderAll(); });
+    await sleep(300);
+    await page.evaluate(id => { const e = document.querySelector('#hubGamesGrid .ap-g-card[data-gid="' + id + '"] .hx-eye'); if (e) e.click(); }, id);
+    await sleep(500);
+    const adminSees = await cardIn() && await page.evaluate(id => !!document.querySelector('#hubGamesGrid .ap-g-card[data-gid="' + id + '"] .hx-hidden-tag'), id);
+    await page.evaluate(() => { window.ACCOUNTS.getActive().role = 'player'; window.HUB_AP.renderAll(); });
+    await sleep(300);
+    const playerHidden = !(await cardIn());
+    await page.evaluate(id => { const A = window.ACCOUNTS; A.getActive().role = 'admin'; A.adminSetPolicy({ hiddenGames: [] }); A.getActive().role = 'player'; window.HUB_AP.renderAll(); }, id);
+    await sleep(300);
+    const back = await cardIn();
+    ok('Jeu masqué par un admin : caché aux joueurs, visible pour les admins', adminSees && playerHidden && back && errors.length === before, `admin voit « MASQUÉ »=${adminSees}, caché au joueur=${playerHidden}, réaffiché=${back}`);
   }
   ok('Aucune écriture réelle hors sig/ et relay/', store.realWrites.every(w => /\/(sig|relay)\//.test(w)), '');
   await ctx.close();
@@ -146,6 +142,7 @@ SOLO_DRIVERS['plugin:fall-guys'] = async (page) => {
 };
 const DRIVERS = {
   'plugin:cs-source': clickSteps('#hostLaunchBtn'),
+  'plugin:blastouf': clickSteps('#play'),
   'plugin:roule-boule': clickSteps('?#tok', '#play', '?#tok', '#go'),
   'plugin:turbo-tacot': clickSteps('[data-action="play"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]'),
   'plugin:bouee-prout': clickIn('#bGo'),
@@ -193,7 +190,6 @@ async function multiTests(browser) {
   ok('Salon public publié et visible dans la liste', pubCode === String(code) && listed && inUi, `publié=${pubCode}, liste=${listed}, affiché=${inUi}`);
 
   const ids = opt.games ? String(opt.games).split(',') : (await A.page.evaluate(() => (window.HUB_AP.listGames ? window.HUB_AP.listGames() : []).filter(g => g.isP2P && !g.isDirect && !g.adminOnly).map(g => g.id)));
-  if (!opt.games) ids.push('plugin:fall-guys');
   for (const id of ids) {
     // Fall Guys (réservé admin) : rôle admin donné LOCALEMENT aux deux comptes de test, le temps du test
     const adminTest = id === 'plugin:fall-guys';

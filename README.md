@@ -1,8 +1,8 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.4`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.5`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.4` (*Profils des joueurs et mode spectateur*).
+- **Version actuelle** : `v1.5` (*Jeux masqués par les admins, Blastouf en ligne réparé*).
 - **Site** : `https://loubafritz.github.io/biliba-game/`
 - **Dépôt GitHub** : `Loubafritz/biliba-game`
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
@@ -13,8 +13,8 @@
   - **Guimauves en bagarre** (`games/guimauves/`) — bagarre physique 3D.
   - **Panique en Cuisine** (`games/panique-cuisine/`) — cuisine en coop ou en Versus 2v2.
   - **Kofi Rythmique** (`games/kofi-rythmique/`) — jeu de rythme.
-  - **Fall Guys 3D (ancien)** (`games/fall-guys/`) — **réservé aux administrateurs** (`"adminOnly": true`).
-  - **Breachline** (`games/breachline/`) — FPS autonome avec son propre réseau, ouvert comme une page (`"direct": true` dans son `game.json`).
+  - **Blastouf** (`games/blastouf/`) — FPS cartoon 3D jusqu'à 10 joueurs, premier jeu du menu.
+  - (Fall Guys 3D et Breachline ont été retirés en v1.5.)
 
 ---
 
@@ -43,7 +43,7 @@ games/<id>/             un jeu = un dossier (game.json, index.html, art.svg, ses
 - **Un seul canal réseau** pour tous les jeux : états / entrées `{ _bg: <id>, d }`, événements `{ type: 'BG_EVENT', gid: <id>, ev }`, lancement `HUB_LAUNCH 'plugin:<id>'`. Le salon (`core/net.js`) ne connaît aucun jeu.
 - **CS:Source** tourne dans son iframe comme les autres jeux ; `games/cs-source/cs-core-bridge.js` lui donne le salon et les comptes du hub (ses messages de jeu passent par le canal commun) et le cœur affiche son menu (salon, profil, classement) via `BILIBA_UI`.
 - **Jeux historiques** (Turbo Tacot, Bouée Prout, Roulé-Boulé, Guimauves, Panique, Kofi) : leur code n'a pas été réécrit ; `games/_sdk/biliba-legacy.js` traduit leur ancien protocole `XX_…` vers le SDK. Mêmes clés `localStorage`, mêmes records cloud (`records/tt`, `records/bp`, `records/pc`), mêmes défis.
-- **Aucun jeu à la racine** : tous les jeux, Breachline compris, sont dans `games/<id>/`. Chaque `games/<id>/index.html` s'ouvre aussi seul (mode SOLO).
+- **Aucun jeu à la racine** : tous les jeux sont dans `games/<id>/`. Chaque `games/<id>/index.html` s'ouvre aussi seul (mode SOLO).
 - **Base Firebase partagée** avec l'ancien site : chaque salon public porte `site: 'biliba-game'` et chaque site n'affiche que les siens.
 
 ### SDK des jeux (`games/_sdk/biliba-game.js`) — résumé
@@ -211,6 +211,16 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.5 (18/12/2026)
+- **Jeux masqués par les admins, Blastouf en ligne réparé**
+- **🙈 Masquer un jeu** (admins) : un œil 👁 à côté de l'étoile des favoris, sur chaque carte. Un jeu masqué disparaît du menu (grille, favoris, récents) pour tout le monde sauf les admins, qui le voient avec l'étiquette « 🙈 MASQUÉ ». Rangé dans les réglages du site (`policy.hiddenGames`), synchronisé pour tous.
+- **Arrivée en cours de jeu** : un joueur qui entre dans le salon pendant que l'hôte est déjà dans un jeu multijoueur y entre aussi (`HUB_LAUNCH` envoyé à son arrivée). Avant, il restait sur le menu et l'hôte lançait la partie sans lui.
+- **SDK** : si le jeu n'a pas reçu l'état du salon, il le redemande (`BG_READY` répété jusqu'à 20 fois), pour qu'un jeu ne reste jamais en solo par erreur dans un salon.
+- **Blastouf v4** : premier jeu du menu (`"order": 1`). Il se branche au salon avant de dessiner son menu, et des réglages enregistrés illisibles sont remis à zéro au lieu de bloquer le jeu.
+- **Profils** : « vu il y a » tient aussi compte de la dernière sauvegarde du compte, et la dernière connexion est envoyée quand on quitte ou cache la page.
+- **Comptes restés connectés d'avant la v1.3** : sans session sécurisée, la base refusait toutes leurs sauvegardes sans rien dire. Le hub leur demande maintenant leur mot de passe une fois, pseudo prérempli.
+- **Retirés** : Fall Guys 3D (ancien, réservé admin) et Breachline (`games/fall-guys/`, `games/breachline/`, listés dans `tools/allowed-deletions.txt`). Le banc de test vérifie à la place le masquage d'un jeu.
 
 ### v1.4 (18/12/2026)
 - **Profils des joueurs et mode spectateur**

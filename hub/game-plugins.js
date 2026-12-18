@@ -324,6 +324,8 @@
     launch: (gid, fromHost) => launch(String(gid).replace(/^plugin:/, ''), !!fromHost),
     leave,
     isActive: () => !!active,
+    // (v1.5) jeu qui se joue à plusieurs dans le salon (pas solo, pas « direct »)
+    isMultiplayer(gid) { const m = manifests.get(String(gid).replace(/^plugin:/, '')); return !!(m && m.multiplayer !== false && m.direct !== true); },
     pushPartyState,
     getSummary(gid) {
       const s = readJSON(STATS_KEY, {})[String(gid).replace(/^plugin:/, '')];
