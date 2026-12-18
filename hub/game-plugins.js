@@ -41,15 +41,15 @@
   const manifests = new Map();
   let active = null;     // { id, frame, root, ready, queue }
   let enterSeq = 0;
-  // (v29, transitoire) jeux encore pilotés par le hub : leur pont reçoit le canal générique.
-  const LEGACY = { 'fall-guys': 'FG_BRIDGE', 'turbo-tacot': 'TT_BRIDGE', 'bouee-prout': 'BP_BRIDGE', 'roule-boule': 'RB_BRIDGE', 'guimauves': 'GM_BRIDGE', 'panique-cuisine': 'PC_BRIDGE', 'kofi-rythmique': 'KR_BRIDGE' };
+  // (transitoire) jeux encore pilotés par le hub : leur pont reçoit le canal générique.
+  const LEGACY = { 'fall-guys': 'FG_BRIDGE' };
   const legacy = gid => (LEGACY[gid] && window[LEGACY[gid]]) || null;
 
   const repoInfo = () => {
     const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
     const seg = location.pathname.split('/').filter(Boolean)[0];
     if (m && seg) return { owner: m[1], repo: seg };
-    return { owner: 'Loubafritz', repo: 'biliba' };
+    return { owner: 'Loubafritz', repo: 'biliba-game' };
   };
   const readJSON = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (_) { return def; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
@@ -58,7 +58,22 @@
   const toast = (m, k) => { if (window.CS_BRIDGE && window.CS_BRIDGE.showToast) window.CS_BRIDGE.showToast(m, k || 'ok'); };
 
   /* ---------- Découverte ---------- */
+  // games/index.json : liste officielle des jeux du site (marche aussi si le dépôt est privé
+  // ou si l'API GitHub est indisponible). Les dossiers en plus sur main sont trouvés via l'API.
+  async function officialIds() {
+    try {
+      const r = await fetch('games/index.json', { cache: 'no-cache' });
+      if (!r.ok) return [];
+      const j = await r.json();
+      return (Array.isArray(j.games) ? j.games : []).filter(id => typeof id === 'string' && ID_RE.test(id));
+    } catch (_) { return []; }
+  }
   async function listIds() {
+    const r = await apiIds();
+    const off = await officialIds();
+    return { ids: [...new Set([...off, ...r.ids])], devIds: r.devIds };
+  }
+  async function apiIds() {
     const dev = new URLSearchParams(location.search).get('bgdev');
     const devIds = dev ? dev.split(',').map(s => s.trim()).filter(Boolean) : [];
     const cache = readJSON(CACHE_KEY, null);
@@ -125,10 +140,14 @@
   async function discover() {
     const { ids, devIds } = await listIds();
     const all = [...new Set([...ids, ...devIds])];
-    for (const id of all) {
-      const dev = devIds.includes(id);
-      const m = await loadManifest(id, dev);
-      if (!m) continue;
+    // chargement en parallèle (game.json + vignette), puis ajout au menu dans l'ordre
+    const loaded = await Promise.all(all.map(async id => {
+      const m = await loadManifest(id, devIds.includes(id));
+      return m ? { id, m, art: await artFor(m) } : null;
+    }));
+    for (const it of loaded) {
+      if (!it) continue;
+      const { id, m } = it;
       const entry = {
         id: 'plugin:' + id, plugin: id,
         short: String(m.short || m.name).slice(0, 28), name: String(m.name).slice(0, 48),
@@ -137,7 +156,7 @@
         players: String(m.players || '1').slice(0, 12), accent: hex(m.accent, '#5B6CE2'), accentSoft: hex(m.accentSoft, '#EEF0FF'),
         launchUrl: '', isDirect: false, isP2P: !!m.multiplayer, adminOnly: m.adminOnly === true,
         order: isFinite(+m.order) ? +m.order : 100,
-        artSvg: await artFor(m)
+        artSvg: it.art
       };
       if (Array.isArray(m.challenges) && window.CHALLENGES) window.CHALLENGES.register(m.challenges, id);
       if (entry.isP2P && !entry.categories.includes('p2p')) entry.categories.push('p2p');
@@ -276,6 +295,11 @@
     else if (d.type === 'BG_PROGRESS' && C && C.addFgProgress) { C.addFgProgress(!!d.crown); if (d.crown && C.bumpChallenge) C.bumpChallenge('fg_crown', 1); if (window.ARCADE_HUB) { window.ARCADE_HUB.refreshStats(); window.ARCADE_HUB.refreshLeaderboardUI(); } }
     else if (d.type === 'BG_TOAST' && d.msg) toast(String(d.msg).slice(0, 160), d.kind === 'err' ? 'err' : 'ok');
     else if (d.type === 'BG_SET_SKIN' && C && C.setPreferredSkin) C.setPreferredSkin(d.skin);
+    else if (d.type === 'BG_SUMMARY' && typeof d.text === 'string') {
+      const all = readJSON(STATS_KEY, {}); const s = all[id] || { plays: 0, best: null };
+      s.summary = d.text.slice(0, 160); all[id] = s; writeJSON(STATS_KEY, all);
+      if (window.HUB_AP && window.HUB_AP.renderSpotlight) window.HUB_AP.renderSpotlight();
+    }
     else if (d.type === 'BG_REFRESH') { if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats(); if (window.HUB_AP && window.HUB_AP.renderAll) window.HUB_AP.renderAll(); }
   });
 
@@ -287,6 +311,7 @@
     pushPartyState,
     getSummary(gid) {
       const s = readJSON(STATS_KEY, {})[String(gid).replace(/^plugin:/, '')];
+      if (s && s.summary) return s.summary;
       if (!s || s.best == null) return '';
       return '🏆 Record : ' + Number(s.best).toLocaleString('fr-FR') + (s.label ? ' ' + s.label : '') + ' • ' + s.plays + ' partie' + (s.plays > 1 ? 's' : '');
     },

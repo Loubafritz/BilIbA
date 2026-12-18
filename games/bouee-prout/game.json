@@ -1,0 +1,21 @@
+{
+  "id": "bouee-prout",
+  "name": "Bouée Prout 3D",
+  "short": "Bouée Prout",
+  "genre": "Rapides",
+  "desc": "Descente de rapides en bouée avec skin Kofi 3D.",
+  "emoji": "🛟",
+  "players": "1–8",
+  "multiplayer": true,
+  "categories": [
+    "p2p",
+    "fun"
+  ],
+  "accent": "#0FA38A",
+  "accentSoft": "#DFF8F3",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 30,
+  "author": "Biliba"
+}

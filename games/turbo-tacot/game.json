@@ -1,0 +1,21 @@
+{
+  "id": "turbo-tacot",
+  "name": "Turbo Tacot 3D",
+  "short": "Turbo Tacot",
+  "genre": "Course",
+  "desc": "Course de karts sur 4 circuits avec drift turbo.",
+  "emoji": "🏎️",
+  "players": "1–8",
+  "multiplayer": true,
+  "categories": [
+    "p2p",
+    "fun"
+  ],
+  "accent": "#E64833",
+  "accentSoft": "#FFE8E5",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 20,
+  "author": "Biliba"
+}

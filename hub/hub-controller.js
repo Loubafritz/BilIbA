@@ -5792,721 +5792,11 @@ document.getElementById('fgRestartBtn').onclick = () => { if (FG.netRole !== 'CL
 document.getElementById('fgPauseMenuBtn').onclick = () => FG.enter();
 document.getElementById('fgResMenuBtn').onclick = () => FG.enter();
 
-/* -------------------- TURBO TACOT 3D SANDBOX CONTROLLER (v27.4) -------------------- */
-const TT_STORAGE_KEYS = ['turbo-tacot-records', 'turbo-tacot-ghosts', 'turbo-tacot-selection', 'turbo-tacot-bots'];
-const TURBO_TACOT = {
-  active: false,
-  frame: null,
-  _rawHtml: null,
-  _enterSeq: 0,
-  async _loadBaseHtml() {
-    if (this._rawHtml) return this._rawHtml;
-    const res = await fetch('turbo-tacot/index.html', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    this._rawHtml = await res.text();
-    return this._rawHtml;
-  },
-  _buildSrcDoc(raw) {
-    if (!raw) return '';
-    const initStore = {};
-    for (const k of TT_STORAGE_KEYS) {
-      try {
-        const v = localStorage.getItem(k);
-        if (v !== null) initStore[k] = v;
-      } catch (_) {}
-    }
-    const safeJson = JSON.stringify(initStore).replace(/<\//g, '<\\/');
-    const bridgeScript = `<script>(function(){`
-      + `var S=${safeJson};`
-      + `window.__TT_LS__={`
-      + `getItem:function(k){return Object.prototype.hasOwnProperty.call(S,k)?S[k]:null;},`
-      + `setItem:function(k,v){S[k]=String(v);try{window.parent.postMessage({type:'TT_STORAGE_SET',key:String(k),value:String(v)},'*');}catch(_){}},`
-      + `removeItem:function(k){delete S[k];try{window.parent.postMessage({type:'TT_STORAGE_REMOVE',key:String(k)},'*');}catch(_){}}`
-      + `};`
-      + `window.addEventListener('keydown',function(e){`
-      
-      + `if((e.ctrlKey||e.metaKey)&&(e.code==='KeyD'||(e.key&&e.key.toLowerCase()==='d'))){e.preventDefault();}`
-      + `},true);`
-      + `function injectHubBtn(){`
-      + `['.screen-menu','.screen-pause'].forEach(function(sel){`
-      + `var sc=document.querySelector(sel);if(!sc||sc.querySelector('.tt-hub-ret'))return;`
-      + `var b=document.createElement('button');b.className='btn secondary tt-hub-ret';b.textContent='🕹️ Retour BilIbA';`
-      + `b.style.marginTop='4px';b.onclick=function(){try{window.parent.postMessage({type:'TT_RETURN_HUB'},'*');}catch(_){}};`
-      + `var hint=sc.querySelector('.hint');if(hint)sc.insertBefore(b,hint);else sc.appendChild(b);`
-      + `});}`
-      + `var obs=new MutationObserver(injectHubBtn);`
-      + `window.addEventListener('DOMContentLoaded',function(){injectHubBtn();if(document.body)obs.observe(document.body,{childList:true,subtree:true});});`
-      + `})();<` + `/script>`;
-    return raw.replace(/<head>/i, '<head>' + bridgeScript);
-  },
-  async enter() {
-    this.leave();
-    const seq = ++this._enterSeq;
-    const root = document.getElementById('ttRoot');
-    const mount = document.getElementById('ttMount');
-    if (!root || !mount) return;
-    this.active = true;
-    root.classList.add('open');
-    mount.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font:700 15px system-ui,sans-serif;">Chargement de Turbo Tacot 3D…</div>';
-    try {
-      const raw = await this._loadBaseHtml();
-      if (!this.active || seq !== this._enterSeq) return;
-      const html = this._buildSrcDoc(raw);
-      const iframe = document.createElement('iframe');
-      iframe.id = 'ttFrame';
-      iframe.setAttribute('allow', 'autoplay; fullscreen');
-      iframe.setAttribute('allowfullscreen', '');
-      iframe.srcdoc = html;
-      iframe.onload = () => {
-        try { if (iframe.contentWindow) iframe.contentWindow.focus(); } catch (_) {}
-        this.pushPartyState();
-      };
-      mount.innerHTML = '';
-      mount.appendChild(iframe);
-      this.frame = iframe;
-    } catch (err) {
-      if (seq !== this._enterSeq) return;
-      mount.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;color:#fff;font:700 14px system-ui,sans-serif;"><span>Impossible de charger Turbo Tacot 3D (' + String(err.message || err) + ')</span><button onclick="window.HUB && window.HUB.returnToHub()" style="padding:8px 16px;border-radius:10px;border:0;background:#FFD166;color:#16181D;font-weight:800;cursor:pointer;">Retour BilIbA</button></div>';
-    }
-  },
-  leave() {
-    this._enterSeq++;
-    this.active = false;
-    const root = document.getElementById('ttRoot');
-    const mount = document.getElementById('ttMount');
-    if (this.frame) {
-      try { this.frame.srcdoc = ''; } catch (_) {}
-      try { this.frame.remove(); } catch (_) {}
-      this.frame = null;
-    }
-    if (mount) mount.innerHTML = '';
-    if (root) root.classList.remove('open');
-  },
-  postToFrame(msg) {
-    if (!this.active || !this.frame || !this.frame.contentWindow) return;
-    try { this.frame.contentWindow.postMessage(msg, '*'); } catch (_) {}
-  },
-  buildPartyPayload() {
-    const p = window.CS_BRIDGE ? window.CS_BRIDGE.getPartyState() : null;
-    const nickInp = document.getElementById('hubNickInput');
-    const myNick = (nickInp && nickInp.value.trim()) || (window.CS_BRIDGE ? window.CS_BRIDGE.getNick() : 'Joueur');
-    if (!p || p.role === 'SOLO') {
-      return { role: 'SOLO', roomCode: '', myCid: 'HOST', myNick, players: [{ cid: 'HOST', name: myNick, isHost: true }] };
-    }
-    return {
-      role: p.role,
-      roomCode: p.roomCode || '',
-      myCid: p.role === 'HOST' ? 'HOST' : (p.clientCid || ''),
-      myNick,
-      players: (p.players || []).map(pl => { const nm = pl.name || 'Joueur'; const isAdm = window.CS_BRIDGE && window.CS_BRIDGE.isAdminName && window.CS_BRIDGE.isAdminName(nm); return { cid: pl.cid || (pl.isHost ? 'HOST' : ''), name: (isAdm && !/louis|👑/i.test(nm)) ? ('👑 ' + nm) : nm, isHost: !!pl.isHost }; })
-    };
-  },
-  pushPartyState() {
-    if (!this.active) return;
-    this.postToFrame({ type: 'TT_PARTY_STATE', party: this.buildPartyPayload() });
-    if (window.CS_BRIDGE && window.CS_BRIDGE.getLeaderboardData) {
-      const lb = window.CS_BRIDGE.getLeaderboardData();
-      this.postToFrame({ type: 'TT_HUB_RECORDS', records: (lb && lb.records && lb.records.tt) || {} });
-    }
-  },
-  onHostInput(cid, input) {
-    this.postToFrame({ type: 'TT_HOST_INPUT', cid, input });
-  },
-  onHostEvent(cid, ev) {
-    this.postToFrame({ type: 'TT_HOST_EVENT', cid, ev });
-  },
-  onClientState(state) {
-    this.postToFrame({ type: 'TT_CLIENT_STATE', state });
-  },
-  onClientEvent(ev) {
-    this.postToFrame({ type: 'TT_CLIENT_EVENT', ev });
-  },
-  onPeerLeft(cid, name, reason, msg) {
-    this.postToFrame({ type: 'TT_PEER_LEFT', cid, name, reason, msg });
-  },
-  getSummary() {
-    try {
-      const rec = JSON.parse(localStorage.getItem('turbo-tacot-records') || '{}');
-      const entries = Object.entries(rec).filter(([, v]) => v && typeof v.time === 'number' && isFinite(v.time));
-      if (!entries.length) return '🏁 0 / 4 Records • ❄️ Glace-Néon • 👻 WR Fantôme • 🌐 Multi P2P';
-      entries.sort((a, b) => a[1].time - b[1].time);
-      const best = entries[0][1];
-      const mm = Math.floor(best.time / 60);
-      const ss = (best.time % 60).toFixed(2).padStart(5, '0');
-      return `🏆 ${entries.length} / 4 Records • Meilleur : ${mm}:${ss} (${best.driver || 'Pilote'}) • 🌐 Multi P2P`;
-    } catch (_) {
-      return '🏁 4 Circuits (dont Glace-Néon) • 6 Pilotes • 🌐 Multi P2P';
-    }
-  }
-};
-
-
-/* -------------------- BOUÉE PROUT 3D COOP ONLINE SANDBOX CONTROLLER (v27.4) -------------------- */
-const BP_STORAGE_KEYS = ['boueeprout_best_1','boueeprout_best_2','boueeprout_best_3','boueeprout_best_4','boueeprout_best_5','boueeprout_best_6','boueeprout_best_7','boueeprout_best_8','boueeprout_skin'];
-const BOUEE_PROUT = {
-  active: false,
-  frame: null,
-  _rawHtml: null,
-  _enterSeq: 0,
-  async _loadBaseHtml() {
-    if (this._rawHtml) return this._rawHtml;
-    const res = await fetch('bouee-prout/index.html', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    this._rawHtml = await res.text();
-    return this._rawHtml;
-  },
-  _buildSrcDoc(raw) {
-    if (!raw) return '';
-    const initStore = {};
-    for (const k of BP_STORAGE_KEYS) {
-      try {
-        const v = localStorage.getItem(k);
-        if (v !== null) initStore[k] = v;
-      } catch (_) {}
-    }
-    const safeJson = JSON.stringify(initStore).replace(/<\//g, '<\\/');
-    const bridgeScript = '<script>(function(){'
-      + 'var S=' + safeJson + ';'
-      + 'window.__BP_LS__={'
-      + 'getItem:function(k){return Object.prototype.hasOwnProperty.call(S,k)?S[k]:null;},'
-      + 'setItem:function(k,v){S[k]=String(v);try{window.parent.postMessage({type:"BP_STORAGE_SET",key:String(k),value:String(v)},"*");}catch(_){}},'
-      + 'removeItem:function(k){delete S[k];try{window.parent.postMessage({type:"BP_STORAGE_REMOVE",key:String(k)},"*");}catch(_){}}'
-      + '};'
-      + 'window.addEventListener("keydown",function(e){'
-      
-      + 'if((e.ctrlKey||e.metaKey)&&(e.code==="KeyD"||(e.key&&e.key.toLowerCase()==="d"))){e.preventDefault();}'
-      + '},true);'
-      + '})();<' + '/script>';
-    return raw.replace(/<head>/i, '<head>' + bridgeScript);
-  },
-  async enter() {
-    this.leave();
-    const seq = ++this._enterSeq;
-    const root = document.getElementById('bpRoot');
-    const mount = document.getElementById('bpMount');
-    if (!root || !mount) return;
-    this.active = true;
-    root.classList.add('open');
-    mount.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font:700 15px system-ui,sans-serif;">Chargement de Bouée Prout 3D…</div>';
-    try {
-      const raw = await this._loadBaseHtml();
-      if (!this.active || seq !== this._enterSeq) return;
-      const htmlDoc = this._buildSrcDoc(raw);
-      const iframe = document.createElement('iframe');
-      iframe.id = 'bpFrame';
-      iframe.setAttribute('allow', 'autoplay; fullscreen');
-      iframe.setAttribute('allowfullscreen', '');
-      iframe.srcdoc = htmlDoc;
-      iframe.onload = () => {
-        try { if (iframe.contentWindow) iframe.contentWindow.focus(); } catch (_) {}
-        this.pushPartyState();
-      };
-      mount.innerHTML = '';
-      mount.appendChild(iframe);
-      this.frame = iframe;
-    } catch (err) {
-      if (seq !== this._enterSeq) return;
-      mount.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;color:#fff;font:700 14px system-ui,sans-serif;"><span>Impossible de charger Bouée Prout 3D (' + String(err.message || err) + ')</span><button onclick="window.HUB && window.HUB.returnToHub()" style="padding:8px 16px;border-radius:10px;border:0;background:#FFD166;color:#16181D;font-weight:800;cursor:pointer;">Retour BilIbA</button></div>';
-    }
-  },
-  leave() {
-    this._enterSeq++;
-    this.active = false;
-    this.frame = null;
-    const root = document.getElementById('bpRoot');
-    const mount = document.getElementById('bpMount');
-    if (mount) mount.innerHTML = '';
-    if (root) root.classList.remove('open');
-  },
-  postToFrame(msg) {
-    if (!this.active || !this.frame || !this.frame.contentWindow) return;
-    try { this.frame.contentWindow.postMessage(msg, '*'); } catch (_) {}
-  },
-  pushPartyState() {
-    if (!this.active) return;
-    this.postToFrame({ type: 'BP_PARTY_STATE', party: TURBO_TACOT.buildPartyPayload() });
-    if (window.CS_BRIDGE && window.CS_BRIDGE.getLeaderboardData) {
-      const lb = window.CS_BRIDGE.getLeaderboardData();
-      this.postToFrame({ type: 'BP_HUB_RECORDS', records: (lb && lb.records && lb.records.bp) || {} });
-    }
-  },
-  onHostInput(cid, input) { this.postToFrame({ type: 'BP_HOST_INPUT', cid, input }); },
-  onHostEvent(cid, ev) { this.postToFrame({ type: 'BP_HOST_EVENT', cid, ev }); },
-  onClientState(state) { this.postToFrame({ type: 'BP_CLIENT_STATE', state }); },
-  onClientEvent(ev) { this.postToFrame({ type: 'BP_CLIENT_EVENT', ev }); },
-  onPeerLeft(cid, name, reason, msg) { this.postToFrame({ type: 'BP_PEER_LEFT', cid, name, reason, msg }); },
-  getSummary() {
-    try {
-      let best = Infinity, bestN = 0;
-      for (let n = 1; n <= 8; n++) {
-        const v = parseFloat(localStorage.getItem('boueeprout_best_' + n));
-        if (v > 0 && v < best) { best = v; bestN = n; }
-      }
-      if (!isFinite(best)) return '🛟 7 Zones Piégées • 1–4 Local / 2–8 Coop Online';
-      const mm = Math.floor(best / 60), ss = (best % 60).toFixed(2).padStart(5, '0');
-      return '🏆 Meilleur temps : ' + mm + ':' + ss + ' (' + bestN + 'J) • 🌐 Coop Multi P2P';
-    } catch (_) {
-      return '🛟 7 Zones Piégées • 1–4 Local / 2–8 Coop Online';
-    }
-  }
-};
-
-
-/* -------------------- ROULÉ-BOULÉ 3D (NOUVEAU FALL GUYS) ONLINE SANDBOX CONTROLLER (v28.1) -------------------- */
-const RB_STORAGE_KEYS = ['rb_save'];
-const ROULE_BOULE = {
-  active: false,
-  frame: null,
-  _rawHtml: null,
-  _enterSeq: 0,
-  async _loadBaseHtml() {
-    if (this._rawHtml) return this._rawHtml;
-    const res = await fetch('roule-boule/hub.html', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    this._rawHtml = await res.text();
-    return this._rawHtml;
-  },
-  _buildSrcDoc(raw) {
-    if (!raw) return '';
-    const initStore = {};
-    for (const k of RB_STORAGE_KEYS) {
-      try {
-        const v = localStorage.getItem(k);
-        if (v !== null) initStore[k] = v;
-      } catch (_) {}
-    }
-    const safeJson = JSON.stringify(initStore).replace(/<\//g, '<\\/');
-    const bridgeScript = '<script>(function(){'
-      + 'var S=' + safeJson + ';'
-      + 'window.__RB_LS__={'
-      + 'getItem:function(k){return Object.prototype.hasOwnProperty.call(S,k)?S[k]:null;},'
-      + 'setItem:function(k,v){S[k]=String(v);try{window.parent.postMessage({type:"RB_STORAGE_SET",key:String(k),value:String(v)},"*");}catch(_){}},'
-      + 'removeItem:function(k){delete S[k];try{window.parent.postMessage({type:"RB_STORAGE_REMOVE",key:String(k)},"*");}catch(_){}}'
-      + '};'
-      + 'window.addEventListener("keydown",function(e){'
-      
-      + 'if((e.ctrlKey||e.metaKey)&&(e.code==="KeyD"||(e.key&&e.key.toLowerCase()==="d"))){e.preventDefault();}'
-      + '},true);'
-      + '})();<' + '/script>';
-    return raw.replace(/<head>/i, '<head>' + bridgeScript);
-  },
-  async enter() {
-    this.leave();
-    const seq = ++this._enterSeq;
-    const root = document.getElementById('rbRoot');
-    const mount = document.getElementById('rbMount');
-    if (!root || !mount) return;
-    this.active = true;
-    root.classList.add('open');
-    mount.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font:700 15px system-ui,sans-serif;">Chargement de Roulé-Boulé 3D…</div>';
-    try {
-      const raw = await this._loadBaseHtml();
-      if (!this.active || seq !== this._enterSeq) return;
-      const htmlDoc = this._buildSrcDoc(raw);
-      const iframe = document.createElement('iframe');
-      iframe.id = 'rbFrame';
-      iframe.setAttribute('allow', 'autoplay; fullscreen');
-      iframe.setAttribute('allowfullscreen', '');
-      iframe.srcdoc = htmlDoc;
-      iframe.onload = () => {
-        try { if (iframe.contentWindow) iframe.contentWindow.focus(); } catch (_) {}
-        this.pushPartyState();
-      };
-      mount.innerHTML = '';
-      mount.appendChild(iframe);
-      this.frame = iframe;
-    } catch (err) {
-      if (seq !== this._enterSeq) return;
-      mount.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;color:#fff;font:700 14px system-ui,sans-serif;"><span>Impossible de charger Roulé-Boulé 3D (' + String(err.message || err) + ')</span><button onclick="window.HUB && window.HUB.returnToHub()" style="padding:8px 16px;border-radius:10px;border:0;background:#FFD166;color:#16181D;font-weight:800;cursor:pointer;">Retour BilIbA</button></div>';
-    }
-  },
-  leave() {
-    this._enterSeq++;
-    this.active = false;
-    this.frame = null;
-    const root = document.getElementById('rbRoot');
-    const mount = document.getElementById('rbMount');
-    if (mount) mount.innerHTML = '';
-    if (root) root.classList.remove('open');
-  },
-  postToFrame(msg) {
-    if (!this.active || !this.frame || !this.frame.contentWindow) return;
-    try { this.frame.contentWindow.postMessage(msg, '*'); } catch (_) {}
-  },
-  pushPartyState() {
-    if (!this.active) return;
-    this.postToFrame({ type: 'RB_PARTY_STATE', party: TURBO_TACOT.buildPartyPayload() });
-  },
-  onHostInput(cid, input) { this.postToFrame({ type: 'RB_HOST_INPUT', cid, input }); },
-  onHostEvent(cid, ev) { this.postToFrame({ type: 'RB_HOST_EVENT', cid, ev }); },
-  onClientState(state) { this.postToFrame({ type: 'RB_CLIENT_STATE', state }); },
-  onClientEvent(ev) { this.postToFrame({ type: 'RB_CLIENT_EVENT', ev }); },
-  onPeerLeft(cid, name, reason, msg) { this.postToFrame({ type: 'RB_PEER_LEFT', cid, name, reason, msg }); },
-  getSummary() {
-    try {
-      const s = JSON.parse(localStorage.getItem('rb_save') || '{}');
-      const wins = Number(s.wins) || 0;
-      const coins = Number(s.coins) || 0;
-      const games = Number(s.games) || 0;
-      if (wins > 0 || coins > 0 || games > 0) {
-        return '👑 ' + wins + ' Victoire' + (wins > 1 ? 's' : '') + ' • 🪙 ' + coins + ' pièces • 15 Cartes • 🌐 Multi P2P';
-      }
-      return '👑 15 Cartes • 24 Boules • Garde-robe • 🌐 Multi P2P';
-    } catch (_) {
-      return '👑 15 Cartes • 24 Boules • Garde-robe • 🌐 Multi P2P';
-    }
-  }
-};
-
-
-/* -------------------- GUIMAUVES EN BAGARRE MULTI P2P SANDBOX CONTROLLER (v28.7) -------------------- */
-const GUIMAUVES = {
-  active: false,
-  frame: null,
-  _rawHtml: null,
-  _enterSeq: 0,
-  async _loadBaseHtml() {
-    if (this._rawHtml) return this._rawHtml;
-    const res = await fetch('guimauves/hub.html', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    this._rawHtml = await res.text();
-    return this._rawHtml;
-  },
-  async enter() {
-    this.leave();
-    const seq = ++this._enterSeq;
-    const root = document.getElementById('gmRoot');
-    const mount = document.getElementById('gmMount');
-    if (!root || !mount) return;
-    this.active = true;
-    root.classList.add('open');
-    mount.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font:700 15px system-ui,sans-serif;">Chargement de Guimauves en bagarre…</div>';
-    try {
-      const raw = await this._loadBaseHtml();
-      if (!this.active || seq !== this._enterSeq) return;
-      const iframe = document.createElement('iframe');
-      iframe.id = 'gmFrame';
-      iframe.setAttribute('allow', 'autoplay; fullscreen');
-      iframe.setAttribute('allowfullscreen', '');
-      iframe.srcdoc = raw;
-      iframe.onload = () => {
-        try { if (iframe.contentWindow) iframe.contentWindow.focus(); } catch (_) {}
-        this.pushPartyState();
-      };
-      mount.innerHTML = '';
-      mount.appendChild(iframe);
-      this.frame = iframe;
-    } catch (err) {
-      if (seq !== this._enterSeq) return;
-      mount.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;color:#fff;font:700 14px system-ui,sans-serif;"><span>Impossible de charger Guimauves (' + String(err.message || err) + ')</span><button onclick="window.ARCADE_HUB && window.ARCADE_HUB.openHub(true)" style="padding:8px 16px;border-radius:10px;border:0;background:#FFD166;color:#16181D;font-weight:800;cursor:pointer;">Retour Biliba</button></div>';
-    }
-  },
-  leave() {
-    this._enterSeq++;
-    this.active = false;
-    this.frame = null;
-    const root = document.getElementById('gmRoot');
-    const mount = document.getElementById('gmMount');
-    if (mount) mount.innerHTML = '';
-    if (root) root.classList.remove('open');
-  },
-  postToFrame(msg) {
-    if (!this.active || !this.frame || !this.frame.contentWindow) return;
-    try { this.frame.contentWindow.postMessage(msg, '*'); } catch (_) {}
-  },
-  pushPartyState() {
-    if (!this.active) return;
-    this.postToFrame({ type: 'GM_PARTY_STATE', party: TURBO_TACOT.buildPartyPayload() });
-  },
-  onHostInput(cid, input) { this.postToFrame({ type: 'GM_HOST_INPUT', cid, input }); },
-  onHostEvent(cid, ev) { this.postToFrame({ type: 'GM_HOST_EVENT', cid, ev }); },
-  onClientState(state) { this.postToFrame({ type: 'GM_CLIENT_STATE', state }); },
-  onClientEvent(ev) { this.postToFrame({ type: 'GM_CLIENT_EVENT', ev }); },
-  onPeerLeft(cid, name, reason, msg) { this.postToFrame({ type: 'GM_PEER_LEFT', cid, name, reason, msg }); }
-};
-
-/* -------------------- PANIQUE EN CUISINE COOP MULTI P2P SANDBOX CONTROLLER (v28.14) -------------------- */
-const PANIQUE_CUISINE = {
-  active: false,
-  frame: null,
-  _rawHtml: null,
-  _enterSeq: 0,
-  async _loadBaseHtml() {
-    if (this._rawHtml) return this._rawHtml;
-    const res = await fetch('panique-cuisine/index.html', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    this._rawHtml = await res.text();
-    return this._rawHtml;
-  },
-  async enter() {
-    this.leave();
-    const seq = ++this._enterSeq;
-    const root = document.getElementById('pcRoot');
-    const mount = document.getElementById('pcMount');
-    if (!root || !mount) return;
-    this.active = true;
-    root.classList.add('open');
-    mount.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font:700 15px system-ui,sans-serif;">Chargement de Panique en Cuisine…</div>';
-    try {
-      const raw = await this._loadBaseHtml();
-      if (!this.active || seq !== this._enterSeq) return;
-      const iframe = document.createElement('iframe');
-      iframe.id = 'pcFrame';
-      iframe.setAttribute('allow', 'autoplay; fullscreen');
-      iframe.setAttribute('allowfullscreen', '');
-      iframe.srcdoc = raw;
-      iframe.onload = () => {
-        try { if (iframe.contentWindow) iframe.contentWindow.focus(); } catch (_) {}
-        this.pushPartyState();
-      };
-      mount.innerHTML = '';
-      mount.appendChild(iframe);
-      this.frame = iframe;
-    } catch (err) {
-      if (seq !== this._enterSeq) return;
-      mount.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;color:#fff;font:700 14px system-ui,sans-serif;"><span>Impossible de charger Panique en Cuisine (' + String(err.message || err) + ')</span><button onclick="window.ARCADE_HUB && window.ARCADE_HUB.openHub(true)" style="padding:8px 16px;border-radius:10px;border:0;background:#FFD166;color:#16181D;font-weight:800;cursor:pointer;">Retour Biliba</button></div>';
-    }
-  },
-  leave() {
-    this._enterSeq++;
-    this.active = false;
-    this.frame = null;
-    const root = document.getElementById('pcRoot');
-    const mount = document.getElementById('pcMount');
-    if (mount) mount.innerHTML = '';
-    if (root) root.classList.remove('open');
-  },
-  postToFrame(msg) {
-    if (!this.active || !this.frame || !this.frame.contentWindow) return;
-    try { this.frame.contentWindow.postMessage(msg, '*'); } catch (_) {}
-  },
-  pushPartyState() {
-    if (!this.active) return;
-    this.postToFrame({ type: 'PC_PARTY_STATE', party: TURBO_TACOT.buildPartyPayload() });
-  },
-  onHostInput(cid, input) { this.postToFrame({ type: 'PC_HOST_INPUT', cid, input }); },
-  onHostEvent(cid, ev) { this.postToFrame({ type: 'PC_HOST_EVENT', cid, ev }); },
-  onClientState(state) { this.postToFrame({ type: 'PC_CLIENT_STATE', state }); },
-  onClientEvent(ev) { this.postToFrame({ type: 'PC_CLIENT_EVENT', ev }); },
-  onPeerLeft(cid, name, reason, msg) { this.postToFrame({ type: 'PC_PEER_LEFT', cid, name, reason, msg }); },
-  KITCHENS: { bistrot: 'Bistrot Tranquille', tournant: 'Plateau Tournant', banquise: 'Banquise Givrée', rafiot: 'Rafiot Tangueur', camion: 'Camion à Frites', lune: 'Cuisine Lunaire', hante: 'Resto Hanté', foraine: 'Fête Foraine' },
-  readSave() {
-    try { const s = JSON.parse(localStorage.getItem('paniquecuisine_save') || '{}'); return (s && typeof s === 'object') ? s : {}; } catch (_) { return {}; }
-  },
-  getSummary() {
-    const s = this.readSave();
-    const stars = Object.values(s.stars || {}).reduce((n, v) => n + Math.max(0, Math.min(3, +v || 0)), 0);
-    const max = Object.keys(this.KITCHENS).length * 3;
-    return `⭐ ${stars}/${max} · 🍽️ ${s.served || 0} plats`;
-  }
-};
-
-/* -------------------- KOFI RYTHMIQUE — JEU DE RYTHME MULTI P2P SANDBOX CONTROLLER (v28.15) -------------------- */
-const KOFI_RYTHMIQUE = {
-  active: false,
-  frame: null,
-  _rawHtml: null,
-  _enterSeq: 0,
-  async _loadBaseHtml() {
-    if (this._rawHtml) return this._rawHtml;
-    const res = await fetch('kofi-rythmique/index.html', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    this._rawHtml = await res.text();
-    return this._rawHtml;
-  },
-  async enter() {
-    this.leave();
-    const seq = ++this._enterSeq;
-    const root = document.getElementById('krRoot');
-    const mount = document.getElementById('krMount');
-    if (!root || !mount) return;
-    this.active = true;
-    root.classList.add('open');
-    mount.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font:700 15px system-ui,sans-serif;">Chargement de Kofi Rythmique…</div>';
-    try {
-      const raw = await this._loadBaseHtml();
-      if (!this.active || seq !== this._enterSeq) return;
-      const iframe = document.createElement('iframe');
-      iframe.id = 'krFrame';
-      iframe.setAttribute('allow', 'autoplay; fullscreen; gamepad');
-      iframe.setAttribute('allowfullscreen', '');
-      iframe.srcdoc = raw;
-      iframe.onload = () => {
-        try { if (iframe.contentWindow) iframe.contentWindow.focus(); } catch (_) {}
-        this.pushPartyState();
-      };
-      mount.innerHTML = '';
-      mount.appendChild(iframe);
-      this.frame = iframe;
-    } catch (err) {
-      if (seq !== this._enterSeq) return;
-      mount.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;color:#fff;font:700 14px system-ui,sans-serif;"><span>Impossible de charger Kofi Rythmique (' + String(err.message || err) + ')</span><button onclick="window.ARCADE_HUB && window.ARCADE_HUB.openHub(true)" style="padding:8px 16px;border-radius:10px;border:0;background:#FFD166;color:#16181D;font-weight:800;cursor:pointer;">Retour Biliba</button></div>';
-    }
-  },
-  leave() {
-    this._enterSeq++;
-    this.active = false;
-    this.frame = null;
-    const root = document.getElementById('krRoot');
-    const mount = document.getElementById('krMount');
-    if (mount) mount.innerHTML = '';
-    if (root) root.classList.remove('open');
-  },
-  postToFrame(msg) {
-    if (!this.active || !this.frame || !this.frame.contentWindow) return;
-    try { this.frame.contentWindow.postMessage(msg, '*'); } catch (_) {}
-  },
-  pushPartyState() {
-    if (!this.active) return;
-    this.postToFrame({ type: 'KR_PARTY_STATE', party: TURBO_TACOT.buildPartyPayload() });
-  },
-  onHostInput(cid, input) { this.postToFrame({ type: 'KR_HOST_INPUT', cid, input }); },
-  onHostEvent(cid, ev) { this.postToFrame({ type: 'KR_HOST_EVENT', cid, ev }); },
-  onClientState(state) { this.postToFrame({ type: 'KR_CLIENT_STATE', state }); },
-  onClientEvent(ev) { this.postToFrame({ type: 'KR_CLIENT_EVENT', ev }); },
-  onPeerLeft(cid, name, reason, msg) { this.postToFrame({ type: 'KR_PEER_LEFT', cid, name, reason, msg }); },
-  getSummary() {
-    try {
-      const sv = JSON.parse(localStorage.getItem('kofi_rythmique_v1') || 'null');
-      const best = sv && sv.best ? Object.values(sv.best) : [];
-      if (!best.length) return '🎶 6 Morceaux procéduraux • ⚔️ Duel écran partagé • 🌐 Multi P2P';
-      const top = best.reduce((a, b) => (b.score > a.score ? b : a));
-      return '🏆 Meilleur score : ' + Number(top.score).toLocaleString('fr-FR') + ' (' + top.grade + ') • ' + (sv.plays || 0) + ' danses • 🌐 Multi P2P';
-    } catch (_) {
-      return '🎶 6 Morceaux procéduraux • ⚔️ Duel écran partagé • 🌐 Multi P2P';
-    }
-  }
-};
-
-window.addEventListener('message', (ev) => {
-  const d = ev && ev.data;
-  if (!d || typeof d !== 'object') return;
-  if (d.type === 'RB_STORAGE_SET' && d.key === 'rb_save') {
-    try { localStorage.setItem(d.key, String(d.value)); } catch (_) {}
-    if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats();
-  } else if (d.type === 'RB_STORAGE_REMOVE' && d.key === 'rb_save') {
-    try { localStorage.removeItem(d.key); } catch (_) {}
-    if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats();
-  } else if (d.type === 'RB_PROGRESS') {
-    if (window.CS_BRIDGE && window.CS_BRIDGE.recordFgProgress) {
-      window.CS_BRIDGE.recordFgProgress(!!d.isCrown);
-    }
-    if (d.isCrown && window.ARCADE_HUB && window.ARCADE_HUB.bumpChallenge) {
-      window.ARCADE_HUB.bumpChallenge('fg_crown', 1);
-    }
-    if (window.ARCADE_HUB) {
-      window.ARCADE_HUB.refreshStats();
-      window.ARCADE_HUB.refreshLeaderboardUI();
-    }
-  } else if (d.type === 'RB_RETURN_HUB') {
-    if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
-  } else if (d.type === 'RB_NET_READY') {
-    ROULE_BOULE.pushPartyState();
-  } else if (d.type === 'RB_SEND_STATE' && d.state && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastRbState(d.state);
-  } else if (d.type === 'RB_SEND_INPUT' && d.input && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendRbInputToHost(d.input);
-  } else if (d.type === 'RB_BROADCAST_EVENT' && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('roule-boule', d.ev);
-  } else if (d.type === 'RB_SEND_PEER_EVENT' && d.cid && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('roule-boule', d.ev, { to: d.cid });
-  } else if (d.type === 'RB_SEND_HOST_EVENT' && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'CLIENT') window.CS_BRIDGE.sendGameEvent('roule-boule', d.ev);
-  } else if (d.type === 'GM_RETURN_HUB') {
-    if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
-  } else if (d.type === 'GM_STATE' && d.state && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastGmState(d.state);
-  } else if (d.type === 'GM_INPUT' && d.input && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendGmInputToHost(d.input);
-  } else if (d.type === 'GM_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendGameEvent('guimauves', { type: 'GM_EVENT', ev: d.ev });
-  } else if (d.type === 'KR_RETURN_HUB') {
-    if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
-  } else if (d.type === 'KR_NET_READY') {
-    KOFI_RYTHMIQUE.pushPartyState();
-  } else if (d.type === 'KR_STORAGE_SET' || d.type === 'KR_RESULT') {
-    if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats();
-  } else if (d.type === 'KR_STATE' && d.state && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastKrState(d.state);
-  } else if (d.type === 'KR_INPUT' && d.input && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendKrInputToHost(d.input);
-  } else if (d.type === 'KR_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendGameEvent('kofi-rythmique', { type: 'KR_EVENT', ev: d.ev });
-  } else if (d.type === 'PC_RETURN_HUB') {
-    if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
-  } else if (d.type === 'PC_NET_READY') {
-    PANIQUE_CUISINE.pushPartyState();
-  } else if (d.type === 'PC_STATE' && d.state && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastPcState(d.state);
-  } else if (d.type === 'PC_INPUT' && d.input && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendPcInputToHost(d.input);
-  } else if (d.type === 'PC_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendGameEvent('panique-cuisine', { type: 'PC_EVENT', ev: d.ev });
-  } else if (d.type === 'PC_FINISHED') {
-    if (window.CS_BRIDGE && window.CS_BRIDGE.syncGameRecords) window.CS_BRIDGE.syncGameRecords(true);
-    if (window.ARCADE_HUB && window.ARCADE_HUB.bumpChallenge) {
-      const sv = Math.max(0, Math.min(60, Math.round(+d.served || 0)));
-      if (sv) window.ARCADE_HUB.bumpChallenge('pc_serve', sv);
-      if ((+d.stars || 0) >= 3) window.ARCADE_HUB.bumpChallenge('pc_star3', 1);
-      if (d.versusWin) window.ARCADE_HUB.bumpChallenge('pc_vs', 1);
-    }
-    if (window.ARCADE_HUB) { window.ARCADE_HUB.refreshStats(); window.ARCADE_HUB.refreshLeaderboardUI(); }
-    if (window.HUB_AP && window.HUB_AP.renderAll) window.HUB_AP.renderAll();
-  } else if (d.type === 'BP_STORAGE_SET' && typeof d.key === 'string' && d.key.startsWith('boueeprout_')) {
-    try { localStorage.setItem(d.key, String(d.value)); } catch (_) {}
-    if (window.CS_BRIDGE && window.CS_BRIDGE.syncGameRecords) window.CS_BRIDGE.syncGameRecords(true);
-    if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats();
-  } else if (d.type === 'BP_FINISHED') {
-    if (window.CS_BRIDGE && window.CS_BRIDGE.syncGameRecords) window.CS_BRIDGE.syncGameRecords(true);
-    if (window.ARCADE_HUB && window.ARCADE_HUB.bumpChallenge) window.ARCADE_HUB.bumpChallenge('bp_fin', 1);
-    BOUEE_PROUT.pushPartyState();
-  } else if (d.type === 'BP_STORAGE_REMOVE' && typeof d.key === 'string' && d.key.startsWith('boueeprout_')) {
-    try { localStorage.removeItem(d.key); } catch (_) {}
-    if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats();
-  } else if (d.type === 'BP_RETURN_HUB') {
-    if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
-  } else if (d.type === 'BP_NET_READY') {
-    BOUEE_PROUT.pushPartyState();
-  } else if (d.type === 'BP_SEND_STATE' && d.state && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastBpState(d.state);
-  } else if (d.type === 'BP_SEND_INPUT' && d.input && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendBpInputToHost(d.input);
-  } else if (d.type === 'BP_BROADCAST_EVENT' && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('bouee-prout', d.ev);
-  } else if (d.type === 'BP_SEND_PEER_EVENT' && d.cid && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('bouee-prout', d.ev, { to: d.cid });
-  } else if (d.type === 'BP_SEND_HOST_EVENT' && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'CLIENT') window.CS_BRIDGE.sendGameEvent('bouee-prout', d.ev);
-  } else if (d.type === 'TT_STORAGE_SET' && typeof d.key === 'string' && d.key.startsWith('turbo-tacot-')) {
-    try { localStorage.setItem(d.key, String(d.value)); } catch (_) {}
-    if (d.key === 'turbo-tacot-records') {
-      if (window.CS_BRIDGE && window.CS_BRIDGE.syncGameRecords) window.CS_BRIDGE.syncGameRecords(true);
-      if (window.ARCADE_HUB && window.ARCADE_HUB.bumpChallenge) window.ARCADE_HUB.bumpChallenge('tt_rec', 1);
-    }
-    if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats();
-  } else if (d.type === 'TT_RACE_FINISHED') {
-    if (window.CS_BRIDGE && window.CS_BRIDGE.syncGameRecords) window.CS_BRIDGE.syncGameRecords(true);
-    if (window.ARCADE_HUB && window.ARCADE_HUB.bumpChallenge) window.ARCADE_HUB.bumpChallenge('tt_rec', 1);
-    TURBO_TACOT.pushPartyState();
-  } else if (d.type === 'TT_STORAGE_REMOVE' && typeof d.key === 'string' && d.key.startsWith('turbo-tacot-')) {
-    try { localStorage.removeItem(d.key); } catch (_) {}
-    if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats();
-  } else if (d.type === 'TT_RETURN_HUB') {
-    if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
-  } else if (d.type === 'TT_NET_READY') {
-    TURBO_TACOT.pushPartyState();
-  } else if (d.type === 'TT_SEND_STATE' && d.state && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastTtState(d.state);
-  } else if (d.type === 'TT_SEND_INPUT' && d.input && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendTtInputToHost(d.input);
-  } else if (d.type === 'TT_BROADCAST_EVENT' && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('turbo-tacot', d.ev);
-  } else if (d.type === 'TT_SEND_PEER_EVENT' && d.cid && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('turbo-tacot', d.ev, { to: d.cid });
-  } else if (d.type === 'TT_SEND_HOST_EVENT' && d.ev && window.CS_BRIDGE) {
-    if (window.CS_BRIDGE.getPartyState().role === 'CLIENT') window.CS_BRIDGE.sendGameEvent('turbo-tacot', d.ev);
-  }
-});
+/* -------------------- JEUX HISTORIQUES → games/<id>/ (v1) --------------------
+   Turbo Tacot, Bouée Prout, Roulé-Boulé, Guimauves, Panique en Cuisine et Kofi Rythmique
+   sont des jeux plugins (games/<id>/, SDK + games/_sdk/biliba-legacy.js) : plus de code dédié ici.
+   Records (records/tt, bp, pc), défis (tt_rec, bp_fin, pc_*, fg_crown) et clés localStorage inchangés. */
+const PC_KITCHENS = { bistrot: 'Bistrot Tranquille', tournant: 'Plateau Tournant', banquise: 'Banquise Givrée', rafiot: 'Rafiot Tangueur', camion: 'Camion à Frites', lune: 'Cuisine Lunaire', hante: 'Resto Hanté', foraine: 'Fête Foraine' };
 
 /* -------------------- MULTI-GAME ARCADE HUB CONTROLLER (v21.0) -------------------- */
 const ARCADE_HUB = {
@@ -6518,12 +5808,6 @@ const ARCADE_HUB = {
     if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
     if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
     FG.leave();
-    TURBO_TACOT.leave();
-    BOUEE_PROUT.leave();
-    ROULE_BOULE.leave();
-    GUIMAUVES.leave();
-    PANIQUE_CUISINE.leave();
-    KOFI_RYTHMIQUE.leave();
     window.ACTIVE_GAME = 'hub';
     document.getElementById('gameHub').classList.add('open');
     if (window.CS_BRIDGE && window.CS_BRIDGE.refreshPublicRoom) window.CS_BRIDGE.refreshPublicRoom();
@@ -6534,12 +5818,6 @@ const ARCADE_HUB = {
   leaveAllGames(exceptCs = false) {
     if (window.CS_BRIDGE && !exceptCs) window.CS_BRIDGE.leaveToHub(true);
     FG.leave();
-    TURBO_TACOT.leave();
-    BOUEE_PROUT.leave();
-    ROULE_BOULE.leave();
-    GUIMAUVES.leave();
-    PANIQUE_CUISINE.leave();
-    KOFI_RYTHMIQUE.leave();
     if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
   },
   ensureAccountAllowed() {
@@ -6572,12 +5850,6 @@ const ARCADE_HUB = {
       window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'cs' });
     }
     FG.leave();
-    TURBO_TACOT.leave();
-    BOUEE_PROUT.leave();
-    ROULE_BOULE.leave();
-    GUIMAUVES.leave();
-    PANIQUE_CUISINE.leave();
-    KOFI_RYTHMIQUE.leave();
     document.getElementById('gameHub').classList.remove('open');
     document.getElementById('hubAcctModal').classList.remove('open');
     window.ACTIVE_GAME = 'cs';
@@ -6586,114 +5858,6 @@ const ARCADE_HUB = {
     const _ni = document.getElementById('hubNickInput');
     const nick = (_ni && _ni.value.trim()) || 'Invité';
     if (window.CS_BRIDGE) window.CS_BRIDGE.enter(nick);
-  },
-  launchRouleBoule(fromHostSignal = false) {
-    if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
-    if (!this.ensureAccountAllowed()) return;
-    const party = window.CS_BRIDGE ? window.CS_BRIDGE.getPartyState() : null;
-    if (!fromHostSignal && party && party.role === 'CLIENT') {
-      const hs = document.getElementById('hubPartyStatus');
-      if (hs) { hs.textContent = "⏳ Seul l'Hôte du salon peut choisir le jeu ! Quitte le salon pour jouer en Solo."; hs.className = 'hub-status-msg err'; }
-      return;
-    }
-    if (!fromHostSignal && party && party.role === 'HOST') {
-      window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'rouleboule' });
-    }
-    if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
-    if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
-    FG.leave();
-    TURBO_TACOT.leave();
-    BOUEE_PROUT.leave();
-    GUIMAUVES.leave();
-    PANIQUE_CUISINE.leave();
-    KOFI_RYTHMIQUE.leave();
-    document.getElementById('gameHub').classList.remove('open');
-    document.getElementById('hubAcctModal').classList.remove('open');
-    window.ACTIVE_GAME = 'rouleboule';
-    if (window.CS_BRIDGE && window.CS_BRIDGE.refreshPublicRoom) window.CS_BRIDGE.refreshPublicRoom();
-    if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
-    ROULE_BOULE.enter();
-  },
-  launchGuimauves(fromHostSignal = false) {
-    if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
-    if (!this.ensureAccountAllowed()) return;
-    const party = window.CS_BRIDGE ? window.CS_BRIDGE.getPartyState() : null;
-    if (!fromHostSignal && party && party.role === 'CLIENT') {
-      const hs = document.getElementById('hubPartyStatus');
-      if (hs) { hs.textContent = "⏳ Seul l'Hôte du salon peut choisir le jeu !"; hs.className = 'hub-status-msg err'; }
-      return;
-    }
-    if (!fromHostSignal && party && party.role === 'HOST') {
-      window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'guimauves' });
-    }
-    if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
-    if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
-    FG.leave();
-    TURBO_TACOT.leave();
-    BOUEE_PROUT.leave();
-    ROULE_BOULE.leave();
-    PANIQUE_CUISINE.leave();
-    KOFI_RYTHMIQUE.leave();
-    document.getElementById('gameHub').classList.remove('open');
-    document.getElementById('hubAcctModal').classList.remove('open');
-    window.ACTIVE_GAME = 'guimauves';
-    if (window.CS_BRIDGE && window.CS_BRIDGE.refreshPublicRoom) window.CS_BRIDGE.refreshPublicRoom();
-    if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
-    GUIMAUVES.enter();
-  },
-  launchPaniqueCuisine(fromHostSignal = false) {
-    if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
-    if (!this.ensureAccountAllowed()) return;
-    const party = window.CS_BRIDGE ? window.CS_BRIDGE.getPartyState() : null;
-    if (!fromHostSignal && party && party.role === 'CLIENT') {
-      const hs = document.getElementById('hubPartyStatus');
-      if (hs) { hs.textContent = "⏳ Seul l'Hôte du salon peut choisir le jeu !"; hs.className = 'hub-status-msg err'; }
-      return;
-    }
-    if (!fromHostSignal && party && party.role === 'HOST') {
-      window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'paniquecuisine' });
-    }
-    if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
-    if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
-    FG.leave();
-    TURBO_TACOT.leave();
-    BOUEE_PROUT.leave();
-    ROULE_BOULE.leave();
-    GUIMAUVES.leave();
-    KOFI_RYTHMIQUE.leave();
-    document.getElementById('gameHub').classList.remove('open');
-    document.getElementById('hubAcctModal').classList.remove('open');
-    window.ACTIVE_GAME = 'paniquecuisine';
-    if (window.CS_BRIDGE && window.CS_BRIDGE.refreshPublicRoom) window.CS_BRIDGE.refreshPublicRoom();
-    if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
-    PANIQUE_CUISINE.enter();
-  },
-  launchKofiRythmique(fromHostSignal = false) {
-    if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
-    if (!this.ensureAccountAllowed()) return;
-    const party = window.CS_BRIDGE ? window.CS_BRIDGE.getPartyState() : null;
-    if (!fromHostSignal && party && party.role === 'CLIENT') {
-      const hs = document.getElementById('hubPartyStatus');
-      if (hs) { hs.textContent = "⏳ Seul l'Hôte du salon peut choisir le jeu !"; hs.className = 'hub-status-msg err'; }
-      return;
-    }
-    if (!fromHostSignal && party && party.role === 'HOST') {
-      window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'kofirythmique' });
-    }
-    if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
-    if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
-    FG.leave();
-    TURBO_TACOT.leave();
-    BOUEE_PROUT.leave();
-    ROULE_BOULE.leave();
-    GUIMAUVES.leave();
-    PANIQUE_CUISINE.leave();
-    document.getElementById('gameHub').classList.remove('open');
-    document.getElementById('hubAcctModal').classList.remove('open');
-    window.ACTIVE_GAME = 'kofirythmique';
-    if (window.CS_BRIDGE && window.CS_BRIDGE.refreshPublicRoom) window.CS_BRIDGE.refreshPublicRoom();
-    if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
-    KOFI_RYTHMIQUE.enter();
   },
   launchFallGuys(fromHostSignal = false) {
     if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
@@ -6717,12 +5881,6 @@ const ARCADE_HUB = {
     }
     if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
     if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
-    TURBO_TACOT.leave();
-    BOUEE_PROUT.leave();
-    ROULE_BOULE.leave();
-    GUIMAUVES.leave();
-    PANIQUE_CUISINE.leave();
-    KOFI_RYTHMIQUE.leave();
     document.getElementById('gameHub').classList.remove('open');
     document.getElementById('hubAcctModal').classList.remove('open');
     window.ACTIVE_GAME = 'fallguys';
@@ -6730,71 +5888,11 @@ const ARCADE_HUB = {
     if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
     FG.enter();
   },
-  launchTurboTacot(fromHostSignal = false) {
-    if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
-    if (!this.ensureAccountAllowed()) return;
-    const party = window.CS_BRIDGE ? window.CS_BRIDGE.getPartyState() : null;
-    if (!fromHostSignal && party && party.role === 'CLIENT') {
-      const hs = document.getElementById('hubPartyStatus');
-      if (hs) { hs.textContent = '⏳ Seul l\'Hôte du salon peut choisir le jeu ! Quitte le salon pour jouer en Solo.'; hs.className = 'hub-status-msg err'; }
-      return;
-    }
-    if (!fromHostSignal && party && party.role === 'HOST') {
-      window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'turbotacot' });
-    }
-    if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
-    if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
-    FG.leave();
-    BOUEE_PROUT.leave();
-    ROULE_BOULE.leave();
-    GUIMAUVES.leave();
-    PANIQUE_CUISINE.leave();
-    KOFI_RYTHMIQUE.leave();
-    document.getElementById('gameHub').classList.remove('open');
-    document.getElementById('hubAcctModal').classList.remove('open');
-    window.ACTIVE_GAME = 'turbotacot';
-    if (window.CS_BRIDGE && window.CS_BRIDGE.refreshPublicRoom) window.CS_BRIDGE.refreshPublicRoom();
-    if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
-    TURBO_TACOT.enter();
-  },
-  launchBoueeProut(fromHostSignal = false) {
-    if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
-    if (!this.ensureAccountAllowed()) return;
-    const party = window.CS_BRIDGE ? window.CS_BRIDGE.getPartyState() : null;
-    if (!fromHostSignal && party && party.role === 'CLIENT') {
-      const hs = document.getElementById('hubPartyStatus');
-      if (hs) { hs.textContent = "⏳ Seul l'Hôte du salon peut choisir le jeu ! Quitte le salon pour jouer en Solo."; hs.className = 'hub-status-msg err'; }
-      return;
-    }
-    if (!fromHostSignal && party && party.role === 'HOST') {
-      window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'boueeprout' });
-    }
-    if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
-    if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
-    FG.leave();
-    TURBO_TACOT.leave();
-    ROULE_BOULE.leave();
-    GUIMAUVES.leave();
-    PANIQUE_CUISINE.leave();
-    KOFI_RYTHMIQUE.leave();
-    document.getElementById('gameHub').classList.remove('open');
-    document.getElementById('hubAcctModal').classList.remove('open');
-    window.ACTIVE_GAME = 'boueeprout';
-    if (window.CS_BRIDGE && window.CS_BRIDGE.refreshPublicRoom) window.CS_BRIDGE.refreshPublicRoom();
-    if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
-    BOUEE_PROUT.enter();
-  },
   onHostLaunchedGame(ev) {
     if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
     if (!this.ensureAccountAllowed()) return;
     if (ev.game === 'cs') this.launchCS(true);
-    else if (ev.game === 'rouleboule') this.launchRouleBoule(true);
-    else if (ev.game === 'guimauves') this.launchGuimauves(true);
-    else if (ev.game === 'paniquecuisine') this.launchPaniqueCuisine(true);
-    else if (ev.game === 'kofirythmique') this.launchKofiRythmique(true);
     else if (ev.game === 'fallguys') this.launchFallGuys(true);
-    else if (ev.game === 'turbotacot') this.launchTurboTacot(true);
-    else if (ev.game === 'boueeprout') this.launchBoueeProut(true);
     else if (typeof ev.game === 'string' && ev.game.startsWith('plugin:') && window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.launch(ev.game, true);
   },
   onHostReturnedHub() {
@@ -6810,12 +5908,6 @@ const ARCADE_HUB = {
     const totQuals = Math.max(fgStats.quals, acc ? (acc.fgQuals || 0) : 0);
     const fgEl = document.getElementById('hubFgStats');
     if (fgEl) fgEl.textContent = `👑 ${totCrowns} Couronne${totCrowns > 1 ? 's' : ''} • 🏅 ${totQuals} Qualifications • 13 Épreuves XL`;
-    const ttEl = document.getElementById('hubTtStats');
-    if (ttEl) ttEl.textContent = TURBO_TACOT.getSummary();
-    const bpEl = document.getElementById('hubBpStats');
-    if (bpEl) bpEl.textContent = BOUEE_PROUT.getSummary();
-    const rbEl = document.getElementById('hubRbStats');
-    if (rbEl) rbEl.textContent = ROULE_BOULE.getSummary();
     if (window.HUB_AP && window.HUB_AP.renderSpotlight) window.HUB_AP.renderSpotlight();
     const nickInp = document.getElementById('hubNickInput');
     if (nickInp && window.CS_BRIDGE && document.activeElement !== nickInp) {
@@ -7204,13 +6296,7 @@ const ARCADE_HUB = {
     if (fgCardLeg2) fgCardLeg2.classList.toggle('legacy-locked', !isAdminSess);
     if (window.HUB_AP && window.HUB_AP.renderAll) window.HUB_AP.renderAll();
     if (window.ACTIVE_GAME === 'fallguys') FG.syncMenuUI();
-    if (window.ACTIVE_GAME === 'rouleboule') ROULE_BOULE.pushPartyState();
-    if (window.ACTIVE_GAME === 'guimauves') GUIMAUVES.pushPartyState();
-    if (window.ACTIVE_GAME === 'paniquecuisine') PANIQUE_CUISINE.pushPartyState();
-    if (window.ACTIVE_GAME === 'kofirythmique') KOFI_RYTHMIQUE.pushPartyState();
     if (String(window.ACTIVE_GAME).startsWith('plugin:') && window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.pushPartyState();
-    if (window.ACTIVE_GAME === 'turbotacot') TURBO_TACOT.pushPartyState();
-    if (window.ACTIVE_GAME === 'boueeprout') BOUEE_PROUT.pushPartyState();
   },
   _createIsPublic: true,
   refreshPublicRoomsUI() {
@@ -7357,7 +6443,7 @@ const ARCADE_HUB = {
     if (rPcV && rPcW) {
       if (bestPc) {
         rPcV.textContent = bestPc.score + ' pts';
-        rPcW.textContent = (bestPc.holderAdmin ? '👑 ' : '') + (bestPc.holder || 'Chef') + ' • ' + (PANIQUE_CUISINE.KITCHENS[bestPc.kid] || bestPc.kid);
+        rPcW.textContent = (bestPc.holderAdmin ? '👑 ' : '') + (bestPc.holder || 'Chef') + ' • ' + (PC_KITCHENS[bestPc.kid] || bestPc.kid);
       } else {
         rPcV.textContent = '—'; rPcW.textContent = 'Aucun service';
       }
@@ -7405,7 +6491,7 @@ const ARCADE_HUB = {
       } else if (tab === 'pc') {
         subEl.style.display = 'grid';
         const pcMap = (records && records.pc) || {};
-        subEl.innerHTML = Object.entries(PANIQUE_CUISINE.KITCHENS).map(([kid, kn]) => {
+        subEl.innerHTML = Object.entries(PC_KITCHENS).map(([kid, kn]) => {
           const rv = pcMap[kid];
           const has = rv && typeof rv.score === 'number' && rv.score > 0;
           return `<div class="hub-lb-subcard">
@@ -7647,54 +6733,6 @@ const ARCADE_HUB = {
   }
 };
 window.ARCADE_HUB = ARCADE_HUB;
-window.KR_BRIDGE = {
-  KOFI_RYTHMIQUE,
-  onHostInput: (cid, d) => KOFI_RYTHMIQUE.onHostInput(cid, d),
-  onHostEvent: (cid, ev) => KOFI_RYTHMIQUE.onHostEvent(cid, ev),
-  onClientEvent: (ev) => KOFI_RYTHMIQUE.onClientEvent(ev),
-  onClientState: (s) => KOFI_RYTHMIQUE.onClientState(s),
-  onPeerLeft: (cid, name, reason, msg) => KOFI_RYTHMIQUE.onPeerLeft(cid, name, reason, msg)
-};
-window.PC_BRIDGE = {
-  PANIQUE_CUISINE,
-  onHostInput: (cid, d) => PANIQUE_CUISINE.onHostInput(cid, d),
-  onHostEvent: (cid, ev) => PANIQUE_CUISINE.onHostEvent(cid, ev),
-  onClientEvent: (ev) => PANIQUE_CUISINE.onClientEvent(ev),
-  onClientState: (s) => PANIQUE_CUISINE.onClientState(s),
-  onPeerLeft: (cid, name, reason, msg) => PANIQUE_CUISINE.onPeerLeft(cid, name, reason, msg),
-};
-window.GM_BRIDGE = {
-  GUIMAUVES,
-  onHostInput: (cid, d) => GUIMAUVES.onHostInput(cid, d),
-  onHostEvent: (cid, ev) => GUIMAUVES.onHostEvent(cid, ev),
-  onClientEvent: (ev) => GUIMAUVES.onClientEvent(ev),
-  onClientState: (s) => GUIMAUVES.onClientState(s),
-  onPeerLeft: (cid, name, reason, msg) => GUIMAUVES.onPeerLeft(cid, name, reason, msg),
-};
-window.RB_BRIDGE = {
-  ROULE_BOULE,
-  onHostInput: (cid, d) => ROULE_BOULE.onHostInput(cid, d),
-  onHostEvent: (cid, ev) => ROULE_BOULE.onHostEvent(cid, ev),
-  onClientEvent: (ev) => ROULE_BOULE.onClientEvent(ev),
-  onClientState: (s) => ROULE_BOULE.onClientState(s),
-  onPeerLeft: (cid, name, reason, msg) => ROULE_BOULE.onPeerLeft(cid, name, reason, msg),
-};
-window.BP_BRIDGE = {
-  BOUEE_PROUT,
-  onHostInput: (cid, d) => BOUEE_PROUT.onHostInput(cid, d),
-  onHostEvent: (cid, ev) => BOUEE_PROUT.onHostEvent(cid, ev),
-  onClientEvent: (ev) => BOUEE_PROUT.onClientEvent(ev),
-  onClientState: (s) => BOUEE_PROUT.onClientState(s),
-  onPeerLeft: (cid, name, reason, msg) => BOUEE_PROUT.onPeerLeft(cid, name, reason, msg),
-};
-window.TT_BRIDGE = {
-  TURBO_TACOT,
-  onHostInput: (cid, d) => TURBO_TACOT.onHostInput(cid, d),
-  onHostEvent: (cid, ev) => TURBO_TACOT.onHostEvent(cid, ev),
-  onClientEvent: (ev) => TURBO_TACOT.onClientEvent(ev),
-  onClientState: (s) => TURBO_TACOT.onClientState(s),
-  onPeerLeft: (cid, name, reason, msg) => TURBO_TACOT.onPeerLeft(cid, name, reason, msg),
-};
 window.FG_BRIDGE = {
   FG, fgStats, FGSFX,
   onHostInput: (cid, d) => FG.onHostInput(cid, d),
@@ -7708,9 +6746,6 @@ window.FG_BRIDGE = {
 
 // Hub Game & Utility Buttons (guarded for Arcade Pop dynamic menu)
 const _bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
-_bindClick('rbBackHubBtn', () => ARCADE_HUB.openHub(true));
-_bindClick('ttBackHubBtn', () => ARCADE_HUB.openHub(true));
-_bindClick('bpBackHubBtn', () => ARCADE_HUB.openHub(true));
 _bindClick('fgBackToHubBtn', () => ARCADE_HUB.openHub(true));
 _bindClick('fgPauseHubBtn', () => ARCADE_HUB.openHub(true));
 _bindClick('fgResHubBtn', () => ARCADE_HUB.openHub(true));
@@ -7719,18 +6754,20 @@ _bindClick('fgResHubBtn', () => ARCADE_HUB.openHub(true));
 const HUB_AP = (() => {
   const THEME_KEY = 'biliba_arcade_theme';
   const SEL_KEY = 'biliba_arcade_selected_v1';
-  const GAMES = [{"id":"cs","short":"CS:Source","name":"Counter-Strike: Source","genre":"FPS","desc":"FPS tactique sur 9 cartes et 8 modes.","categories":["p2p","fps"],"players":"1–8","accent":"#E07A2E","accentSoft":"#FFF0E3","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#F3E5D2\"/>\n        <path d=\"M0 118 L280 118 L280 160 L0 160 Z\" fill=\"#D9B991\"/>\n        <rect x=\"26\" y=\"64\" width=\"64\" height=\"58\" rx=\"4\" fill=\"#C49A6C\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <line x1=\"26\" y1=\"84\" x2=\"90\" y2=\"84\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n        <line x1=\"26\" y1=\"102\" x2=\"90\" y2=\"102\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n        <rect x=\"44\" y=\"34\" width=\"38\" height=\"30\" rx=\"4\" fill=\"#E07A2E\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M188 122 L208 42 L248 42 L264 122 Z\" fill=\"#E6C9A2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <rect x=\"218\" y=\"68\" width=\"20\" height=\"54\" rx=\"10\" fill=\"#181A1F\"/>\n        <g class=\"svg-cs-reticle\"><circle cx=\"148\" cy=\"76\" r=\"34\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-dasharray=\"8 6\"/><line x1=\"148\" y1=\"30\" x2=\"148\" y2=\"52\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"148\" y1=\"100\" x2=\"148\" y2=\"122\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"102\" y1=\"76\" x2=\"124\" y2=\"76\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"172\" y1=\"76\" x2=\"194\" y2=\"76\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><\/g>\n        <circle cx=\"148\" cy=\"76\" r=\"16\" stroke=\"#E07A2E\" stroke-width=\"3\"/>\n        <circle class=\"svg-cs-dot\" cx=\"148\" cy=\"76\" r=\"4.5\" fill=\"#E07A2E\"><\/circle>\n      <\/svg>"},{"id":"rb","short":"Roulé-Boulé","name":"Roulé-Boulé 3D","genre":"Course d’obstacles","desc":"Course d’obstacles sur 15 cartes avec skin Kofi 3D.","categories":["p2p","fun"],"players":"1–8","accent":"#2B8AE2","accentSoft":"#E3F2FF","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#DDF1FF\"/>\n        <circle class=\"svg-rb-sun\" cx=\"228\" cy=\"36\" r=\"22\" fill=\"#FFD166\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M16 132 L106 94 L264 132 L264 160 L16 160 Z\" fill=\"#5BB4FF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <rect class=\"svg-rb-bumper\" x=\"44\" y=\"74\" width=\"46\" height=\"22\" rx=\"11\" fill=\"#FF6B9D\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <rect class=\"svg-rb-bumper\" x=\"190\" y=\"72\" width=\"46\" height=\"22\" rx=\"11\" fill=\"#FF6B9D\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <g class=\"svg-rb-bean\"><rect x=\"114\" y=\"54\" width=\"52\" height=\"66\" rx=\"26\" fill=\"#2B8AE2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <rect x=\"125\" y=\"70\" width=\"30\" height=\"18\" rx=\"9\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n        <circle cx=\"134\" cy=\"79\" r=\"3\" fill=\"#181A1F\"/>\n        <circle cx=\"146\" cy=\"79\" r=\"3\" fill=\"#181A1F\"/>\n        <path d=\"M124 46 L130 28 L140 38 L150 28 L156 46 Z\" fill=\"#FFD166\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><\/g>\n      <\/svg>"},{"id":"tt","short":"Turbo Tacot","name":"Turbo Tacot 3D","genre":"Course","desc":"Course de karts sur 4 circuits avec drift turbo.","categories":["p2p","fun"],"players":"1–8","accent":"#E64833","accentSoft":"#FFE8E5","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#FFE8E2\"/>\n        <path d=\"M0 112 L280 76 L280 160 L0 160 Z\" fill=\"#2A2F3A\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <line class=\"svg-tt-road\" x1=\"-20\" y1=\"141\" x2=\"300\" y2=\"99\" stroke=\"#FFD166\" stroke-width=\"4.5\" stroke-dasharray=\"18 14\" stroke-linecap=\"round\"><\/line>\n        <g class=\"svg-tt-lines\"><line x1=\"24\" y1=\"54\" x2=\"82\" y2=\"54\" stroke=\"#E64833\" stroke-width=\"3.5\" stroke-linecap=\"round\"/>\n        <line x1=\"40\" y1=\"68\" x2=\"78\" y2=\"68\" stroke=\"#E64833\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><\/g>\n        <g class=\"svg-tt-car\"><g transform=\"translate(94, 48) rotate(-7)\">\n          <rect x=\"0\" y=\"24\" width=\"118\" height=\"32\" rx=\"10\" fill=\"#E64833\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n          <path d=\"M26 24 L42 6 L84 6 L96 24 Z\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n          <circle cx=\"28\" cy=\"56\" r=\"14\" fill=\"#181A1F\"/>\n          <circle cx=\"28\" cy=\"56\" r=\"6\" fill=\"#FFD166\"/>\n          <circle cx=\"92\" cy=\"56\" r=\"14\" fill=\"#181A1F\"/>\n          <circle cx=\"92\" cy=\"56\" r=\"6\" fill=\"#FFD166\"/>\n        <\/g><\/g>\n      <\/svg>"},{"id":"bp","short":"Bouée Prout","name":"Bouée Prout 3D","genre":"Rapides","desc":"Descente de rapides en bouée avec skin Kofi 3D.","categories":["p2p","fun"],"players":"1–8","accent":"#0FA38A","accentSoft":"#DFF8F3","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#D9F7F0\"/>\n        <path class=\"svg-bp-wave\" d=\"M-24 98 Q35 80 90 98 T190 98 T304 98 L304 160 L-24 160 Z\" fill=\"#2EC4B6\" stroke=\"#181A1F\" stroke-width=\"2.5\"><\/path>\n        <path class=\"svg-bp-wave2\" d=\"M-24 124 Q45 110 110 124 T220 124 T304 124 L304 160 L-24 160 Z\" fill=\"#0FA38A\" stroke=\"#181A1F\" stroke-width=\"2.5\"><\/path>\n        <g class=\"svg-bp-buoy\"><circle cx=\"140\" cy=\"78\" r=\"36\" fill=\"#FF7B54\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <circle cx=\"140\" cy=\"78\" r=\"15\" fill=\"#D9F7F0\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M140 42 V63 M140 93 V114 M104 78 H125 M155 78 H176\" stroke=\"#FFFFFF\" stroke-width=\"5\" stroke-linecap=\"round\"/><\/g>\n        <circle cx=\"66\" cy=\"52\" r=\"8\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n        <circle cx=\"216\" cy=\"56\" r=\"11\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n      <\/svg>"},{"id":"bl","short":"Breachline","name":"Breachline","genre":"FPS","desc":"FPS rapide en 5v5 ou 2v2.","categories":["fps"],"players":"5v5","accent":"#5B6CE2","accentSoft":"#EAEFFF","launchUrl":"./breachline/","isDirect":true,"isP2P":false,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#E8EEFF\"/>\n        <rect x=\"28\" y=\"24\" width=\"224\" height=\"112\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M28 80 H112 M168 80 H252 M140 24 V56 M140 104 V136\" stroke=\"#C7D2FE\" stroke-width=\"2.5\"/>\n        <rect x=\"52\" y=\"42\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <rect x=\"174\" y=\"94\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <g class=\"svg-bl-shield\"><polygon points=\"140,42 174,60 174,98 140,118 106,98 106,60\" fill=\"#5B6CE2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M128 80 L137 89 L155 70\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><\/g>\n      <\/svg>"},{"id":"gm","short":"Guimauves","name":"Guimauves en bagarre","genre":"Arène","desc":"Bagarre physique sur 4 arènes en solo ou multi P2P.","categories":["p2p","fun"],"players":"1–4","accent":"#E09B12","accentSoft":"#FFF5DB","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#FFF3D6\"/>\n        <ellipse cx=\"140\" cy=\"126\" rx=\"108\" ry=\"20\" fill=\"#F4C95D\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <g class=\"svg-gm-left\"><g transform=\"rotate(-10 91 85)\">\n          <rect x=\"64\" y=\"54\" width=\"54\" height=\"62\" rx=\"22\" fill=\"#FF92A5\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n          <circle cx=\"83\" cy=\"78\" r=\"3.2\" fill=\"#181A1F\"/>\n          <circle cx=\"99\" cy=\"78\" r=\"3.2\" fill=\"#181A1F\"/>\n          <path d=\"M84 90 Q91 96 98 90\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n        <\/g><\/g>\n        <g class=\"svg-gm-right\"><g transform=\"rotate(10 187 83)\">\n          <rect x=\"160\" y=\"52\" width=\"54\" height=\"62\" rx=\"22\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n          <circle cx=\"179\" cy=\"76\" r=\"3.2\" fill=\"#181A1F\"/>\n          <circle cx=\"195\" cy=\"76\" r=\"3.2\" fill=\"#181A1F\"/>\n          <path d=\"M180 88 Q187 94 194 88\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n        <\/g><\/g>\n        <path class=\"svg-gm-bolt\" d=\"M134 36 L146 52 L134 52 L144 68\" stroke=\"#E09B12\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n      <\/svg>"},{"id":"pc","short":"Panique en Cuisine","name":"Panique en Cuisine","genre":"Coop cuisine","desc":"Cuisine en coop ou en Versus 2v2 dans 8 cuisines folles, commis IA, garde-robe et skin Kofi.","categories":["p2p","fun"],"players":"1–4","accent":"#FF5A36","accentSoft":"#FFE9DF","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#FFE9DF\"/>\n        <path d=\"M0 124 L280 124 L280 160 L0 160 Z\" fill=\"#F2B8A2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <g class=\"svg-pc-steam\"><path d=\"M112 58 Q106 48 112 38 Q118 28 112 18\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\"/><path d=\"M146 60 Q140 50 146 40 Q152 30 146 20\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\"/><\/g>\n        <g class=\"svg-pc-pan\"><ellipse cx=\"128\" cy=\"98\" rx=\"58\" ry=\"18\" fill=\"#2A2F3A\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <rect x=\"182\" y=\"91\" width=\"70\" height=\"12\" rx=\"6\" fill=\"#181A1F\"/><\/g>\n        <g class=\"svg-pc-egg\"><ellipse cx=\"128\" cy=\"84\" rx=\"30\" ry=\"11\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <circle cx=\"128\" cy=\"82\" r=\"8\" fill=\"#FFD166\" stroke=\"#181A1F\" stroke-width=\"2\"/><\/g>\n        <g transform=\"translate(26 50)\"><rect x=\"0\" y=\"22\" width=\"40\" height=\"52\" rx=\"18\" fill=\"#FF7B54\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <rect x=\"6\" y=\"4\" width=\"28\" height=\"20\" rx=\"8\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <circle cx=\"14\" cy=\"40\" r=\"2.8\" fill=\"#181A1F\"/><circle cx=\"26\" cy=\"40\" r=\"2.8\" fill=\"#181A1F\"/><\/g>\n        <text x=\"236\" y=\"52\" font-size=\"30\" text-anchor=\"middle\">🛎️<\/text>\n      <\/svg>"},{"id": "kr", "short": "Kofi Rythmique", "name": "Kofi Rythmique", "genre": "Rythme", "desc": "Fais danser Kofi en rythme : solo, duel écran partagé ou multi P2P.", "categories": ["p2p", "fun"], "players": "1–8", "accent": "#2E9E4F", "accentSoft": "#E6F8EA", "launchUrl": "", "isDirect": false, "isP2P": true, "adminOnly": false, "artSvg": "<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#E9FBE9\"/>\n        <rect x=\"0\" y=\"128\" width=\"280\" height=\"32\" fill=\"#7BE07B\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <g class=\"svg-kr-arrows\"><path d=\"M24 40 L38 28 L38 35 L52 35 L52 45 L38 45 L38 52 Z\" fill=\"#FF5D8F\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/>\n        <path d=\"M228 34 L242 20 L256 34 L249 34 L249 48 L235 48 L235 34 Z\" fill=\"#FFC93C\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><\/g>\n        <g class=\"svg-kr-notes\"><path d=\"M58 92 V66 L76 62 V86\" stroke=\"#181A1F\" stroke-width=\"3\" stroke-linecap=\"round\"/><circle cx=\"54\" cy=\"92\" r=\"6\" fill=\"#181A1F\"/><circle cx=\"72\" cy=\"88\" r=\"6\" fill=\"#181A1F\"/>\n        <path d=\"M218 96 V72\" stroke=\"#181A1F\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M218 72 Q228 76 226 86\" stroke=\"#181A1F\" stroke-width=\"3\" stroke-linecap=\"round\"/><circle cx=\"214\" cy=\"96\" r=\"6\" fill=\"#181A1F\"/><\/g>\n        <g class=\"svg-kr-kofi\">\n          <rect x=\"114\" y=\"66\" width=\"52\" height=\"52\" rx=\"14\" fill=\"#D7332B\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n          <rect x=\"120\" y=\"70\" width=\"40\" height=\"52\" rx=\"12\" fill=\"#2E9E4F\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n          <path d=\"M122 76 L100 50\" stroke=\"#5B3A24\" stroke-width=\"8\" stroke-linecap=\"round\"/>\n          <path d=\"M158 76 L180 50\" stroke=\"#5B3A24\" stroke-width=\"8\" stroke-linecap=\"round\"/>\n          <path d=\"M126 34 Q112 46 114 62 M132 30 Q120 46 122 60 M148 30 Q160 46 158 60 M154 34 Q168 46 166 62\" stroke=\"#2A1A10\" stroke-width=\"5\" stroke-linecap=\"round\"/>\n          <circle cx=\"140\" cy=\"48\" r=\"17\" fill=\"#5B3A24\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n          <path d=\"M123 42 Q140 22 157 42 Z\" fill=\"#2A1A10\"/>\n          <path d=\"M133 49 Q135 46 137 49 M143 49 Q145 46 147 49\" stroke=\"#181A1F\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n          <path d=\"M134 55 Q140 61 146 55\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>\n          <path d=\"M128 122 L124 132 M152 122 L156 132\" stroke=\"#2B2F4A\" stroke-width=\"8\" stroke-linecap=\"round\"/>\n        <\/g>\n      <\/svg>"},{"id":"fg","short":"Fall Guys (Ancien)","name":"Fall Guys 3D (Ancien)","genre":"Admin","desc":"Ancienne version classique (13 épreuves, Admin).","categories":["p2p","fun"],"players":"Admin","accent":"#7C3AED","accentSoft":"#EFE7FF","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":true,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n  <rect width=\"280\" height=\"160\" fill=\"#EAE2FF\"/>\n  <path d=\"M0 124 L280 124 L280 160 L0 160 Z\" fill=\"#9A7BFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"34\" y=\"84\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#C4B5FD\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"202\" y=\"74\" width=\"44\" height=\"50\" rx=\"6\" fill=\"#C4B5FD\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <g class=\"svg-fg-bean\"><rect x=\"108\" y=\"48\" width=\"64\" height=\"76\" rx=\"30\" fill=\"#7C3AED\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"122\" y=\"68\" width=\"36\" height=\"20\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n  <circle cx=\"133\" cy=\"78\" r=\"3\" fill=\"#181A1F\"/>\n  <circle cx=\"147\" cy=\"78\" r=\"3\" fill=\"#181A1F\"/>\n  <path d=\"M120 42 L128 22 L140 34 L152 22 L160 42 Z\" fill=\"#FFD166\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><\/g>\n<\/svg>"}];
+  const GAMES = [{"id":"cs","short":"CS:Source","name":"Counter-Strike: Source","genre":"FPS","desc":"FPS tactique sur 9 cartes et 8 modes.","categories":["p2p","fps"],"players":"1–8","accent":"#E07A2E","accentSoft":"#FFF0E3","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#F3E5D2\"/>\n        <path d=\"M0 118 L280 118 L280 160 L0 160 Z\" fill=\"#D9B991\"/>\n        <rect x=\"26\" y=\"64\" width=\"64\" height=\"58\" rx=\"4\" fill=\"#C49A6C\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <line x1=\"26\" y1=\"84\" x2=\"90\" y2=\"84\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n        <line x1=\"26\" y1=\"102\" x2=\"90\" y2=\"102\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n        <rect x=\"44\" y=\"34\" width=\"38\" height=\"30\" rx=\"4\" fill=\"#E07A2E\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M188 122 L208 42 L248 42 L264 122 Z\" fill=\"#E6C9A2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <rect x=\"218\" y=\"68\" width=\"20\" height=\"54\" rx=\"10\" fill=\"#181A1F\"/>\n        <g class=\"svg-cs-reticle\"><circle cx=\"148\" cy=\"76\" r=\"34\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-dasharray=\"8 6\"/><line x1=\"148\" y1=\"30\" x2=\"148\" y2=\"52\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"148\" y1=\"100\" x2=\"148\" y2=\"122\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"102\" y1=\"76\" x2=\"124\" y2=\"76\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"172\" y1=\"76\" x2=\"194\" y2=\"76\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><\/g>\n        <circle cx=\"148\" cy=\"76\" r=\"16\" stroke=\"#E07A2E\" stroke-width=\"3\"/>\n        <circle class=\"svg-cs-dot\" cx=\"148\" cy=\"76\" r=\"4.5\" fill=\"#E07A2E\"><\/circle>\n      <\/svg>","order":5},{"id":"bl","short":"Breachline","name":"Breachline","genre":"FPS","desc":"FPS rapide en 5v5 ou 2v2.","categories":["fps"],"players":"5v5","accent":"#5B6CE2","accentSoft":"#EAEFFF","launchUrl":"./breachline/","isDirect":true,"isP2P":false,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#E8EEFF\"/>\n        <rect x=\"28\" y=\"24\" width=\"224\" height=\"112\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M28 80 H112 M168 80 H252 M140 24 V56 M140 104 V136\" stroke=\"#C7D2FE\" stroke-width=\"2.5\"/>\n        <rect x=\"52\" y=\"42\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <rect x=\"174\" y=\"94\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <g class=\"svg-bl-shield\"><polygon points=\"140,42 174,60 174,98 140,118 106,98 106,60\" fill=\"#5B6CE2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M128 80 L137 89 L155 70\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><\/g>\n      <\/svg>","order":40},{"id":"fg","short":"Fall Guys (Ancien)","name":"Fall Guys 3D (Ancien)","genre":"Admin","desc":"Ancienne version classique (13 épreuves, Admin).","categories":["p2p","fun"],"players":"Admin","accent":"#7C3AED","accentSoft":"#EFE7FF","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":true,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n  <rect width=\"280\" height=\"160\" fill=\"#EAE2FF\"/>\n  <path d=\"M0 124 L280 124 L280 160 L0 160 Z\" fill=\"#9A7BFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"34\" y=\"84\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#C4B5FD\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"202\" y=\"74\" width=\"44\" height=\"50\" rx=\"6\" fill=\"#C4B5FD\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <g class=\"svg-fg-bean\"><rect x=\"108\" y=\"48\" width=\"64\" height=\"76\" rx=\"30\" fill=\"#7C3AED\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"122\" y=\"68\" width=\"36\" height=\"20\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n  <circle cx=\"133\" cy=\"78\" r=\"3\" fill=\"#181A1F\"/>\n  <circle cx=\"147\" cy=\"78\" r=\"3\" fill=\"#181A1F\"/>\n  <path d=\"M120 42 L128 22 L140 34 L152 22 L160 42 Z\" fill=\"#FFD166\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><\/g>\n<\/svg>","order":900}];
+  // (v1) Anciens identifiants de cartes → jeux plugins games/<id>/ (sélection mémorisée, anciens liens)
+  const OLD_IDS = { rb: 'plugin:roule-boule', tt: 'plugin:turbo-tacot', bp: 'plugin:bouee-prout', gm: 'plugin:guimauves', pc: 'plugin:panique-cuisine', kr: 'plugin:kofi-rythmique', rouleboule: 'plugin:roule-boule', turbotacot: 'plugin:turbo-tacot', boueeprout: 'plugin:bouee-prout', paniquecuisine: 'plugin:panique-cuisine', kofirythmique: 'plugin:kofi-rythmique' };
 
   let curView = 'games';
   let curFilter = 'all';
-  let selectedId = 'rb';
+  let selectedId = 'plugin:roule-boule';
   try {
     const saved = localStorage.getItem(SEL_KEY);
-    if (saved && GAMES.some(g => g.id === saved)) selectedId = saved;
+    if (saved) selectedId = OLD_IDS[saved] || saved;
   } catch (_) {}
 
   const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const getGame = id => GAMES.find(g => g.id === id) || GAMES[0];
+  const getGame = id => GAMES.find(g => g.id === id) || GAMES.find(g => g.id === 'plugin:roule-boule') || GAMES[0];
   const isAdmin = () => !!(window.CS_BRIDGE && window.CS_BRIDGE.isSessionAdmin && window.CS_BRIDGE.isSessionAdmin());
   const getParty = () => (window.CS_BRIDGE && window.CS_BRIDGE.getPartyState) ? window.CS_BRIDGE.getPartyState() : { role: 'SOLO', players: [] };
 
@@ -7771,14 +6808,9 @@ const HUB_AP = (() => {
   }
 
   function launchGameById(id) {
+    id = OLD_IDS[id] || id;
     if (id === 'cs') return ARCADE_HUB.launchCS(false);
-    if (id === 'rb') return ARCADE_HUB.launchRouleBoule(false);
-    if (id === 'tt') return ARCADE_HUB.launchTurboTacot(false);
-    if (id === 'bp') return ARCADE_HUB.launchBoueeProut(false);
     if (id === 'fg') return ARCADE_HUB.launchFallGuys(false);
-    if (id === 'gm') return ARCADE_HUB.launchGuimauves(false);
-    if (id === 'pc') return ARCADE_HUB.launchPaniqueCuisine(false);
-    if (id === 'kr') return ARCADE_HUB.launchKofiRythmique(false);
     if (String(id).startsWith('plugin:')) return window.BILIBA_PLUGINS && window.BILIBA_PLUGINS.launch(id, false);
     const g = getGame(id);
     if (g && g.launchUrl) {
@@ -7809,7 +6841,7 @@ const HUB_AP = (() => {
 
     title.textContent = g.name;
     const plSum = (g.plugin && window.BILIBA_PLUGINS) ? window.BILIBA_PLUGINS.getSummary(g.id) : '';
-    if (desc) desc.textContent = g.id === 'pc' ? (g.desc + ' ' + PANIQUE_CUISINE.getSummary() + '.') : (plSum ? g.desc + ' ' + plSum : g.desc);
+    if (desc) desc.textContent = plSum ? g.desc + ' ' + plSum : g.desc;
 
     const isClientConnecting = isClient && !p.connected;
     playBtn.style.background = g.accent;
@@ -7869,7 +6901,7 @@ const HUB_AP = (() => {
       return '<button type="button" class="ap-g-card' + (on ? ' selected' : '') + (locked ? ' locked-admin' : '') + '" data-gid="' + g.id + '" style="--card-accent:' + g.accent + ';" aria-pressed="' + on + '">'
         + '<div class="ap-g-thumb">' + g.artSvg + adminTag + '</div>'
         + '<div class="ap-g-meta">'
-        + '<div><div class="ap-g-name">' + esc(g.short) + '</div><div class="ap-g-sub">' + esc(g.id === 'pc' ? PANIQUE_CUISINE.getSummary() : g.genre) + '</div></div>'
+        + '<div><div class="ap-g-name">' + esc(g.short) + '</div><div class="ap-g-sub">' + esc(g.genre) + '</div></div>'
         + '</div></button>';
     }).join('');
 
@@ -7954,14 +6986,16 @@ const HUB_AP = (() => {
   /* Jeux plugins (games/<id>/) : ajoutés à la grille sans toucher à GAMES */
   function registerGame(entry) {
     if (!entry || !entry.id || GAMES.some(g => g.id === entry.id)) return;
-    const fgIdx = GAMES.findIndex(g => g.id === 'fg');
-    if (fgIdx >= 0) GAMES.splice(fgIdx, 0, entry); else GAMES.push(entry);
-    try { const saved = localStorage.getItem(SEL_KEY); if (saved === entry.id) selectedId = saved; } catch (_) {}
+    // rangé selon "order" (game.json) : CS 5, Roulé-Boulé 10, … nouveaux jeux 100, Fall Guys 900
+    const ord = isFinite(+entry.order) ? +entry.order : 100;
+    const idx = GAMES.findIndex(g => (isFinite(+g.order) ? +g.order : 100) > ord);
+    if (idx >= 0) GAMES.splice(idx, 0, entry); else GAMES.push(entry);
     renderAll();
   }
 
   renderAll();
-  return { setTheme, setView, renderGrid, renderSpotlight, renderAll, launchGameById, registerGame };
+  const listGames = () => GAMES.map(g => ({ id: g.id, short: g.short, isP2P: g.isP2P, isDirect: g.isDirect, adminOnly: g.adminOnly, order: g.order }));
+  return { setTheme, setView, renderGrid, renderSpotlight, renderAll, launchGameById, registerGame, listGames };
 })();
 window.HUB_AP = HUB_AP;
 document.getElementById('hubFsBtn').onclick = () => {

@@ -1,0 +1,21 @@
+{
+  "id": "kofi-rythmique",
+  "name": "Kofi Rythmique",
+  "short": "Kofi Rythmique",
+  "genre": "Rythme",
+  "desc": "Fais danser Kofi en rythme : solo, duel écran partagé ou multi P2P.",
+  "emoji": "🥁",
+  "players": "1–8",
+  "multiplayer": true,
+  "categories": [
+    "p2p",
+    "fun"
+  ],
+  "accent": "#2E9E4F",
+  "accentSoft": "#E6F8EA",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 70,
+  "author": "Biliba"
+}

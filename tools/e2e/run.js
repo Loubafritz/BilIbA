@@ -97,8 +97,34 @@ const SOLO_DRIVERS = {
     return r.hud ? 'match solo 5v5 lancé' : 'ÉCHEC match solo';
   }
 };
+// Clique le bouton « jouer » de l'hôte dans le jeu (iframe games/<id>/) ; le client suit tout seul.
+const clickIn = (sel) => async (A) => {
+  const f = frameOf(A.page);
+  const ok = await f.evaluate(s => { const b = document.querySelector(s); if (!b) return false; b.click(); return true; }, sel);
+  if (!ok) throw new Error('bouton ' + sel + ' introuvable');
+};
+// Plusieurs écrans de menu : clique, dans l'ordre, le premier bouton VISIBLE de chaque étape.
+const clickSteps = (...steps) => async (A) => {
+  for (let sel of steps) {
+    const optional = sel.startsWith('?'); if (optional) sel = sel.slice(1);   // « ? » = étape facultative (ex. tutoriel)
+    const f = frameOf(A.page);
+    const ok = await f.evaluate(s => { const b = [...document.querySelectorAll(s)].find(e => e.offsetParent !== null && !e.disabled); if (!b) return false; b.click(); return true; }, sel);
+    if (!ok && optional) continue;
+    if (!ok) {
+      const vis = await f.evaluate(() => [...document.querySelectorAll('button,[data-action]')].filter(e => e.offsetParent !== null).map(e => (e.id ? '#' + e.id : '') + (e.dataset.action ? '[' + e.dataset.action + ']' : '') + ':' + e.textContent.trim().slice(0, 18)).slice(0, 25).join(' | '));
+      throw new Error('bouton ' + sel + ' introuvable ; visibles : ' + vis);
+    }
+    await sleep(1500);
+  }
+};
 const DRIVERS = {
-  cs: async (A) => { await A.page.evaluate(() => { const b = document.getElementById('hostLaunchBtn'); if (b) b.click(); }); }
+  cs: async (A) => { await A.page.evaluate(() => { const b = document.getElementById('hostLaunchBtn'); if (b) b.click(); }); },
+  'plugin:roule-boule': clickSteps('?#tok', '#play', '?#tok', '#go'),
+  'plugin:turbo-tacot': clickSteps('[data-action="play"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]'),
+  'plugin:bouee-prout': clickIn('#bGo'),
+  'plugin:guimauves': clickIn('#go'),
+  'plugin:panique-cuisine': clickSteps('#play', '.mapb[data-k="0"]'),
+  'plugin:kofi-rythmique': clickIn('#goBtn')
 };
 
 async function waitFor(page, fn, arg, ms = 30000) {
@@ -145,7 +171,9 @@ async function multiTests(browser) {
     const h2c = d(sB, sB0, 'stateIn') + d(sB, sB0, 'eventIn');
     const c2h = d(sA, sA0, 'stateIn') + d(sA, sA0, 'eventIn');
     const errs = A.errors.slice(eA).concat(B.errors.slice(eB));
-    ok(`Multi ${id} : l'hôte lance, le client suit, les données circulent`, follows && agA === agB && agA !== 'hub' && h2c > 0 && c2h > 0 && errs.length === 0,
+    // avec un pilote (vraie partie lancée), on exige des ÉTATS de jeu dans les deux sens
+    const statesOk = !DRIVERS[id] || (d(sB, sB0, 'stateIn') > 0 && d(sA, sA0, 'stateIn') > 0);
+    ok(`Multi ${id} : l'hôte lance, le client suit, les données circulent`, follows && agA === agB && agA !== 'hub' && h2c > 0 && c2h > 0 && statesOk && errs.length === 0,
       `hôte=${agA}, client=${agB}, hôte→client ${d(sB, sB0, 'stateIn')} états/${d(sB, sB0, 'eventIn')} évts, client→hôte ${d(sA, sA0, 'stateIn')} états/${d(sA, sA0, 'eventIn')} évts${errs.length ? ', erreurs: ' + errs.slice(0, 3).join(' | ') : ''}`);
     await A.page.evaluate(() => window.ARCADE_HUB.openHub(true));
     const backB = await waitFor(B.page, () => window.ACTIVE_GAME === 'hub', null, 15000);

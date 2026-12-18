@@ -35,18 +35,26 @@
     "core/version.js",
     "core/accounts.js",
     "core/net.js",
-    "core/api.js"
+    "core/api.js",
+    "games/turbo-tacot/index.html",
+    "games/turbo-tacot/game.json",
+    "games/bouee-prout/index.html",
+    "games/bouee-prout/game.json",
+    "games/roule-boule/index.html",
+    "games/roule-boule/game.json",
+    "games/guimauves/index.html",
+    "games/guimauves/game.json",
+    "games/panique-cuisine/index.html",
+    "games/panique-cuisine/game.json",
+    "games/kofi-rythmique/index.html",
+    "games/kofi-rythmique/game.json",
+    "games/_sdk/biliba-legacy.js",
+    "games/index.json"
   ],
   "requiredMarkers": {
     "index.html": [
       "id=\"gameHub\"",
       "id=\"fgRoot\"",
-      "id=\"ttRoot\"",
-      "id=\"bpRoot\"",
-      "id=\"rbRoot\"",
-      "id=\"gmRoot\"",
-      "id=\"pcRoot\"",
-      "id=\"krRoot\"",
       "<script src=\"cs-source/cs-engine.js",
       "<script src=\"hub/hub-controller.js",
       "<script src=\"hub/game-plugins.js",
@@ -58,20 +66,8 @@
       "__HUB_LOCK_CFG_START__",
       "__HUB_LOCK_CFG_END__",
       "\"id\":\"cs\"",
-      "\"id\":\"rb\"",
-      "\"id\":\"tt\"",
-      "\"id\":\"bp\"",
       "\"id\":\"bl\"",
-      "\"id\":\"gm\"",
-      "\"id\":\"pc\"",
-      "\"id\": \"kr\"",
       "\"id\":\"fg\"",
-      "const PANIQUE_CUISINE = {",
-      "const KOFI_RYTHMIQUE = {",
-      "const GUIMAUVES = {",
-      "const ROULE_BOULE = {",
-      "const TURBO_TACOT = {",
-      "const BOUEE_PROUT = {",
       "const HUB_UPDATER = ",
       "registerGame",
       "BILIBA_PLUGINS"
@@ -107,6 +103,14 @@
       "broadcastPluginState",
       "getPartyState",
       "getLeaderboardData"
+    ],
+    "games/index.json": [
+      "\"turbo-tacot\"",
+      "\"bouee-prout\"",
+      "\"roule-boule\"",
+      "\"guimauves\"",
+      "\"panique-cuisine\"",
+      "\"kofi-rythmique\""
     ]
   }
 }

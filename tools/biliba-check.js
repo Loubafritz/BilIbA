@@ -114,6 +114,7 @@ function checkProtected(get, label) {
     const c = get(f);
     for (const mk of marks) {
       const to = movedTo(f, mk);
+      if (to && to.endsWith('/')) { if (get(to + 'game.json') == null) err(`${label}« ${mk} » : le jeu devait devenir le plugin ${to}, mais ${to}game.json manque`); continue; }
       if (to) { const c2 = get(to); if (c2 == null || !c2.includes(mk)) err(`${label}« ${mk} » devait être déplacé de ${f} vers ${to}, mais ${to} ne le contient pas`); continue; }
       if (c != null && !c.includes(mk)) err(`${label}${f} ne contient plus « ${mk} » (un jeu ou un bloc a été effacé ?)`);
     }

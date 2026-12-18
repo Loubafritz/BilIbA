@@ -36,6 +36,7 @@
    DIVERS
      BILIBA.storage              localStorage préfixé par l'id du jeu : get/set/remove/getJSON/setJSON
      BILIBA.toast(msg)           petit message du hub
+     BILIBA.setSummary(texte)    résumé affiché sous le jeu dans le menu (ex. « 🏆 3 records »)
      BILIBA.returnToHub()        revient au menu Biliba
    Règle : l'HÔTE fait autorité (il calcule la partie), les CLIENTS envoient leurs entrées.
    ========================================================================= */
@@ -61,6 +62,7 @@
     inHub,
     gameId: GAME_ID,
     party: SOLO,
+    partyReceived: false,
     account: GUEST,
     worldRecords: {},
     storage,
@@ -85,6 +87,7 @@
     setSkin(skin) { api.account.skin = String(skin || ''); send({ type: 'BG_SET_SKIN', skin: api.account.skin }); },
     toast(msg, kind) { send({ type: 'BG_TOAST', msg: String(msg || ''), kind: kind || 'ok' }); },
     refreshHub() { send({ type: 'BG_REFRESH' }); },
+    setSummary(text) { send({ type: 'BG_SUMMARY', text: String(text || '').slice(0, 160) }); },
     returnToHub() { if (inHub) send({ type: 'BG_RETURN_HUB' }); else history.back(); }
   };
 
@@ -96,6 +99,7 @@
         const p = d.party || {};
         api.account = Object.assign({}, GUEST, p.account || {});
         api.party = { role: p.role || 'SOLO', myCid: p.myCid || 'solo', myNick: p.myNick || 'Joueur', roomCode: p.roomCode, account: api.account, players: Array.isArray(p.players) && p.players.length ? p.players : [{ cid: p.myCid || 'solo', name: p.myNick || 'Joueur', isHost: true }] };
+        api.partyReceived = true;
         emit('party', api.party); break;
       }
       case 'BG_HOST_INPUT': emit('input', d.cid, d.input); break;

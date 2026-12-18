@@ -1430,14 +1430,8 @@
   @keyframes apSteam { 0% { transform: translateY(6px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
   @keyframes apSpark { 0%, 100% { opacity: 1; transform: scale(1) translateY(0); } 50% { opacity: 0.3; transform: scale(1.3) translateY(-4px); } }
 
-  /* Guimauves 3D Online Sandbox Root */
-  #gmRoot { position: fixed; inset: 0; z-index: 7500; display: none; background: #141022; overflow: hidden; }
-  #gmRoot.open { display: block; }
-  #gmMount, #gmMount iframe { width: 100%; height: 100%; border: 0; display: block; }
-  /* Kofi Rythmique — Sandbox Root (v28.15) */
-  #krRoot { position: fixed; inset: 0; z-index: 7500; display: none; background: #140f24; overflow: hidden; }
-  #krRoot.open { display: block; }
-  #krMount, #krMount iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+  /* Kofi Rythmique — Sandbox (vignette) (v28.15) */
   .svg-kr-kofi, .svg-kr-notes, .svg-kr-arrows { transform-box: fill-box; transform-origin: center bottom; }
   .ap-spot-art .svg-kr-kofi, .ap-g-card:hover .svg-kr-kofi, .ap-g-card.selected .svg-kr-kofi { animation: apKrDance 0.5s ease-in-out infinite alternate; }
   .ap-spot-art .svg-kr-notes, .ap-g-card:hover .svg-kr-notes, .ap-g-card.selected .svg-kr-notes { animation: apKrFloat 1s ease-in-out infinite; }
@@ -1446,10 +1440,7 @@
   @keyframes apKrFloat { 0%,100% { transform: translateY(0); opacity: 1; } 50% { transform: translateY(-8px); opacity: .7; } }
   @keyframes apKrPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 
-  /* Panique en Cuisine 3D Online Sandbox Root */
-  #pcRoot { position: fixed; inset: 0; z-index: 7500; display: none; background: #2b1d4f; overflow: hidden; }
-  #pcRoot.open { display: block; }
-  #pcMount, #pcMount iframe { width: 100%; height: 100%; border: 0; display: block; }
+
 
   .ap-g-tag {
     position: absolute; top: 7px; left: 7px; background: #FFFFFF; color: #16181D;
@@ -1708,61 +1699,6 @@
     background: linear-gradient(180deg, #4ec6ff 0%, #9ce0ff 60%, #ffc4e6 100%);
   }
   #fgRoot.open { display: block; }
-  #ttRoot {
-    position: fixed; inset: 0; z-index: 7500; display: none; overflow: hidden;
-    background: #060914; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-  }
-  #ttRoot.open { display: block; }
-  #bpRoot { position: fixed; inset: 0; z-index: 7500; display: none; background: #8fd3ff; }
-  #bpRoot.open { display: block; }
-  #bpMount { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #bpMount iframe { width: 100%; height: 100%; border: 0; display: block; background: #8fd3ff; }
-  #bpTopBar {
-    position: fixed; top: 10px; right: 12px; z-index: 7520;
-    display: flex; align-items: center; gap: 7px;
-    background: rgba(12,16,32,0.72); border: 1px solid rgba(255,255,255,0.22);
-    padding: 5px 8px; border-radius: 11px; backdrop-filter: blur(8px);
-    opacity: 0.88; transition: opacity 0.16s;
-  }
-  #bpTopBar:hover { opacity: 1; }
-  #bpTopBar button {
-    background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.24);
-    border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
-    transition: background 0.14s, transform 0.12s;
-  }
-  #bpTopBar button:hover { background: rgba(255,255,255,0.22); transform: translateY(-1px); }
-  #rbRoot { position: fixed; inset: 0; z-index: 7500; display: none; background: #bfe8ff; }
-  #rbRoot.open { display: block; }
-  #rbMount { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #rbMount iframe { width: 100%; height: 100%; border: 0; display: block; background: #bfe8ff; }
-  #rbTopBar {
-    position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 7520;
-    display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px;
-    background: rgba(20,16,44,0.74); border: 1px solid rgba(255,255,255,0.24);
-    backdrop-filter: blur(8px); opacity: 0.72; transition: opacity 0.16s;
-  }
-  #rbTopBar:hover { opacity: 1; }
-  #rbTopBar button {
-    background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.24);
-    border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
-    transition: background 0.14s, transform 0.12s;
-  }
-  #rbTopBar button:hover { background: rgba(255,255,255,0.22); transform: translateY(-1px); }
-  #ttMount { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #ttMount iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
-  #ttTopBar {
-    position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 7520;
-    display: flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 999px;
-    background: rgba(10, 16, 32, 0.72); border: 1px solid rgba(255,255,255,0.22);
-    backdrop-filter: blur(8px); opacity: 0.56; transition: opacity 0.16s, transform 0.16s;
-  }
-  #ttTopBar:hover { opacity: 1; }
-  #ttTopBar button {
-    border: 1px solid rgba(255,255,255,0.24); border-radius: 999px; cursor: pointer;
-    background: rgba(255,255,255,0.1); color: #fff; font-size: 11.5px; font-weight: 800;
-    padding: 4px 11px; transition: background 0.14s, transform 0.12s;
-  }
-  #ttTopBar button:hover { background: rgba(255,255,255,0.22); transform: translateY(-1px); }
   #fgCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #fgNameLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .fg-nametag {
