@@ -84,7 +84,7 @@
     const f = favs();
     grid.querySelectorAll('.ap-g-card[data-gid]').forEach(card => {
       const id = card.dataset.gid; const on = f.includes(id);
-      let st = card.querySelector('.hx-star');
+      let st = card.querySelector('.hx-star:not(.hx-eye)');
       if (!st) {
         st = document.createElement('span'); st.className = 'hx-star'; st.setAttribute('role', 'button'); st.tabIndex = 0;
         st.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); toggleFav(id); });

@@ -1,8 +1,8 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.5`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.6`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.5` (*Jeux masqués par les admins, Blastouf en ligne réparé*).
+- **Version actuelle** : `v1.6` (*Œil admin visible à côté de l'étoile*).
 - **Site** : `https://loubafritz.github.io/biliba-game/`
 - **Dépôt GitHub** : `Loubafritz/biliba-game`
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
@@ -211,6 +211,10 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.6 (18/12/2026)
+- **Œil admin visible à côté de l'étoile**
+- Correctif v1.5 : l'étoile des favoris réutilisait l'élément de l'œil 👁 (même classe `hx-star`), si bien que l'œil n'apparaissait jamais. Elle cherche maintenant `.hx-star:not(.hx-eye)`.
 
 ### v1.5 (18/12/2026)
 - **Jeux masqués par les admins, Blastouf en ligne réparé**
