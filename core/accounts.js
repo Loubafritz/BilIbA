@@ -5,7 +5,7 @@
    synchro cloud temps réel (Firebase arcade_hub_v26/), présence en ligne,
    invitations, records des jeux (records/tt, records/bp, records/pc…),
    classement, rangs ELO, export/import de profil (déplacé tel quel depuis
-   cs-source/cs-engine.js en v29).
+   cs-source/cs-engine.js en v1).
    Ce qui est propre à un jeu passe par ACCOUNTS.hooks :
      collectSettings() / applySettings(s) / saveSettings() / syncSettingsUI()
      onNameChanged(name), recordMatch(won, scoreLabel), onAchievementUnlock(id)
@@ -1644,7 +1644,7 @@ const ACCOUNTS = {
     if (window.BILIBA_PLUGINS && window.BILIBA_PLUGINS.pushRecords) window.BILIBA_PLUGINS.pushRecords();
   },
 
-  /* (v29) Records des jeux plugins (games/<id>/) : BILIBA.submitRecord(board, valeur, options).
+  /* (v1) Records des jeux plugins (games/<id>/) : BILIBA.submitRecord(board, valeur, options).
      Compte : act.pluginRecords[id][board] ; base : arcade_hub_v26/records/plugins/<id>/<board>.
      Les records historiques (records/tt, records/bp, records/pc) gardent leurs chemins :
      ils sont relus depuis les sauvegardes locales par syncLocalGameRecordsToAccount(). */
@@ -1689,7 +1689,7 @@ const ACCOUNTS = {
     return { ok: true, personal, world };
   },
 
-  /* (v29) Progression Roulé-Boulé / Fall Guys : qualifications et couronnes du compte. */
+  /* (v1) Progression Roulé-Boulé / Fall Guys : qualifications et couronnes du compte. */
   addFgProgress(isCrown) {
     const act = this.getActive();
     if (!act) return;
@@ -1895,7 +1895,7 @@ const ACCOUNTS = {
 /* --- 🏆 Succès / Défis & Compteur StatTrak™ Gravé sur l'Arme --- */
 
 /* =========================================================================
-   DÉFIS & BADGES (v29 : déplacés du hub vers le cœur)
+   DÉFIS & BADGES (v1 : déplacés du hub vers le cœur)
    Mêmes identifiants et même sauvegarde qu'avant (biliba_challenges_v28,
    biliba_active_badge_v28) : la progression des joueurs est conservée.
    Un jeu plugin peut ajouter ses défis dans game.json ("challenges") ;

@@ -1,5 +1,5 @@
 {
-  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Quand un nouveau jeu HISTORIQUE est ajouté au cœur, ajoute-le ici. Les jeux plugins games/<id>/ n'ont pas besoin d'y figurer.",
+  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Depuis la v1, tous les jeux sont dans games/<id>/ : les jeux du site sont listés ici (requiredFiles) et dans games/index.json.",
   "coreFiles": [
     "index.html",
     "hub/hub-controller.js",
@@ -53,12 +53,15 @@
     "games/cs-source/index.html",
     "games/cs-source/game.json",
     "games/cs-source/cs-core-bridge.js",
-    "games/cs-source/cs.css"
+    "games/cs-source/cs.css",
+    "games/fall-guys/index.html",
+    "games/fall-guys/game.json",
+    "games/fall-guys/fall-guys.js",
+    "games/fall-guys/fg-bridge.js"
   ],
   "requiredMarkers": {
     "index.html": [
       "id=\"gameHub\"",
-      "id=\"fgRoot\"",
       "<script src=\"hub/hub-controller.js",
       "<script src=\"hub/game-plugins.js",
       "<script src=\"core/net.js",
@@ -69,7 +72,6 @@
       "__HUB_LOCK_CFG_START__",
       "__HUB_LOCK_CFG_END__",
       "\"id\":\"bl\"",
-      "\"id\":\"fg\"",
       "const HUB_UPDATER = ",
       "registerGame",
       "BILIBA_PLUGINS"
@@ -109,10 +111,14 @@
       "\"guimauves\"",
       "\"panique-cuisine\"",
       "\"kofi-rythmique\"",
-      "\"cs-source\""
+      "\"cs-source\"",
+      "\"fall-guys\""
     ],
     "games/cs-source/cs-engine.js": [
       "const GAME_VERSION = "
+    ],
+    "games/fall-guys/game.json": [
+      "\"adminOnly\": true"
     ]
   }
 }

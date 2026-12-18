@@ -1,0 +1,11 @@
+<svg viewBox="0 0 280 160" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <rect width="280" height="160" fill="#EAE2FF"/>
+  <path d="M0 124 L280 124 L280 160 L0 160 Z" fill="#9A7BFF" stroke="#181A1F" stroke-width="2.5"/>
+  <rect x="34" y="84" width="44" height="40" rx="6" fill="#C4B5FD" stroke="#181A1F" stroke-width="2.5"/>
+  <rect x="202" y="74" width="44" height="50" rx="6" fill="#C4B5FD" stroke="#181A1F" stroke-width="2.5"/>
+  <g class="svg-fg-bean"><rect x="108" y="48" width="64" height="76" rx="30" fill="#7C3AED" stroke="#181A1F" stroke-width="2.5"/>
+  <rect x="122" y="68" width="36" height="20" rx="10" fill="#FFFFFF" stroke="#181A1F" stroke-width="2"/>
+  <circle cx="133" cy="78" r="3" fill="#181A1F"/>
+  <circle cx="147" cy="78" r="3" fill="#181A1F"/>
+  <path d="M120 42 L128 22 L140 34 L152 22 L160 42 Z" fill="#FFD166" stroke="#181A1F" stroke-width="2.5" stroke-linejoin="round"/></g>
+</svg>

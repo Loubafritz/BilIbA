@@ -2,7 +2,7 @@
    BILIBA CORE — SALON MULTI (core/net.js)
    -------------------------------------------------------------------------
    Salon multijoueur commun à TOUS les jeux du site (déplacé tel quel depuis
-   cs-source/cs-engine.js en v29) :
+   cs-source/cs-engine.js en v1) :
      - P2P WebRTC direct (code court 4 chiffres, salon public ou privé) ;
      - signalisation & Relais Cloud Firebase (arcade_hub_v26/sig/ et relay/)
        quand le P2P direct est bloqué par le réseau ;
@@ -515,7 +515,7 @@ window.showGlobalNetToast = showGlobalNetToast;
 const NET = {
   hooks: {},
   stats: { stateIn: 0, stateOut: 0, eventIn: 0, eventOut: 0 },
-  // (v29) utilisé par les comptes & CS_BRIDGE.showToast : n'existait pas, les toasts ne s'affichaient pas.
+  // (v1) utilisé par les comptes & CS_BRIDGE.showToast : n'existait pas, les toasts ne s'affichaient pas.
   showGlobalToast(msg, kind = 'warn') { showGlobalNetToast(msg, kind); },
   role: 'SOLO', // 'SOLO' | 'HOST' | 'CLIENT'
   transport: 'P2P', // 'P2P' | 'RELAY'
@@ -609,6 +609,7 @@ const NET = {
       maxPlayers: MAX_HUMAN_PLAYERS,
       game: window.ACTIVE_GAME || 'hub',
       ver: GAME_VERSION,
+      site: window.BILIBA_SITE || '',
       createdAt: this._pubCreatedAt || now,
       updatedAt: now
     };

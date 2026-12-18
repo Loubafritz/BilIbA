@@ -21,7 +21,8 @@
       "id=\"gmRoot\"": "games/guimauves/",
       "id=\"pcRoot\"": "games/panique-cuisine/",
       "id=\"krRoot\"": "games/kofi-rythmique/",
-      "<script src=\"cs-source/cs-engine.js": "games/cs-source/"
+      "<script src=\"cs-source/cs-engine.js": "games/cs-source/",
+      "id=\"fgRoot\"": "games/fall-guys/"
     },
     "hub/hub-controller.js": {
       "\"id\":\"tt\"": "games/turbo-tacot/",
@@ -36,10 +37,12 @@
       "const GUIMAUVES = {": "games/guimauves/",
       "const PANIQUE_CUISINE = {": "games/panique-cuisine/",
       "const KOFI_RYTHMIQUE = {": "games/kofi-rythmique/",
-      "\"id\":\"cs\"": "games/cs-source/"
+      "\"id\":\"cs\"": "games/cs-source/",
+      "\"id\":\"fg\"": "games/fall-guys/"
     }
   },
   "movedFiles": {
     "cs-source/cs-engine.js": "games/cs-source/cs-engine.js"
-  }
+  },
+  "versionReset": "v1.0"
 }

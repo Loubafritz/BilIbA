@@ -24,7 +24,7 @@
                  BG_HOST_EVENT{cid,ev}, BG_CLIENT_STATE{state},
                  BG_CLIENT_EVENT{ev}, BG_PEER_LEFT{cid,name,reason,msg},
                  BG_RECORDS{records}
-   Réseau (Salon Biliba) — LE canal unique de tous les jeux (v29) :
+   Réseau (Salon Biliba) — LE canal unique de tous les jeux (v1) :
    état/entrée emballés {_bg:id, d:...}, événements {type:'BG_EVENT', gid:id, ev:...},
    lancement synchronisé HUB_LAUNCH {game:'plugin:<id>'}.
    game.json peut aussi déclarer "challenges" (défis du jeu) et "adminOnly".
@@ -41,9 +41,6 @@
   const manifests = new Map();
   let active = null;     // { id, frame, root, ready, queue }
   let enterSeq = 0;
-  // (transitoire) jeux encore pilotés par le hub : leur pont reçoit le canal générique.
-  const LEGACY = { 'fall-guys': 'FG_BRIDGE' };
-  const legacy = gid => (LEGACY[gid] && window[LEGACY[gid]]) || null;
 
   const repoInfo = () => {
     const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
@@ -190,6 +187,12 @@
     const m = manifests.get(id) || await loadManifest(id, true);
     if (seq !== enterSeq) return;
     const root = ensureRoot();
+    if (m && m.adminOnly === true && !(CORE() && CORE().isSessionAdmin && CORE().isSessionAdmin())) {
+      // lancé par l'hôte avant que le menu ait lu game.json : la règle admin s'applique quand même
+      toast('🔒 ' + m.name + ' est réservé aux administrateurs.', 'err');
+      if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(false);
+      return;
+    }
     if (!m) {
       root.style.display = 'flex';
       root.innerHTML = '<div style="margin:auto;color:#fff;font:700 15px system-ui,sans-serif;text-align:center">Jeu introuvable (' + esc(id) + ').<br><button id="bgBack" style="margin-top:12px;padding:8px 16px;border-radius:10px;border:0;background:#FFD166;font-weight:800;cursor:pointer">Retour Biliba</button></div>';
@@ -316,14 +319,12 @@
       if (!s || s.best == null) return '';
       return '🏆 Record : ' + Number(s.best).toLocaleString('fr-FR') + (s.label ? ' ' + s.label : '') + ' • ' + s.plays + ' partie' + (s.plays > 1 ? 's' : '');
     },
-    onHostInput(cid, w) { if (!w) return; const L = legacy(w._bg); if (L) { L.onHostInput(cid, w.d); return; } if (mine(w._bg) && active.ready) post({ type: 'BG_HOST_INPUT', cid, input: w.d }); },
-    onHostEvent(cid, ev) { if (!ev) return; const L = legacy(ev.gid); if (L) { L.onHostEvent(cid, ev.ev); return; } if (mine(ev.gid)) postEv({ type: 'BG_HOST_EVENT', cid, ev: ev.ev }); },
-    onClientState(w) { if (!w) return; const L = legacy(w._bg); if (L) { L.onClientState(w.d); return; } if (mine(w._bg) && active.ready) post({ type: 'BG_CLIENT_STATE', state: w.d }); },
-    onClientEvent(ev) { if (!ev) return; const L = legacy(ev.gid); if (L) { L.onClientEvent(ev.ev); return; } if (mine(ev.gid)) postEv({ type: 'BG_CLIENT_EVENT', ev: ev.ev }); },
-    onPeerLeft(cid, name, reason, msg) {
-      for (const gid of Object.keys(LEGACY)) { const L = legacy(gid); if (L && L.onPeerLeft) { try { L.onPeerLeft(cid, name, reason, msg); } catch (_) {} } }
-      postEv({ type: 'BG_PEER_LEFT', cid, name, reason, msg });
-    },
+    // Canal réseau commun (core/net.js) → jeu ouvert
+    onHostInput(cid, w) { if (w && mine(w._bg) && active.ready) post({ type: 'BG_HOST_INPUT', cid, input: w.d }); },
+    onHostEvent(cid, ev) { if (ev && mine(ev.gid)) postEv({ type: 'BG_HOST_EVENT', cid, ev: ev.ev }); },
+    onClientState(w) { if (w && mine(w._bg) && active.ready) post({ type: 'BG_CLIENT_STATE', state: w.d }); },
+    onClientEvent(ev) { if (ev && mine(ev.gid)) postEv({ type: 'BG_CLIENT_EVENT', ev: ev.ev }); },
+    onPeerLeft(cid, name, reason, msg) { postEv({ type: 'BG_PEER_LEFT', cid, name, reason, msg }); },
     pushRecords,
     activeId: () => active ? active.id : null,
     discover,

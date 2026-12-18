@@ -44,9 +44,13 @@ let hc = rd('hub/hub-controller.js');
 hc = hc.replace(/(LOCAL_VER = [^;]*')v[\d.]+(')/, `$1${NEW}$2`).replace(/(AUTO-UPDATE CHECKER \()v[\d.]+(\))/, `$1${NEW}$2`);
 wr('hub/hub-controller.js', hc);
 // index.html : toutes les mentions de la version courante
-let ix = rd('index.html');
-ix = ix.replace(new RegExp(esc(OLD) + '(?![\\d])', 'g'), NEW).replace(new RegExp('\\?v=' + esc(oldN) + '(?![\\d])', 'g'), '?v=' + newN);
-wr('index.html', ix);
+// (v1) + pages des jeux du cœur (CS:Source, Fall Guys) qui affichent la version et chargent leurs scripts avec ?v=
+for (const f of ['index.html', 'games/cs-source/index.html', 'games/fall-guys/index.html']) {
+  if (!fs.existsSync(path.join(ROOT, f))) continue;
+  let ix = rd(f);
+  ix = ix.replace(new RegExp(esc(OLD) + '(?![\\d])', 'g'), NEW).replace(new RegExp('\\?v=' + esc(oldN) + '(?![\\d])', 'g'), '?v=' + newN);
+  wr(f, ix);
+}
 // version.json
 vj.version = NEW; vj.date = iso; vj.title = TITLE; vj.notes = NOTES.length ? NOTES : [TITLE];
 wr('version.json', JSON.stringify(vj, null, 2) + '\n');

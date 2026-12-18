@@ -2,7 +2,7 @@
 'use strict';
 
 // Incrémenté à chaque modification du jeu !
-const GAME_VERSION = 'v28.19';
+const GAME_VERSION = 'v1.0';
 
 /* ============================================================================
    1. MATH UTILITIES (Vec3 & Mat4)
@@ -6275,7 +6275,7 @@ const game = {
   bannerTimer: 0,
 };
 
-// (v29) Pseudo & équipe préférée appartiennent au cœur (window.BILIBA_ME) : partagés avec le hub et les autres jeux.
+// (v1) Pseudo & équipe préférée appartiennent au cœur (window.BILIBA_ME) : partagés avec le hub et les autres jeux.
 Object.defineProperty(game, 'playerName', { get: () => window.BILIBA_ME.name, set: (v) => { window.BILIBA_ME.name = v; }, enumerable: true, configurable: true });
 Object.defineProperty(game, 'joinTeamPref', { get: () => window.BILIBA_ME.teamPref, set: (v) => { window.BILIBA_ME.teamPref = v; }, enumerable: true, configurable: true });
 
@@ -13331,7 +13331,7 @@ function autoQualityGuard(rawDt) {
 }
 
 // Multi-Game Hub Bridge for Counter-Strike: Source + Unified Accounts + Unified P2P Party (v18.0)
-/* (v29) window.CS_BRIDGE déplacé dans core/api.js (alias de window.BILIBA_CORE). */
+/* (v1) window.CS_BRIDGE déplacé dans core/api.js (alias de window.BILIBA_CORE). */
 const _csHubBtn1 = document.getElementById('csBackToHubBtn');
 if (_csHubBtn1) _csHubBtn1.onclick = () => { if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true); };
 const _csHubBtn2 = document.getElementById('pauseBackToHubBtn');

@@ -1,12 +1,13 @@
 {
-  "version": "v28.19",
+  "version": "v1.0",
   "date": "2026-12-18",
-  "title": "Travail à plusieurs IA sans rien casser : jeux plugins games/ et garde-fou automatique",
+  "title": "Grande réorganisation : salon multi et comptes indépendants, tous les jeux dans games/",
   "notes": [
-    "Nouveau jeu = un dossier games/<id>/ découvert automatiquement par le hub, sans toucher au cœur",
-    "Contrôle automatique des PR (Biliba Guard) contre les réécritures depuis une ancienne copie",
-    "Outil de changement de version en une commande"
+    "Salon multi et comptes indépendants (dossier core/)",
+    "Tous les jeux rangés dans games/<id>/, y compris CS:Source",
+    "SDK des jeux étendu : défis, records cloud, records mondiaux, stockage, compte",
+    "Mêmes sauvegardes, records, défis et badges qu'avant"
   ],
-  "downloadUrl": "https://loubafritz.github.io/biliba/",
-  "playUrl": "https://loubafritz.github.io/biliba/"
+  "downloadUrl": "https://loubafritz.github.io/biliba-game/",
+  "playUrl": "https://loubafritz.github.io/biliba-game/"
 }

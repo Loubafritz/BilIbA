@@ -14,3 +14,11 @@ node tools/e2e/run.js all --games=plugin:kofi-rythmique,plugin:cs-source
 - Three.js (CDN) est servi depuis une copie locale si le CDN est inaccessible
   (`/tmp/tools/vendor`, voir `harness.js`).
 - Le site n'en dépend pas : ce dossier n'est jamais chargé par le hub.
+- Le test crée un compte de test **local** (la politique du site peut exiger un compte pour jouer).
+- Chaque jeu multi a un « pilote » (`DRIVERS` dans `run.js`) qui lance une vraie partie côté hôte :
+  le test exige alors des **états de jeu dans les deux sens**, puis vérifie qu'en revenant au
+  menu le jeu a tout rendu au cœur (crochets du salon, DOM inscrit).
+- Fall Guys (réservé admin) : refus pour un joueur normal, puis ouverture avec le rôle admin
+  donné **localement** au compte de test le temps du test.
+- Prérequis : Playwright (`require('playwright')`) et, sans accès aux CDN, les paquets `three`
+  r128 / 0.149 dans `/tmp/tools/vendor` (voir `harness.js`).

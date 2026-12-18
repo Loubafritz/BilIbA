@@ -293,7 +293,7 @@ const BILIBA_CORE = {
       players
     };
   },
-  // (v29) Salon vu par un jeu : vrais identifiants (cid) des joueurs + infos du compte.
+  // (v1) Salon vu par un jeu : vrais identifiants (cid) des joueurs + infos du compte.
   getGamePartyPayload() {
     const p = this.getPartyState();
     const myNick = this.getNick();
@@ -309,7 +309,7 @@ const BILIBA_CORE = {
       players: (p.players || []).map(pl => ({ cid: pl.cid || (pl.isHost ? 'HOST' : ''), name: fmt(pl.name || 'Joueur'), isHost: !!pl.isHost }))
     };
   },
-  // (v29) Infos du joueur pour les jeux : pseudo, compte, rang, badge, skin préféré.
+  // (v1) Infos du joueur pour les jeux : pseudo, compte, rang, badge, skin préféré.
   getPlayerInfo() {
     const act = ACCOUNTS.getActive();
     let skin = 'kofi';
@@ -319,7 +319,7 @@ const BILIBA_CORE = {
     return { name: act.name, key: act.key, isGuest: false, isAdmin: ACCOUNTS.isAdmin(act), elo: Math.round(act.elo || 920), rank: { tag: r.tag, name: r.name }, badge: String(act.badge || '').slice(0, 24), skin };
   },
   setPreferredSkin(skin) { try { localStorage.setItem('biliba_skin_v1', String(skin || '').slice(0, 24)); } catch (_) {} },
-  // (v29) Défis, records & progression pour les jeux (SDK : BILIBA.challenge / submitRecord)
+  // (v1) Défis, records & progression pour les jeux (SDK : BILIBA.challenge / submitRecord)
   bumpChallenge(id, n = 1) { return window.CHALLENGES ? window.CHALLENGES.bump(String(id), n) : null; },
   submitPluginRecord(gid, board, value, opts) { return ACCOUNTS.submitPluginRecord(gid, board, value, opts || {}); },
   addFgProgress(isCrown) { ACCOUNTS.addFgProgress(!!isCrown); },
@@ -346,6 +346,7 @@ const BILIBA_CORE = {
       if (!r || typeof r !== 'object') continue;
       const code = String(r.code || k).trim();
       if (!/^[0-9]{3,6}$/.test(code)) continue;
+      if ((r.site || '') !== (window.BILIBA_SITE || '')) continue; // salon d'un autre site (ancien Biliba) : ni affiché, ni nettoyé
       const upd = Number(r.updatedAt || r.createdAt || 0);
       let sn = PUB_ROOM_SEEN[code];
       if (!sn || sn.upd !== upd) { sn = PUB_ROOM_SEEN[code] = { upd, at: now, pruned: false }; }
@@ -404,7 +405,7 @@ const BILIBA_CORE = {
   sendToPeerEvent(cid, ev) {
     if (NET.role === 'HOST') NET.sendEventTo(cid, ev);
   },
-  /* ---- (v29) UN SEUL CANAL RÉSEAU pour tous les jeux (celui des plugins) ----
+  /* ---- (v1) UN SEUL CANAL RÉSEAU pour tous les jeux (celui des plugins) ----
      états / entrées : { _bg: <id du jeu>, d: <données> }
      événements      : { type: 'BG_EVENT', gid: <id du jeu>, ev: <données> }
      Les anciens noms (broadcastTtState, sendPcInputToHost…) restent en alias. */
@@ -453,7 +454,7 @@ const BILIBA_CORE = {
   }
 };
 
-// Anciens noms de transport (avant v29), gardés en alias : ils passent par le canal générique.
+// Anciens noms de transport (avant v1), gardés en alias : ils passent par le canal générique.
 const LEGACY_GID = { Fg: 'fall-guys', Tt: 'turbo-tacot', Bp: 'bouee-prout', Rb: 'roule-boule', Gm: 'guimauves', Pc: 'panique-cuisine', Kr: 'kofi-rythmique' };
 for (const [k, gid] of Object.entries(LEGACY_GID)) {
   BILIBA_CORE['broadcast' + k + 'State'] = function (obj) { this.broadcastGameState(gid, obj); };
