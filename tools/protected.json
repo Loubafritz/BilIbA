@@ -1,5 +1,5 @@
 {
-  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Depuis la v1, tous les jeux (Breachline compris) sont dans games/<id>/ : ils sont listés ici (requiredFiles) et dans games/index.json. Plus aucun jeu à la racine.",
+  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Depuis la v1, tous les jeux sont dans games/<id>/ : ils sont listés ici (requiredFiles) et dans games/index.json. Plus aucun jeu à la racine.",
   "coreFiles": [
     "index.html",
     "hub/hub-controller.js",
@@ -20,7 +20,6 @@
     "hub/game-plugins.js",
     "hub/style.css",
     "games/cs-source/cs-engine.js",
-    "games/breachline/index.html",
     "games/_sdk/biliba-game.js",
     "games/_template/game.json",
     "games/_template/index.html",
@@ -46,11 +45,8 @@
     "games/cs-source/game.json",
     "games/cs-source/cs-core-bridge.js",
     "games/cs-source/cs.css",
-    "games/fall-guys/index.html",
-    "games/fall-guys/game.json",
-    "games/fall-guys/fall-guys.js",
-    "games/fall-guys/fg-bridge.js",
-    "games/breachline/game.json"
+    "games/blastouf/index.html",
+    "games/blastouf/game.json"
   ],
   "requiredMarkers": {
     "index.html": [
@@ -104,17 +100,10 @@
       "\"panique-cuisine\"",
       "\"kofi-rythmique\"",
       "\"cs-source\"",
-      "\"fall-guys\"",
-      "\"breachline\""
+      "\"blastouf\""
     ],
     "games/cs-source/cs-engine.js": [
       "const GAME_VERSION = "
-    ],
-    "games/fall-guys/game.json": [
-      "\"adminOnly\": true"
-    ],
-    "games/breachline/game.json": [
-      "\"direct\": true"
     ]
   }
 }
