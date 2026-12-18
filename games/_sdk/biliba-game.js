@@ -9,6 +9,10 @@
                                            players:[{cid,name,isHost}], account }
      BILIBA.party                dernier état du salon reçu
      BILIBA.isHost() / isClient() / isSolo()
+     BILIBA.isSpectator()        vrai si on REGARDE la partie (party.spectator) : le jeu tourne comme un
+                                 CLIENT dont myCid = le joueur regardé (sa caméra, son écran) ; le hub
+                                 ignore tout ce qu'un spectateur envoie. Rien à coder pour que ça marche,
+                                 mais un jeu peut masquer ses commandes tactiles si isSpectator().
      BILIBA.sendState(obj)       HÔTE → tous les clients (≈ 10–20 fois/s max)
      BILIBA.sendInput(obj)       CLIENT → hôte
      BILIBA.sendEvent(obj)       HÔTE → tous, ou CLIENT → hôte (messages ponctuels, fiables)
@@ -73,6 +77,7 @@
     isHost: () => api.party.role === 'HOST',
     isClient: () => api.party.role === 'CLIENT',
     isSolo: () => api.party.role !== 'HOST' && api.party.role !== 'CLIENT',
+    isSpectator: () => !!api.party.spectator,
     sendState(state) { if (api.isHost()) send({ type: 'BG_STATE', state }); },
     sendInput(input) { if (api.isClient()) send({ type: 'BG_INPUT', input }); },
     sendEvent(ev, opt) { if (!api.isSolo()) send(Object.assign({ type: 'BG_EVENT', ev }, opt && opt.to ? { to: opt.to } : {}, opt && opt.exclude ? { exclude: opt.exclude } : {})); },
@@ -99,7 +104,7 @@
       case 'BG_PARTY_STATE': {
         const p = d.party || {};
         api.account = Object.assign({}, GUEST, p.account || {});
-        api.party = { role: p.role || 'SOLO', myCid: p.myCid || 'solo', myNick: p.myNick || 'Joueur', roomCode: p.roomCode, account: api.account, players: Array.isArray(p.players) && p.players.length ? p.players : [{ cid: p.myCid || 'solo', name: p.myNick || 'Joueur', isHost: true }] };
+        api.party = { role: p.role || 'SOLO', myCid: p.myCid || 'solo', myNick: p.myNick || 'Joueur', roomCode: p.roomCode, account: api.account, spectator: !!p.spectator, players: Array.isArray(p.players) && p.players.length ? p.players : [{ cid: p.myCid || 'solo', name: p.myNick || 'Joueur', isHost: true }] };
         api.partyReceived = true;
         emit('party', api.party); break;
       }

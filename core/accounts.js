@@ -695,6 +695,9 @@ const ACCOUNTS = {
       inRoom: (typeof NET !== 'undefined' && NET.role !== 'SOLO'),
       // (v1.3) code du salon s'il est PUBLIC (bouton « Rejoindre » de la liste d'amis) ; jamais un salon privé.
       room: (typeof NET !== 'undefined' && NET.role !== 'SOLO' && NET.isPublic && NET.roomCode) ? String(NET.roomCode) : '',
+      // (v1.4) ma place dans ce salon (pour « 👁️ Regarder »), et si je suis moi-même spectateur
+      rc: (typeof NET !== 'undefined' && NET.isPublic && NET.role === 'HOST') ? 'HOST' : ((typeof NET !== 'undefined' && NET.isPublic && NET.role === 'CLIENT') ? String(NET.clientCid || '') : ''),
+      spec: !!(typeof NET !== 'undefined' && NET.role === 'CLIENT' && NET.spectating),
       updatedAt: now
     };
     this.onlineUsers[this._presenceId] = payload;

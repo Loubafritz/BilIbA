@@ -39,6 +39,12 @@ leur jeu en même temps sans jamais se marcher dessus.
    - `order` (facultatif) : place dans le menu (CS 5, Roulé-Boulé 10… ; défaut 100).
    - `adminOnly: true` (facultatif) : jeu réservé aux administrateurs (ex. `fall-guys`).
    - `direct: true` (facultatif) : jeu autonome qui a son propre réseau ; le menu ouvre simplement sa page au lieu de le charger dans le salon (ex. `breachline`).
+   - `spectate: false` (facultatif) : interdit le bouton « 👁️ Regarder » pour ce jeu (ex. `cs-source`).
+     Par défaut, tout jeu multijoueur peut être regardé **sans rien coder** : le spectateur reçoit
+     les états de l'hôte comme un client, avec `myCid` = le joueur regardé, et tout ce qu'il envoie
+     est ignoré. `BILIBA.isSpectator()` permet de masquer des commandes à l'écran si besoin.
+     Conseil : que l'hôte envoie l'état complet de la partie dans `sendState` (pas seulement ce qui
+     change), pour qu'un spectateur qui arrive en cours de route voie tout de suite la partie.
    - `challenges` (facultatif) : défis du jour propres au jeu,
      `[{ "id": "5_etoiles", "title": "⭐ 5 étoiles", "desc": "…", "target": 5, "badge": "⭐ Étoilé" }]`
      (l'id devient `mon-jeu:5_etoiles` ; le jeu le fait avancer avec `BILIBA.challenge('5_etoiles', 1)`).

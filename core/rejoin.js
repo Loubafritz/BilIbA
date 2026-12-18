@@ -23,6 +23,7 @@ const REJOIN = {
     try {
       if (typeof NET === 'undefined' || NET.role === 'SOLO' || !validCode(NET.roomCode)) { sessionStorage.removeItem(KEY); return; }
       if (NET.role === 'CLIENT' && !NET.connected) return; // pas encore entré : rien à reprendre
+      if (NET.spectating) { sessionStorage.removeItem(KEY); return; } // (v1.4) spectateur : pas de retour auto
       sessionStorage.setItem(KEY, JSON.stringify({ role: NET.role, code: String(NET.roomCode), isPublic: !!NET.isPublic, t: Date.now() }));
     } catch (_) {}
   },

@@ -28,6 +28,7 @@ function renderHostLobby() { if (NET.hooks.renderLobby) { try { NET.hooks.render
    16A. MULTIPLAYER DIRECT P2P WEBRTC ENGINE (4-Digit Short Code + Up to 5 Players)
 ============================================================================ */
 const MAX_HUMAN_PLAYERS = 8;
+const MAX_SPECTATORS = 6; // (v1.4) spectateurs en plus des joueurs
 const SIGNAL_BASE = 'https://ntfy.sh';
 const PUB_ROOM_SEEN = {};
 
@@ -552,6 +553,10 @@ const NET = {
   snapAcc: 0,
   pingAcc: 0,
   clientLobbyPlayers: [],
+  // (v1.4) Spectateur : { cid, name } du joueur regardé quand je rejoins un salon pour regarder.
+  spectating: null,
+  _bgReplay: [], // (v1.4) hôte : derniers événements du jeu en cours, rejoués aux spectateurs
+  isSpectatorPeer(p) { return !!(p && p.spectator); },
 
   notifyLeaveEverywhere(name, reason = 'left') {
     const cleanName = String(name || 'Un joueur').slice(0, 20);
@@ -921,6 +926,8 @@ const NET = {
     this.role = 'SOLO';
     this.transport = 'P2P';
     this.clientLobbyPlayers = [];
+    this.spectating = null;
+    this._bgReplay = [];
     netBadgeEl().style.display = 'none';
     if (window.ARCADE_HUB) window.ARCADE_HUB.refreshPartyUI();
   },
@@ -942,9 +949,29 @@ const NET = {
     return new RTCPeerConnection(cfg);
   },
 
+  getSpectatorCount() {
+    let n = 0;
+    for (const p of this.peers.values()) if (p.connected && p.spectator) n++;
+    return n;
+  },
+  // (v1.4) Hôte : un spectateur arrive → jeu en cours + derniers événements de la partie.
+  sendSpectatorCatchUp(peer) {
+    const g = window.ACTIVE_GAME || 'hub';
+    if (g === 'hub') return;
+    this.sendEventTo(peer.cid, { type: 'HUB_LAUNCH', game: g, spectate: true });
+    const list = (this._bgReplay || []).filter(x => x.gid === String(g).replace(/^plugin:/, ''));
+    for (const x of list) this.sendEventTo(peer.cid, x.msg);
+  },
+  recordReplay(msg) {
+    if (!msg || msg.type !== 'BG_EVENT') return;
+    if (!this._bgReplay) this._bgReplay = [];
+    this._bgReplay.push({ gid: String(msg.gid || ''), msg });
+    if (this._bgReplay.length > 80) this._bgReplay.splice(0, this._bgReplay.length - 80);
+  },
+
   getHumanCount() {
     let n = 1;
-    for (const p of this.peers.values()) if (p.connected) n++;
+    for (const p of this.peers.values()) if (p.connected && !p.spectator) n++;
     return n;
   },
 
@@ -1079,12 +1106,13 @@ const NET = {
         if (hs) { hs.textContent = warnMsg; hs.className = 'hub-status-msg err'; }
         return;
       }
-      if (this.getHumanCount() >= MAX_HUMAN_PLAYERS) {
+      if (msg.spec ? this.getSpectatorCount() >= MAX_SPECTATORS : this.getHumanCount() >= MAX_HUMAN_PLAYERS) {
         sigPost(`cs2d2_rm_${this.roomCode}_${msg.cid}`, { type: 'FULL' }).catch(() => {});
         return;
       }
       if (this.peers.has(msg.cid)) return;
       const peer = this.createHostPeer(msg.cid, (msg.name || 'Joueur').slice(0, 16), msg.team || 'AUTO', true);
+      peer.spectator = !!msg.spec;
       try {
         const offer = await peer.pc.createOffer();
         await peer.pc.setLocalDescription(offer);
@@ -1128,7 +1156,7 @@ const NET = {
         return;
       }
       let peer = this.peers.get(msg.cid);
-      if (!peer && this.getHumanCount() >= MAX_HUMAN_PLAYERS) {
+      if (!peer && (msg.spec ? this.getSpectatorCount() >= MAX_SPECTATORS : this.getHumanCount() >= MAX_HUMAN_PLAYERS)) {
         sigPost(`cs2d2_rm_${this.roomCode}_${msg.cid}`, { type: 'FULL' }).catch(() => {});
         return;
       }
@@ -1165,6 +1193,7 @@ const NET = {
         peer.pc = null; peer.dcState = null; peer.dcEvents = null;
       }
       const wasConnected = !!peer.connected;
+      if (msg.spec) peer.spectator = true;
       peer.transport = 'RELAY';
       peer.dcEvents = makeRelayEventSender(rb + '/h2c/' + encodeURIComponent(msg.cid) + '.json');
       peer.connected = true;
@@ -1179,7 +1208,8 @@ const NET = {
       this.updateHostNetBadge();
       renderHostLobby();
       this.broadcastLobbyState();
-      if (!wasConnected) {
+      if (!wasConnected && peer.spectator) showGlobalNetToast(`👁️ ${peer.name} regarde la partie.`, 'ok');
+      else if (!wasConnected) {
         setStatus('hostStatus', `${peer.name} a rejoint le salon via Relais Cloud (${this.getHumanCount()}/${MAX_HUMAN_PLAYERS}) ! Cliquez sur « Lancer le Match » quand tout le monde est prêt.`, 'ok');
         showGlobalNetToast(`☁️ ${peer.name} a rejoint le salon (Relais Cloud) !`, 'ok');
       }
@@ -1209,14 +1239,16 @@ const NET = {
     peer.connected = false;
     const pName = (peer.name || 'Joueur').slice(0, 16);
     const cid = peer.cid;
-    if (this.hooks.onPeerRemoved) this.hooks.onPeerRemoved(peer);
+    if (this.hooks.onPeerRemoved && !peer.spectator) this.hooks.onPeerRemoved(peer);
     this.peers.delete(cid);
     try { if (peer.pc) { peer.pc.onconnectionstatechange = null; peer.pc.oniceconnectionstatechange = null; } } catch (_) {}
     try { if (peer.dcEvents) { peer.dcEvents.onopen = null; peer.dcEvents.onclose = null; peer.dcEvents.close(); } } catch (_) {}
     try { if (peer.dcState) { peer.dcState.onclose = null; peer.dcState.close(); } } catch (_) {}
     try { if (peer.pc) peer.pc.close(); } catch (_) {}
 
-    if (wasConnected) {
+    if (wasConnected && peer.spectator) {
+      showGlobalNetToast(`👁️ ${pName} ne regarde plus la partie.`, 'ok');
+    } else if (wasConnected) {
       const msg = reason === 'kicked' ? `👢 ${pName} a été expulsé du salon.` : `🚪 ${pName} a quitté la partie !`;
       this.broadcastEvent({ type: 'PEER_LEFT', cid, name: pName, reason });
       if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onPeerLeft(cid, pName, reason, msg);
@@ -1282,8 +1314,11 @@ const NET = {
       this.updateHostNetBadge();
       renderHostLobby();
       this.broadcastLobbyState();
-      setStatus('hostStatus', `${peer.name} a rejoint le salon (${this.getHumanCount()}/${MAX_HUMAN_PLAYERS}) ! Cliquez sur « Lancer le Match » quand tout le monde est prêt.`, 'ok');
-      showGlobalNetToast(`✅ ${peer.name} a rejoint le salon !`, 'ok');
+      if (peer.spectator) { showGlobalNetToast(`👁️ ${peer.name} regarde la partie.`, 'ok'); }
+      else {
+        setStatus('hostStatus', `${peer.name} a rejoint le salon (${this.getHumanCount()}/${MAX_HUMAN_PLAYERS}) ! Cliquez sur « Lancer le Match » quand tout le monde est prêt.`, 'ok');
+        showGlobalNetToast(`✅ ${peer.name} a rejoint le salon !`, 'ok');
+      }
       if (window.ARCADE_HUB) window.ARCADE_HUB.refreshPartyUI();
     };
     dcEvents.onclose = () => {
@@ -1328,7 +1363,7 @@ const NET = {
     const acc = (typeof ACCOUNTS !== 'undefined' && ACCOUNTS.getActive) ? ACCOUNTS.getActive() : null;
     const out = [{ cid: 'HOST', name: (BILIBA_ME.name || 'Hôte').slice(0, 16), team: 'CT', isHost: true, elo: acc ? acc.elo : null, ready: true }];
     for (const p of this.peers.values()) {
-      if (!p.connected) continue;
+      if (!p.connected || p.spectator) continue;
       out.push({ cid: p.cid, name: p.name || 'Joueur', team: p.teamPref || 'AUTO', isHost: false, elo: (p.profile && p.profile.elo) || null, ready: !!p.ready });
     }
     return out;
@@ -1388,7 +1423,8 @@ const NET = {
       hs.className = 'hub-status-msg ok';
     }
     this._ensureKeepalive();
-    this.sendEvent({ type: 'HELLO', ver: GAME_VERSION, name: BILIBA_ME.name || 'Invité', team: BILIBA_ME.teamPref || 'AUTO', profile: ACCOUNTS.getPublicProfile() });
+    this.sendEvent(Object.assign({ type: 'HELLO', ver: GAME_VERSION, name: BILIBA_ME.name || 'Invité', team: BILIBA_ME.teamPref || 'AUTO', profile: ACCOUNTS.getPublicProfile() },
+      this.spectating ? { spec: true, specCid: this.spectating.cid || '' } : {}));
     if (window.ARCADE_HUB) window.ARCADE_HUB.refreshPartyUI();
   },
 
@@ -1432,6 +1468,7 @@ const NET = {
       cid: this.clientCid,
       name: (BILIBA_ME.name || 'Invité').slice(0, 16),
       team: BILIBA_ME.teamPref || 'AUTO',
+      spec: !!this.spectating,
       ver: GAME_VERSION
     }).catch(() => {});
 
@@ -1447,7 +1484,7 @@ const NET = {
   },
 
   // --- CLIENT: JOIN BY 4-DIGIT SHORT CODE (+ OPTIONAL PRIVATE PASSWORD) ---
-  joinShortRoom(rawCode, rawPass = '') {
+  joinShortRoom(rawCode, rawPass = '', spectate = null) {
     const code = (rawCode || '').trim().replace(/[^0-9A-Za-z]/g, '');
     if (code.length < 3) {
       setStatus('joinStatus', 'Entrez un code de salle valide (4 chiffres).', 'err');
@@ -1458,6 +1495,7 @@ const NET = {
     this.transport = 'P2P';
     this.roomCode = code;
     this.clientReady = false;
+    this.spectating = (spectate && typeof spectate === 'object') ? { cid: String(spectate.cid || ''), name: String(spectate.name || '').slice(0, 18) } : null;
     this.clientCid = 'c' + Math.random().toString(36).slice(2, 8);
     const hostTopic = `cs2d2_rm_${code}`;
     const myTopic = `${hostTopic}_${this.clientCid}`;
@@ -1559,6 +1597,7 @@ const NET = {
             name: (BILIBA_ME.name || 'Invité').slice(0, 16),
             team: BILIBA_ME.teamPref || 'AUTO',
             pass: (rawPass || '').trim(),
+            spec: !!this.spectating,
             ver: GAME_VERSION
           }).catch(() => {
             clearTimeout(timeout);
@@ -1650,6 +1689,7 @@ const NET = {
   onHostStateMsg(peer, raw) {
     this.stats['stateIn']++;
     let d; try { d = JSON.parse(raw); } catch (_) { return; }
+    if (peer.spectator) return; // (v1.4) un spectateur regarde : ses entrées sont ignorées
     if (d && d._bg) { // canal générique : TOUS les jeux (games/<id>/, Fall Guys…)
       if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onHostInput(peer.cid, d);
       return;
@@ -1667,6 +1707,7 @@ const NET = {
       return;
     }
     if (ev.type === 'BG_EVENT') {
+      if (peer.spectator) return; // (v1.4) un spectateur n'agit pas sur la partie
       if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onHostEvent(peer.cid, ev);
       return;
     }
@@ -1704,6 +1745,16 @@ const NET = {
           setTimeout(() => { try { peer.dc && peer.dc.close(); peer.pc && peer.pc.close(); } catch (_) {} }, 250);
           return;
         }
+      }
+      if (ev.spec) {
+        // (v1.4) Spectateur : pas un joueur. On lui dit quel jeu tourne et on rejoue les derniers
+        // événements de la partie (carte, manche…) pour qu'il voie la même chose que les joueurs.
+        peer.spectator = true;
+        peer.specCid = String(ev.specCid || '').slice(0, 24);
+        this.syncMyProfile();
+        this.sendSpectatorCatchUp(peer);
+        if (window.ARCADE_HUB) window.ARCADE_HUB.refreshPartyUI();
+        return;
       }
       renderHostLobby();
       this.broadcastLobbyState();
