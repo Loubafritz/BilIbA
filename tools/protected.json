@@ -5,7 +5,7 @@
     "hub/hub-controller.js",
     "hub/game-plugins.js",
     "hub/style.css",
-    "cs-source/cs-engine.js",
+    "games/cs-source/cs-engine.js",
     "README.md",
     "core/version.js",
     "core/accounts.js",
@@ -19,7 +19,7 @@
     "hub/hub-controller.js",
     "hub/game-plugins.js",
     "hub/style.css",
-    "cs-source/cs-engine.js",
+    "games/cs-source/cs-engine.js",
     "roule-boule/hub.html",
     "roule-boule/index.html",
     "guimauves/hub.html",
@@ -49,13 +49,16 @@
     "games/kofi-rythmique/index.html",
     "games/kofi-rythmique/game.json",
     "games/_sdk/biliba-legacy.js",
-    "games/index.json"
+    "games/index.json",
+    "games/cs-source/index.html",
+    "games/cs-source/game.json",
+    "games/cs-source/cs-core-bridge.js",
+    "games/cs-source/cs.css"
   ],
   "requiredMarkers": {
     "index.html": [
       "id=\"gameHub\"",
       "id=\"fgRoot\"",
-      "<script src=\"cs-source/cs-engine.js",
       "<script src=\"hub/hub-controller.js",
       "<script src=\"hub/game-plugins.js",
       "<script src=\"core/net.js",
@@ -65,15 +68,10 @@
     "hub/hub-controller.js": [
       "__HUB_LOCK_CFG_START__",
       "__HUB_LOCK_CFG_END__",
-      "\"id\":\"cs\"",
       "\"id\":\"bl\"",
       "\"id\":\"fg\"",
       "const HUB_UPDATER = ",
       "registerGame",
-      "BILIBA_PLUGINS"
-    ],
-    "cs-source/cs-engine.js": [
-      "const GAME_VERSION = ",
       "BILIBA_PLUGINS"
     ],
     "core/net.js": [
@@ -110,7 +108,11 @@
       "\"roule-boule\"",
       "\"guimauves\"",
       "\"panique-cuisine\"",
-      "\"kofi-rythmique\""
+      "\"kofi-rythmique\"",
+      "\"cs-source\""
+    ],
+    "games/cs-source/cs-engine.js": [
+      "const GAME_VERSION = "
     ]
   }
 }

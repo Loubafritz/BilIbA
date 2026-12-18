@@ -38,6 +38,7 @@
      BILIBA.toast(msg)           petit message du hub
      BILIBA.setSummary(texte)    résumé affiché sous le jeu dans le menu (ex. « 🏆 3 records »)
      BILIBA.returnToHub()        revient au menu Biliba
+     BILIBA.onLeave(fn)          fn() juste avant que le jeu soit fermé (sauvegarde, nettoyage)
    Règle : l'HÔTE fait autorité (il calcule la partie), les CLIENTS envoient leurs entrées.
    ========================================================================= */
 (function () {
@@ -110,6 +111,11 @@
       case 'BG_RECORDS': api.worldRecords = Object.assign({}, d.records || {}, { plugin: d.plugin || {} }); emit('records', api.worldRecords); break;
     }
   });
+  // Départ du jeu (retour au menu, fermeture) : le hub appelle __bilibaLeave avant de retirer l'iframe.
+  const leaveFns = [];
+  api.onLeave = fn => { if (typeof fn === 'function') leaveFns.push(fn); return api; };
+  window.__bilibaLeave = () => { for (const f of leaveFns.splice(0)) { try { f(); } catch (e) { console.error(e); } } };
+  window.addEventListener('pagehide', window.__bilibaLeave);
   window.BILIBA = api;
   if (inHub) send({ type: 'BG_READY' });
 })();

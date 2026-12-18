@@ -13413,7 +13413,7 @@ window.BILIBA_CORE.registerGameHooks('cs', {
 FORGE.loadFromStorage();
 loadSettings();
 syncSettingsUI();
-PROFILE_AUTO_SYNC.init();
+PROFILE_AUTO_SYNC.updateUI(); // (v1) PROFILE_AUTO_SYNC.init() est lancé par le cœur (core/api.js)
 conLog(`Counter-Strike: Source WebGL ${GAME_VERSION} Ultimate HD — BilIbA Multi-Jeux (CS:Source + Fall Guys 3D), Forge 3D & Spectateur Pro ! Tapez "help".`, 'ok');
 game.map = buildMapById(game.mapId);
 game.renderer = new WebGLRenderer(DOM.canvas, game.map);

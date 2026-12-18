@@ -141,9 +141,9 @@ const PROFILE_AUTO_SYNC = {
   },
 
   updateUI(extraMsg = '') {
-    const stEl = document.getElementById('profAutoStatus');
-    const linkBtn = document.getElementById('profAutoLinkBtn');
-    const unlinkBtn = document.getElementById('profAutoUnlinkBtn');
+    const stEl = BILIBA_UI.byId('profAutoStatus');
+    const linkBtn = BILIBA_UI.byId('profAutoLinkBtn');
+    const unlinkBtn = BILIBA_UI.byId('profAutoUnlinkBtn');
     if (!stEl || !linkBtn) return;
     if (this.handle) {
       const tStr = this.lastSavedAt ? ` (sauvé à ${this.lastSavedAt})` : '';
@@ -562,12 +562,12 @@ const ACCOUNTS = {
   },
   showBanAlert(kind, title, desc, reasonText = '') {
     try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) {}
-    const ov = document.getElementById('hubBannedOverlay');
+    const ov = BILIBA_UI.byId('hubBannedOverlay');
     if (ov) {
-      const ico = document.getElementById('hubBanIco');
-      const ttl = document.getElementById('hubBanTitle');
-      const dsc = document.getElementById('hubBanDesc');
-      const rsn = document.getElementById('hubBanReasonBox');
+      const ico = BILIBA_UI.byId('hubBanIco');
+      const ttl = BILIBA_UI.byId('hubBanTitle');
+      const dsc = BILIBA_UI.byId('hubBanDesc');
+      const rsn = BILIBA_UI.byId('hubBanReasonBox');
       if (ico) ico.textContent = kind === 'delete' ? '🗑️' : '🚫';
       if (ttl) ttl.textContent = title || 'Compte banni';
       if (dsc) dsc.textContent = desc || '';
@@ -926,6 +926,15 @@ const ACCOUNTS = {
   },
 
   loadDB() {
+    // Le cœur charge la base au démarrage (core/api.js). Un jeu qui la redemande
+    // (CS:Source à son ouverture) ne fait que réappliquer ses réglages et réafficher.
+    if (this._dbLoaded) {
+      const a = this.getActive();
+      if (a) applySettingsObj(a.settings, false);
+      this.renderAll();
+      return;
+    }
+    this._dbLoaded = true;
     try {
       const raw = localStorage.getItem(ACCOUNTS_DB_KEY);
       if (raw) {
@@ -946,7 +955,7 @@ const ACCOUNTS = {
     if (act) {
       applySettingsObj(act.settings, false);
       BILIBA_ME.name = act.name;
-      const ni = document.getElementById('nickInput');
+      const ni = BILIBA_UI.byId('nickInput');
       if (ni) ni.value = act.name;
     }
     this.renderAll();
@@ -1073,13 +1082,13 @@ const ACCOUNTS = {
   },
 
   setAuthMsg(text, cls = '') {
-    const el = document.getElementById('authStatus');
+    const el = BILIBA_UI.byId('authStatus');
     if (el) {
       el.style.display = text ? 'block' : 'none';
       el.textContent = text;
       el.className = 'p2p-status' + (cls ? ' ' + cls : '');
     }
-    const hel = document.getElementById('hubAcctStatus');
+    const hel = BILIBA_UI.byId('hubAcctStatus');
     if (hel) {
       hel.style.display = text ? 'block' : 'none';
       hel.textContent = text;
@@ -1114,7 +1123,7 @@ const ACCOUNTS = {
     const pwdHash = this._hashPwd(pwd, salt);
 
     BILIBA_ME.name = name;
-    const ni = document.getElementById('nickInput'); if (ni) ni.value = name;
+    const ni = BILIBA_UI.byId('nickInput'); if (ni) ni.value = name;
     const acc = {
       id: assignedId,
       key,
@@ -1142,7 +1151,7 @@ const ACCOUNTS = {
     this.db.activeKey = key;
     this.upsertLeaderboard(this.makePublicCard(acc), 'LOCAL');
     this.saveDB();
-    const pi = document.getElementById('authPinInput'); if (pi) pi.value = '';
+    const pi = BILIBA_UI.byId('authPinInput'); if (pi) pi.value = '';
     this.setAuthMsg(
       isFirst
         ? `👑 Compte Fondateur "${name}" créé ! Tu es Administrateur avec la Couronne.`
@@ -1176,11 +1185,11 @@ const ACCOUNTS = {
     acc.lastLoginAt = Date.now();
     applySettingsObj(acc.settings, true);
     BILIBA_ME.name = acc.name;
-    const ni = document.getElementById('nickInput'); if (ni) ni.value = acc.name;
+    const ni = BILIBA_UI.byId('nickInput'); if (ni) ni.value = acc.name;
     syncSettingsUI();
     this.upsertLeaderboard(this.makePublicCard(acc), 'LOCAL');
     this.saveDB();
-    const pi = document.getElementById('authPinInput'); if (pi) pi.value = '';
+    const pi = BILIBA_UI.byId('authPinInput'); if (pi) pi.value = '';
     this.setAuthMsg(this.isAdmin(acc) ? `👑 Connecté en tant qu'Administrateur (${acc.name}) !` : `✅ Connecté : ${acc.name}`, 'ok');
     this.renderAll();
     this.publishPresence(true);
@@ -1193,8 +1202,8 @@ const ACCOUNTS = {
     this.impersonatorKey = null;
     this.db.activeKey = null;
     BILIBA_ME.name = 'Invité';
-    const ni = document.getElementById('nickInput'); if (ni) ni.value = 'Invité';
-    const hni = document.getElementById('hubNickInput'); if (hni) hni.value = 'Invité';
+    const ni = BILIBA_UI.byId('nickInput'); if (ni) ni.value = 'Invité';
+    const hni = BILIBA_UI.byId('hubNickInput'); if (hni) hni.value = 'Invité';
     this.saveDB();
     this.setAuthMsg('Déconnecté. Vous jouez en mode Invité.', '');
     this.renderAll();
@@ -1296,7 +1305,7 @@ const ACCOUNTS = {
     this.db.activeKey = target.key;
     applySettingsObj(target.settings, true);
     BILIBA_ME.name = target.name;
-    const ni = document.getElementById('nickInput'); if (ni) ni.value = target.name;
+    const ni = BILIBA_UI.byId('nickInput'); if (ni) ni.value = target.name;
     syncSettingsUI();
     this.saveDB();
     this.renderAll();
@@ -1313,7 +1322,7 @@ const ACCOUNTS = {
       this.db.activeKey = orig.key;
       applySettingsObj(orig.settings, true);
       BILIBA_ME.name = orig.name;
-      const ni = document.getElementById('nickInput'); if (ni) ni.value = orig.name;
+      const ni = BILIBA_UI.byId('nickInput'); if (ni) ni.value = orig.name;
       syncSettingsUI();
     }
     this.saveDB();
@@ -1735,7 +1744,7 @@ const ACCOUNTS = {
       this.db.activeKey = acc.key;
       applySettingsObj(acc.settings || parsed.settings, true);
       BILIBA_ME.name = acc.name;
-      const ni = document.getElementById('nickInput'); if (ni) ni.value = acc.name;
+      const ni = BILIBA_UI.byId('nickInput'); if (ni) ni.value = acc.name;
       syncSettingsUI();
       this.upsertLeaderboard(this.makePublicCard(acc), 'LOCAL');
       this.saveDB();
@@ -1751,9 +1760,9 @@ const ACCOUNTS = {
 
   renderSidebar() {
     const act = this.getActive();
-    const nm = document.getElementById('sideAcctName');
-    const sb = document.getElementById('sideAcctSub');
-    const rk = document.getElementById('sideAcctRank');
+    const nm = BILIBA_UI.byId('sideAcctName');
+    const sb = BILIBA_UI.byId('sideAcctSub');
+    const rk = BILIBA_UI.byId('sideAcctRank');
     if (!nm || !sb || !rk) return;
     if (act) {
       const r = getRankInfo(act.elo);
@@ -1771,14 +1780,14 @@ const ACCOUNTS = {
 
   renderProfile() {
     const act = this.getActive();
-    const authBox = document.getElementById('authBox');
-    const logBox  = document.getElementById('loggedProfileBox');
+    const authBox = BILIBA_UI.byId('authBox');
+    const logBox  = BILIBA_UI.byId('loggedProfileBox');
     if (!authBox || !logBox) return;
 
     // Quick-fill buttons for existing local accounts on this PC
     const localList = Object.values(this.db.accounts);
-    const qw = document.getElementById('quickAccountsWrap');
-    const ql = document.getElementById('quickAccountsList');
+    const qw = BILIBA_UI.byId('quickAccountsWrap');
+    const ql = BILIBA_UI.byId('quickAccountsList');
     if (qw && ql) {
       qw.style.display = (!act && localList.length > 0) ? 'flex' : 'none';
       ql.innerHTML = localList.map(a => {
@@ -1787,8 +1796,8 @@ const ACCOUNTS = {
       }).join('');
       ql.querySelectorAll('button').forEach(b => {
         b.onclick = () => {
-          document.getElementById('authUserInput').value = b.dataset.user;
-          document.getElementById('authPinInput').focus();
+          BILIBA_UI.byId('authUserInput').value = b.dataset.user;
+          BILIBA_UI.byId('authPinInput').focus();
         };
       });
     }
@@ -1803,16 +1812,16 @@ const ACCOUNTS = {
     const hsPct = st.kills > 0 ? Math.round((st.hs / st.kills) * 100) : 0;
     const wrPct = st.matches > 0 ? Math.round((st.wins / st.matches) * 100) : 0;
 
-    const rb = document.getElementById('profRankBadge');
+    const rb = BILIBA_UI.byId('profRankBadge');
     rb.textContent = r.tag; rb.style.background = r.bg; rb.style.color = r.fg;
-    document.getElementById('profName').textContent = act.name;
-    document.getElementById('profRankTitle').textContent = r.name;
-    document.getElementById('profEloSub').textContent = r.nextMin
+    BILIBA_UI.byId('profName').textContent = act.name;
+    BILIBA_UI.byId('profRankTitle').textContent = r.name;
+    BILIBA_UI.byId('profEloSub').textContent = r.nextMin
       ? `${act.elo} ELO • Prochain rang : ${r.nextName} (${r.nextMin} ELO)`
       : `${act.elo} ELO • Rang Maximum Atteint !`;
-    document.getElementById('profEloFill').style.width = `${r.pct.toFixed(1)}%`;
+    BILIBA_UI.byId('profEloFill').style.width = `${r.pct.toFixed(1)}%`;
 
-    document.getElementById('profStatsGrid').innerHTML = [
+    BILIBA_UI.byId('profStatsGrid').innerHTML = [
       [st.kills, 'Kills'],
       [kd, 'Ratio K/D'],
       [`${hsPct}%`, 'Headshots'],
@@ -1823,7 +1832,7 @@ const ACCOUNTS = {
       [st.defuses, '✂ C4 Désam.'],
     ].map(([v, l]) => `<div class="stat-tile"><div class="stat-tile-val">${v}</div><div class="stat-tile-lbl">${l}</div></div>`).join('');
 
-    const hl = document.getElementById('profHistoryList');
+    const hl = BILIBA_UI.byId('profHistoryList');
     if (!act.history || act.history.length === 0) {
       hl.innerHTML = `<div style="font-size:11.5px;color:#8c9684;padding:4px;">Aucun match classé joué pour l'instant — lancez une partie pour gagner de l'ELO !</div>`;
     } else {
@@ -1838,7 +1847,7 @@ const ACCOUNTS = {
   },
 
   renderLeaderboard() {
-    const tbody = document.getElementById('lbTableBody');
+    const tbody = BILIBA_UI.byId('lbTableBody');
     if (!tbody) return;
     const rows = Object.values(this.db.leaderboard);
     const s = this.lbSort;

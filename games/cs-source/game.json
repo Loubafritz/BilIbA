@@ -1,0 +1,21 @@
+{
+  "id": "cs-source",
+  "name": "Counter-Strike: Source",
+  "short": "CS:Source",
+  "genre": "FPS",
+  "desc": "FPS tactique sur 9 cartes et 8 modes.",
+  "emoji": "🎯",
+  "players": "1–8",
+  "multiplayer": true,
+  "categories": [
+    "p2p",
+    "fps"
+  ],
+  "accent": "#E07A2E",
+  "accentSoft": "#FFF0E3",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 5,
+  "author": "Biliba"
+}

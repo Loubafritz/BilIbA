@@ -179,6 +179,7 @@
   function leave() {
     enterSeq++;
     if (!active) return;
+    try { const w = active.frame && active.frame.contentWindow; if (w && w.__bilibaLeave) w.__bilibaLeave(); } catch (_) {}
     active = null;
     const root = document.getElementById('bgPluginRoot');
     if (root) { root.innerHTML = ''; root.style.display = 'none'; }

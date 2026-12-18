@@ -1,5 +1,5 @@
 {
-  "_doc": "Restructuration déclarée pour UNE PR (lue par tools/biliba-check.js). allowShrink : fichiers du cœur qui rétrécissent parce que du code a été DÉPLACÉ. movedMarkers : marqueurs protégés qui ont changé de fichier (toujours vérifiés, dans le nouveau fichier) ; une cible qui finit par « / » = le jeu est devenu un plugin games/<id>/ (son game.json doit exister). versionReset : nouvelle numérotation. Vide ce fichier ({}) une fois la PR fusionnée.",
+  "_doc": "Restructuration déclarée pour UNE PR (lue par tools/biliba-check.js). allowShrink : fichiers du cœur qui rétrécissent parce que du code a été DÉPLACÉ. movedMarkers : marqueurs protégés qui ont changé de fichier (toujours vérifiés, dans le nouveau fichier) ; une cible qui finit par « / » = le jeu est devenu un plugin games/<id>/ (son game.json doit exister). versionReset : nouvelle numérotation. Vide ce fichier ({}) une fois la PR fusionnée. movedFiles : fichiers déplacés tels quels (ancien chemin → nouveau).",
   "allowShrink": [
     "cs-source/cs-engine.js",
     "hub/hub-controller.js",
@@ -20,7 +20,8 @@
       "id=\"rbRoot\"": "games/roule-boule/",
       "id=\"gmRoot\"": "games/guimauves/",
       "id=\"pcRoot\"": "games/panique-cuisine/",
-      "id=\"krRoot\"": "games/kofi-rythmique/"
+      "id=\"krRoot\"": "games/kofi-rythmique/",
+      "<script src=\"cs-source/cs-engine.js": "games/cs-source/"
     },
     "hub/hub-controller.js": {
       "\"id\":\"tt\"": "games/turbo-tacot/",
@@ -34,7 +35,11 @@
       "const ROULE_BOULE = {": "games/roule-boule/",
       "const GUIMAUVES = {": "games/guimauves/",
       "const PANIQUE_CUISINE = {": "games/panique-cuisine/",
-      "const KOFI_RYTHMIQUE = {": "games/kofi-rythmique/"
+      "const KOFI_RYTHMIQUE = {": "games/kofi-rythmique/",
+      "\"id\":\"cs\"": "games/cs-source/"
     }
+  },
+  "movedFiles": {
+    "cs-source/cs-engine.js": "games/cs-source/cs-engine.js"
   }
 }

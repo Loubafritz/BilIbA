@@ -2,7 +2,7 @@
 /* =========================================================================
    BILIBA — CHANGER LA VERSION PARTOUT EN UNE COMMANDE
      node tools/bump-version.js v28.19 "Titre court de la mise à jour" ["note 1" "note 2" …]
-   Met à jour : cs-engine GAME_VERSION, hub-controller LOCAL_VER (+ commentaire),
+   Met à jour : cs-engine GAME_VERSION (games/cs-source/), hub-controller LOCAL_VER (+ commentaire),
    index.html (toutes les mentions vX.Y et ?v=X.Y), version.json,
    README (titre, « Version actuelle », « Dernière mise à jour ») et ajoute
    une entrée de changelog à compléter.
@@ -35,9 +35,10 @@ if (fs.existsSync(path.join(ROOT, 'core/version.js'))) {
   wr('core/version.js', cv);
 }
 // cs-engine
-let ce = rd('cs-source/cs-engine.js');
+const CE = fs.existsSync(path.join(ROOT, 'games/cs-source/cs-engine.js')) ? 'games/cs-source/cs-engine.js' : 'cs-source/cs-engine.js';
+let ce = rd(CE);
 ce = ce.replace(/const GAME_VERSION = '[^']*';/, `const GAME_VERSION = '${NEW}';`);
-wr('cs-source/cs-engine.js', ce);
+wr(CE, ce);
 // hub-controller
 let hc = rd('hub/hub-controller.js');
 hc = hc.replace(/(LOCAL_VER = [^;]*')v[\d.]+(')/, `$1${NEW}$2`).replace(/(AUTO-UPDATE CHECKER \()v[\d.]+(\))/, `$1${NEW}$2`);

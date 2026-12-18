@@ -21,7 +21,7 @@ const BILIBA_ME = window.BILIBA_ME;
 const randInt = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
 // Badge réseau du jeu en cours (CS:Source l'affiche en haut de l'écran) ; factice sinon.
 const _dummyBadge = { style: {}, textContent: '' };
-const netBadgeEl = () => (NET.hooks.badgeEl && NET.hooks.badgeEl()) || document.getElementById('netBadge') || _dummyBadge;
+const netBadgeEl = () => (NET.hooks.badgeEl && NET.hooks.badgeEl()) || BILIBA_UI.byId('netBadge') || _dummyBadge;
 // Rafraîchit l'affichage du salon du jeu en cours (salon CS:Source) ; le hub se rafraîchit via ARCADE_HUB.
 function renderHostLobby() { if (NET.hooks.renderLobby) { try { NET.hooks.renderLobby(); } catch (e) { console.error(e); } } }
 /* ============================================================================
@@ -76,7 +76,7 @@ function netStallWarn() {
   _netStallShownAt = now;
   const txt = '⚠️ Connexion bloquée : trop d\'onglets BilIbA ouverts (le navigateur limite les connexions). Ferme TOUS les autres onglets BilIbA, même anciens, puis réessaie.';
   showGlobalNetToast(txt, 'err');
-  const hs = document.getElementById('hubPartyStatus');
+  const hs = BILIBA_UI.byId('hubPartyStatus');
   if (hs) { hs.textContent = txt; hs.className = 'hub-status-msg err'; }
 }
 
@@ -503,7 +503,7 @@ function relaySubscribeState(url, onRaw) {
 
 let _globalNetToastTimer = null;
 function showGlobalNetToast(text, kind = 'warn') {
-  const el = document.getElementById('globalNetToast');
+  const el = BILIBA_UI.byId('globalNetToast');
   if (!el) return;
   el.textContent = text;
   el.className = kind === 'err' ? 'err show' : (kind === 'ok' ? 'ok show' : 'show');
@@ -563,7 +563,7 @@ const NET = {
         : `🚪 ${cleanName} a quitté la partie !`);
     showGlobalNetToast(msg, isHostLeft ? 'err' : 'warn');
     try { appendLobbyChat('Système', msg); } catch (_) {}
-    const hs = document.getElementById('hubPartyStatus');
+    const hs = BILIBA_UI.byId('hubPartyStatus');
     if (hs) { hs.textContent = msg; hs.className = isHostLeft ? 'hub-status-msg err' : 'hub-status-msg'; }
     if (NET.hooks.onSystemMessage) NET.hooks.onSystemMessage(msg, null);
     if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onPeerLeft(null, cleanName, reason, msg);
@@ -667,7 +667,7 @@ const NET = {
     const other = otherVer ? String(otherVer) : 'une ancienne version';
     const msg = `❌ Version incompatible ! Impossible de jouer ensemble : tu es en ${GAME_VERSION} et ${roleLabel} est en ${other}. Mets BilIbA à jour (recharge la page) pour avoir la même version.`;
     setStatus('joinStatus', msg, 'err');
-    const hs = document.getElementById('hubPartyStatus');
+    const hs = BILIBA_UI.byId('hubPartyStatus');
     if (hs) { hs.textContent = msg; hs.className = 'hub-status-msg err'; }
     showGlobalNetToast(msg, 'err');
     if (window.HUB_UPDATER && window.HUB_UPDATER.check) window.HUB_UPDATER.check(false);
@@ -869,6 +869,7 @@ const NET = {
   },
 
   reset() {
+    this.lastLobbyUpdate = null;
     this.unpublishPublicRoom('', false);
     if (this._relayFallbackTimer) { clearTimeout(this._relayFallbackTimer); this._relayFallbackTimer = null; }
     if (this._relaySafetyTimer) { clearTimeout(this._relaySafetyTimer); this._relaySafetyTimer = null; }
@@ -1009,9 +1010,9 @@ const NET = {
     const code = String(randInt(1000, 9999));
     this.roomCode = code;
     const topic = `cs2d2_rm_${code}`;
-    document.getElementById('hostRoomCode').textContent = code;
-    document.getElementById('hostCopyCodeBtn').disabled = false;
-    document.getElementById('hostLaunchBtn').disabled = false;
+    { const rc = BILIBA_UI.byId('hostRoomCode'); if (rc) rc.textContent = code; }
+    { const cb = BILIBA_UI.byId('hostCopyCodeBtn'); if (cb) cb.disabled = false; }
+    { const lb = BILIBA_UI.byId('hostLaunchBtn'); if (lb) lb.disabled = false; }
     setStatus('hostStatus', `Connexion au salon #${code}...`);
     renderHostLobby();
     if (window.ARCADE_HUB) window.ARCADE_HUB.refreshPartyUI();
@@ -1039,7 +1040,7 @@ const NET = {
           }
           const visTxt = this.isPublic ? ' 🌐 Public (visible dans le menu)' : ' 🔒 Privé (code requis)';
           setStatus('hostStatus', `Salon #${code}${visTxt} ouvert ! Jusqu'à ${MAX_HUMAN_PLAYERS} joueurs.`, 'ok');
-          const hs = document.getElementById('hubPartyStatus');
+          const hs = BILIBA_UI.byId('hubPartyStatus');
           if (hs) {
             hs.textContent = this.isPublic
               ? `🌐 Salon public #${code} ouvert ! Tout le monde peut le rejoindre depuis le menu.`
@@ -1050,7 +1051,7 @@ const NET = {
         () => {
           const errTxt = `Relais Internet lent ou bloqué — utilisez le mode hors-ligne ci-dessous si vous êtes sans Internet.`;
           setStatus('hostStatus', errTxt, 'err');
-          const hs = document.getElementById('hubPartyStatus');
+          const hs = BILIBA_UI.byId('hubPartyStatus');
           if (hs) { hs.textContent = errTxt; hs.className = 'hub-status-msg err'; }
         }
       );
@@ -1071,7 +1072,7 @@ const NET = {
         const pName = (msg.name || 'Un joueur').slice(0, 16);
         const warnMsg = `⚠️ ${pName} bloqué : version différente (${cLabel} ≠ ${GAME_VERSION}).`;
         showGlobalNetToast(warnMsg, 'err');
-        const hs = document.getElementById('hubPartyStatus');
+        const hs = BILIBA_UI.byId('hubPartyStatus');
         if (hs) { hs.textContent = warnMsg; hs.className = 'hub-status-msg err'; }
         return;
       }
@@ -1218,7 +1219,7 @@ const NET = {
       if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onPeerLeft(cid, pName, reason, msg);
       showGlobalNetToast(msg, 'warn');
       try { appendLobbyChat('Système', msg); } catch (_) {}
-      const hs = document.getElementById('hubPartyStatus');
+      const hs = BILIBA_UI.byId('hubPartyStatus');
       if (hs) { hs.textContent = msg; hs.className = 'hub-status-msg'; }
       setStatus('hostStatus', msg);
       if (this.hooks.onSystemMessage) this.hooks.onSystemMessage(msg, peer);
@@ -1378,7 +1379,7 @@ const NET = {
     netBadgeEl().style.color = '#8ff0a4';
     netBadgeEl().textContent = isRelay ? '☁️ RELAIS CLIENT • Connecté' : 'P2P CLIENT • Connecté';
     setStatus('joinStatus', `Connecté au salon${isRelay ? ' (Relais Cloud)' : ''} ! En attente que l'hôte lance le match...`, 'ok');
-    const hs = document.getElementById('hubPartyStatus');
+    const hs = BILIBA_UI.byId('hubPartyStatus');
     if (hs) {
       hs.textContent = `✅ Connecté au salon #${this.roomCode}${isRelay ? ' (Relais Cloud)' : ''} !`;
       hs.className = 'hub-status-msg ok';
@@ -1412,14 +1413,14 @@ const NET = {
       const errTxt = `Connexion directe impossible entre vos deux réseaux (aucun Relais Cloud configuré).`;
       this.reset();
       setStatus('joinStatus', errTxt, 'err');
-      const hs = document.getElementById('hubPartyStatus');
+      const hs = BILIBA_UI.byId('hubPartyStatus');
       if (hs) { hs.textContent = errTxt; hs.className = 'hub-status-msg err'; }
       return;
     }
 
     const msgTxt = `☁️ P2P direct bloqué par le réseau — passage en Relais Cloud…`;
     setStatus('joinStatus', msgTxt);
-    const hs = document.getElementById('hubPartyStatus');
+    const hs = BILIBA_UI.byId('hubPartyStatus');
     if (hs) { hs.textContent = msgTxt; hs.className = 'hub-status-msg'; }
 
     const hostTopic = `cs2d2_rm_${code}`;
@@ -1436,7 +1437,7 @@ const NET = {
         const failMsg = `❌ Impossible de se connecter au salon #${code} (vérifie le code et réessaie).`;
         this.reset();
         setStatus('joinStatus', failMsg, 'err');
-        const hs2 = document.getElementById('hubPartyStatus');
+        const hs2 = BILIBA_UI.byId('hubPartyStatus');
         if (hs2) { hs2.textContent = failMsg; hs2.className = 'hub-status-msg err'; }
       }
     }, 7000);
@@ -1459,7 +1460,7 @@ const NET = {
     const myTopic = `${hostTopic}_${this.clientCid}`;
     const setJoinMsg = (txt, kind = '') => {
       setStatus('joinStatus', txt, kind);
-      const hs = document.getElementById('hubPartyStatus');
+      const hs = BILIBA_UI.byId('hubPartyStatus');
       if (hs) { hs.textContent = txt; hs.className = kind ? ('hub-status-msg ' + kind) : 'hub-status-msg'; }
     };
     setJoinMsg(`Recherche du salon #${code}...`);
@@ -1638,7 +1639,7 @@ const NET = {
     netBadgeEl().style.color = '#ff8080';
     this.reset();
     setStatus('joinStatus', `L'hôte (${hName}) a fermé le salon ou perdu la connexion.`, 'err');
-    const jlw = document.getElementById('joinLobbyWrap');
+    const jlw = BILIBA_UI.byId('joinLobbyWrap');
     if (jlw) jlw.style.display = 'none';
   },
 
@@ -1674,7 +1675,7 @@ const NET = {
         this.sendToPeerEvent(peer.cid, { type: 'VERSION_MISMATCH', hostVer: GAME_VERSION, clientVer: cLabel });
         const warnMsg = `⚠️ ${pName} bloqué : version différente (${cLabel} ≠ ${GAME_VERSION}).`;
         showGlobalNetToast(warnMsg, 'err');
-        const hs = document.getElementById('hubPartyStatus');
+        const hs = BILIBA_UI.byId('hubPartyStatus');
         if (hs) { hs.textContent = warnMsg; hs.className = 'hub-status-msg err'; }
         peer.leftNotified = true;
         peer.connected = false;
@@ -1801,7 +1802,7 @@ const NET = {
     if (ev.type === 'VERSION_MISMATCH') {
       this._hostLeftNotified = true;
       this.reset();
-      const jlw = document.getElementById('joinLobbyWrap');
+      const jlw = BILIBA_UI.byId('joinLobbyWrap');
       if (jlw) jlw.style.display = 'none';
       if (window.ARCADE_HUB && window.ACTIVE_GAME !== 'hub') window.ARCADE_HUB.openHub(false);
       this.showVersionMismatchError(ev.hostVer, "l'hôte du salon");
@@ -1811,7 +1812,7 @@ const NET = {
       this._hostLeftNotified = true;
       showGlobalNetToast('👢 Vous avez été expulsé du salon par l\'hôte.', 'err');
       this.reset();
-      const jlw0 = document.getElementById('joinLobbyWrap'); if (jlw0) jlw0.style.display = 'none';
+      const jlw0 = BILIBA_UI.byId('joinLobbyWrap'); if (jlw0) jlw0.style.display = 'none';
       setStatus('joinStatus', 'Vous avez été expulsé du salon par l\'hôte.', 'err');
       if (window.ARCADE_HUB && window.ACTIVE_GAME !== 'hub') window.ARCADE_HUB.openHub(false);
       return;
@@ -1825,12 +1826,13 @@ const NET = {
       if (!hostVer || hostVer !== GAME_VERSION) {
         this._hostLeftNotified = true;
         this.reset();
-        const jlw = document.getElementById('joinLobbyWrap');
+        const jlw = BILIBA_UI.byId('joinLobbyWrap');
         if (jlw) jlw.style.display = 'none';
         this.showVersionMismatchError(hostVer || 'une ancienne version', "l'hôte du salon");
         return;
       }
       this.clientLobbyPlayers = Array.isArray(ev.players) ? ev.players : [];
+      this.lastLobbyUpdate = ev; // rejoué au jeu qui s'ouvre après coup (ex. CS:Source)
       if (this.hooks.onClientEvent) this.hooks.onClientEvent(ev); // CS:Source : affichage de son salon
       if (window.ARCADE_HUB) window.ARCADE_HUB.refreshPartyUI();
       return;
@@ -1860,13 +1862,13 @@ const NET = {
 };
 
 function setStatus(id, text, cls = '') {
-  const el = document.getElementById(id);
+  const el = BILIBA_UI.byId(id);
   if (el) {
     el.textContent = text;
     el.className = 'p2p-status' + (cls ? ' ' + cls : '');
   }
   if (id === 'hostStatus' || id === 'joinStatus') {
-    const hs = document.getElementById('hubPartyStatus');
+    const hs = BILIBA_UI.byId('hubPartyStatus');
     if (hs) {
       hs.textContent = text;
       hs.className = 'hub-status-msg' + (cls ? ' ' + cls : '');
@@ -1893,7 +1895,7 @@ async function copyText(str, statusId) {
 
 function appendLobbyChat(sender, text) {
   ['hostLobbyChatLog', 'joinLobbyChatLog', 'hubPartyChatLog'].forEach(id => {
-    const el = document.getElementById(id);
+    const el = BILIBA_UI.byId(id);
     if (!el) return;
     const row = document.createElement('div');
     row.style.cssText = 'font-size:11.5px;color:#e4e0d0;padding:1px 0;';

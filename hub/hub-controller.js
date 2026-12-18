@@ -5837,27 +5837,9 @@ const ARCADE_HUB = {
     }
     return true;
   },
+  // (v1) CS:Source est le jeu plugin games/cs-source/ : même lancement que les autres jeux.
   launchCS(fromHostSignal = false) {
-    if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
-    if (!this.ensureAccountAllowed()) return;
-    const party = window.CS_BRIDGE ? window.CS_BRIDGE.getPartyState() : null;
-    if (!fromHostSignal && party && party.role === 'CLIENT') {
-      const hs = document.getElementById('hubPartyStatus');
-      if (hs) { hs.textContent = '⏳ Seul l\'Hôte du salon peut choisir le jeu ! Quitte le salon pour jouer en Solo.'; hs.className = 'hub-status-msg err'; }
-      return;
-    }
-    if (!fromHostSignal && party && party.role === 'HOST') {
-      window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'cs' });
-    }
-    FG.leave();
-    document.getElementById('gameHub').classList.remove('open');
-    document.getElementById('hubAcctModal').classList.remove('open');
-    window.ACTIVE_GAME = 'cs';
-    if (window.CS_BRIDGE && window.CS_BRIDGE.refreshPublicRoom) window.CS_BRIDGE.refreshPublicRoom();
-    if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
-    const _ni = document.getElementById('hubNickInput');
-    const nick = (_ni && _ni.value.trim()) || 'Invité';
-    if (window.CS_BRIDGE) window.CS_BRIDGE.enter(nick);
+    if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.launch('plugin:cs-source', fromHostSignal);
   },
   launchFallGuys(fromHostSignal = false) {
     if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
@@ -5891,8 +5873,10 @@ const ARCADE_HUB = {
   onHostLaunchedGame(ev) {
     if (window.HUB_LOCK && !window.HUB_LOCK.isUnlocked()) return;
     if (!this.ensureAccountAllowed()) return;
-    if (ev.game === 'cs') this.launchCS(true);
-    else if (ev.game === 'fallguys') this.launchFallGuys(true);
+    // anciens identifiants (avant v1) → jeux plugins games/<id>/
+    const OLD = { cs: 'cs-source', rouleboule: 'roule-boule', turbotacot: 'turbo-tacot', boueeprout: 'bouee-prout', guimauves: 'guimauves', paniquecuisine: 'panique-cuisine', kofirythmique: 'kofi-rythmique' };
+    if (typeof ev.game === 'string' && OLD[ev.game]) ev = Object.assign({}, ev, { game: 'plugin:' + OLD[ev.game] });
+    if (ev.game === 'fallguys') this.launchFallGuys(true);
     else if (typeof ev.game === 'string' && ev.game.startsWith('plugin:') && window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.launch(ev.game, true);
   },
   onHostReturnedHub() {
@@ -6754,9 +6738,9 @@ _bindClick('fgResHubBtn', () => ARCADE_HUB.openHub(true));
 const HUB_AP = (() => {
   const THEME_KEY = 'biliba_arcade_theme';
   const SEL_KEY = 'biliba_arcade_selected_v1';
-  const GAMES = [{"id":"cs","short":"CS:Source","name":"Counter-Strike: Source","genre":"FPS","desc":"FPS tactique sur 9 cartes et 8 modes.","categories":["p2p","fps"],"players":"1–8","accent":"#E07A2E","accentSoft":"#FFF0E3","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#F3E5D2\"/>\n        <path d=\"M0 118 L280 118 L280 160 L0 160 Z\" fill=\"#D9B991\"/>\n        <rect x=\"26\" y=\"64\" width=\"64\" height=\"58\" rx=\"4\" fill=\"#C49A6C\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <line x1=\"26\" y1=\"84\" x2=\"90\" y2=\"84\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n        <line x1=\"26\" y1=\"102\" x2=\"90\" y2=\"102\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n        <rect x=\"44\" y=\"34\" width=\"38\" height=\"30\" rx=\"4\" fill=\"#E07A2E\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M188 122 L208 42 L248 42 L264 122 Z\" fill=\"#E6C9A2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <rect x=\"218\" y=\"68\" width=\"20\" height=\"54\" rx=\"10\" fill=\"#181A1F\"/>\n        <g class=\"svg-cs-reticle\"><circle cx=\"148\" cy=\"76\" r=\"34\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-dasharray=\"8 6\"/><line x1=\"148\" y1=\"30\" x2=\"148\" y2=\"52\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"148\" y1=\"100\" x2=\"148\" y2=\"122\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"102\" y1=\"76\" x2=\"124\" y2=\"76\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><line x1=\"172\" y1=\"76\" x2=\"194\" y2=\"76\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><\/g>\n        <circle cx=\"148\" cy=\"76\" r=\"16\" stroke=\"#E07A2E\" stroke-width=\"3\"/>\n        <circle class=\"svg-cs-dot\" cx=\"148\" cy=\"76\" r=\"4.5\" fill=\"#E07A2E\"><\/circle>\n      <\/svg>","order":5},{"id":"bl","short":"Breachline","name":"Breachline","genre":"FPS","desc":"FPS rapide en 5v5 ou 2v2.","categories":["fps"],"players":"5v5","accent":"#5B6CE2","accentSoft":"#EAEFFF","launchUrl":"./breachline/","isDirect":true,"isP2P":false,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#E8EEFF\"/>\n        <rect x=\"28\" y=\"24\" width=\"224\" height=\"112\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M28 80 H112 M168 80 H252 M140 24 V56 M140 104 V136\" stroke=\"#C7D2FE\" stroke-width=\"2.5\"/>\n        <rect x=\"52\" y=\"42\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <rect x=\"174\" y=\"94\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <g class=\"svg-bl-shield\"><polygon points=\"140,42 174,60 174,98 140,118 106,98 106,60\" fill=\"#5B6CE2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M128 80 L137 89 L155 70\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><\/g>\n      <\/svg>","order":40},{"id":"fg","short":"Fall Guys (Ancien)","name":"Fall Guys 3D (Ancien)","genre":"Admin","desc":"Ancienne version classique (13 épreuves, Admin).","categories":["p2p","fun"],"players":"Admin","accent":"#7C3AED","accentSoft":"#EFE7FF","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":true,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n  <rect width=\"280\" height=\"160\" fill=\"#EAE2FF\"/>\n  <path d=\"M0 124 L280 124 L280 160 L0 160 Z\" fill=\"#9A7BFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"34\" y=\"84\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#C4B5FD\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"202\" y=\"74\" width=\"44\" height=\"50\" rx=\"6\" fill=\"#C4B5FD\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <g class=\"svg-fg-bean\"><rect x=\"108\" y=\"48\" width=\"64\" height=\"76\" rx=\"30\" fill=\"#7C3AED\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"122\" y=\"68\" width=\"36\" height=\"20\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n  <circle cx=\"133\" cy=\"78\" r=\"3\" fill=\"#181A1F\"/>\n  <circle cx=\"147\" cy=\"78\" r=\"3\" fill=\"#181A1F\"/>\n  <path d=\"M120 42 L128 22 L140 34 L152 22 L160 42 Z\" fill=\"#FFD166\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><\/g>\n<\/svg>","order":900}];
+  const GAMES = [{"id":"bl","short":"Breachline","name":"Breachline","genre":"FPS","desc":"FPS rapide en 5v5 ou 2v2.","categories":["fps"],"players":"5v5","accent":"#5B6CE2","accentSoft":"#EAEFFF","launchUrl":"./breachline/","isDirect":true,"isP2P":false,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#E8EEFF\"/>\n        <rect x=\"28\" y=\"24\" width=\"224\" height=\"112\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M28 80 H112 M168 80 H252 M140 24 V56 M140 104 V136\" stroke=\"#C7D2FE\" stroke-width=\"2.5\"/>\n        <rect x=\"52\" y=\"42\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <rect x=\"174\" y=\"94\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <g class=\"svg-bl-shield\"><polygon points=\"140,42 174,60 174,98 140,118 106,98 106,60\" fill=\"#5B6CE2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M128 80 L137 89 L155 70\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><\/g>\n      <\/svg>","order":40},{"id":"fg","short":"Fall Guys (Ancien)","name":"Fall Guys 3D (Ancien)","genre":"Admin","desc":"Ancienne version classique (13 épreuves, Admin).","categories":["p2p","fun"],"players":"Admin","accent":"#7C3AED","accentSoft":"#EFE7FF","launchUrl":"","isDirect":false,"isP2P":true,"adminOnly":true,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n  <rect width=\"280\" height=\"160\" fill=\"#EAE2FF\"/>\n  <path d=\"M0 124 L280 124 L280 160 L0 160 Z\" fill=\"#9A7BFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"34\" y=\"84\" width=\"44\" height=\"40\" rx=\"6\" fill=\"#C4B5FD\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"202\" y=\"74\" width=\"44\" height=\"50\" rx=\"6\" fill=\"#C4B5FD\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <g class=\"svg-fg-bean\"><rect x=\"108\" y=\"48\" width=\"64\" height=\"76\" rx=\"30\" fill=\"#7C3AED\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n  <rect x=\"122\" y=\"68\" width=\"36\" height=\"20\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2\"/>\n  <circle cx=\"133\" cy=\"78\" r=\"3\" fill=\"#181A1F\"/>\n  <circle cx=\"147\" cy=\"78\" r=\"3\" fill=\"#181A1F\"/>\n  <path d=\"M120 42 L128 22 L140 34 L152 22 L160 42 Z\" fill=\"#FFD166\" stroke=\"#181A1F\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><\/g>\n<\/svg>","order":900}];
   // (v1) Anciens identifiants de cartes → jeux plugins games/<id>/ (sélection mémorisée, anciens liens)
-  const OLD_IDS = { rb: 'plugin:roule-boule', tt: 'plugin:turbo-tacot', bp: 'plugin:bouee-prout', gm: 'plugin:guimauves', pc: 'plugin:panique-cuisine', kr: 'plugin:kofi-rythmique', rouleboule: 'plugin:roule-boule', turbotacot: 'plugin:turbo-tacot', boueeprout: 'plugin:bouee-prout', paniquecuisine: 'plugin:panique-cuisine', kofirythmique: 'plugin:kofi-rythmique' };
+  const OLD_IDS = { cs: 'plugin:cs-source', rb: 'plugin:roule-boule', tt: 'plugin:turbo-tacot', bp: 'plugin:bouee-prout', gm: 'plugin:guimauves', pc: 'plugin:panique-cuisine', kr: 'plugin:kofi-rythmique', rouleboule: 'plugin:roule-boule', turbotacot: 'plugin:turbo-tacot', boueeprout: 'plugin:bouee-prout', paniquecuisine: 'plugin:panique-cuisine', kofirythmique: 'plugin:kofi-rythmique' };
 
   let curView = 'games';
   let curFilter = 'all';
@@ -6809,7 +6793,6 @@ const HUB_AP = (() => {
 
   function launchGameById(id) {
     id = OLD_IDS[id] || id;
-    if (id === 'cs') return ARCADE_HUB.launchCS(false);
     if (id === 'fg') return ARCADE_HUB.launchFallGuys(false);
     if (String(id).startsWith('plugin:')) return window.BILIBA_PLUGINS && window.BILIBA_PLUGINS.launch(id, false);
     const g = getGame(id);

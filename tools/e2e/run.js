@@ -89,7 +89,7 @@ async function soloTests(browser) {
 // Pilotes : lancent une vraie partie côté hôte pour que les états de jeu circulent.
 const frameOf = (page) => { const f = page.frames().find(fr => fr !== page.mainFrame() && /games\/|about:srcdoc/.test(fr.url())); return f || page.mainFrame(); };
 const SOLO_DRIVERS = {
-  cs: async (page) => {
+  'plugin:cs-source': async (page) => {
     const f = frameOf(page);
     await f.evaluate(() => document.getElementById('qpDust5v5').click());
     await sleep(6000);
@@ -118,13 +118,22 @@ const clickSteps = (...steps) => async (A) => {
   }
 };
 const DRIVERS = {
-  cs: async (A) => { await A.page.evaluate(() => { const b = document.getElementById('hostLaunchBtn'); if (b) b.click(); }); },
+  'plugin:cs-source': clickSteps('#hostLaunchBtn'),
   'plugin:roule-boule': clickSteps('?#tok', '#play', '?#tok', '#go'),
   'plugin:turbo-tacot': clickSteps('[data-action="play"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]'),
   'plugin:bouee-prout': clickIn('#bGo'),
   'plugin:guimauves': clickIn('#go'),
   'plugin:panique-cuisine': clickSteps('#play', '.mapb[data-k="0"]'),
   'plugin:kofi-rythmique': clickIn('#goBtn')
+};
+
+// Vérifications propres à un jeu, après le pilote
+const VERIFY = {
+  'plugin:cs-source': async (A, B) => {
+    const hud = async P => frameOf(P.page).evaluate(() => document.getElementById('hudLayer').classList.contains('active'));
+    const [a, b] = [await hud(A), await hud(B)];
+    return (a && b) ? 'match CS lancé chez les deux' : `ÉCHEC match CS (hôte ${a}, client ${b})`;
+  }
 };
 
 async function waitFor(page, fn, arg, ms = 30000) {
@@ -164,6 +173,8 @@ async function multiTests(browser) {
     const follows = await waitFor(B.page, id => window.ACTIVE_GAME && window.ACTIVE_GAME !== 'hub', id, 20000);
     await sleep(+(opt.wait || 9000));
     if (DRIVERS[id]) { try { await DRIVERS[id](A, B); } catch (e) { console.log('   (pilote ' + id + ' : ' + e.message + ')'); } await sleep(6000); }
+    let verify = '';
+    if (VERIFY[id]) { try { verify = await VERIFY[id](A, B); } catch (e) { verify = 'ÉCHEC vérif : ' + e.message; } }
     const agA = await activeGame(A.page), agB = await activeGame(B.page);
     const sA = await A.page.evaluate(() => Object.assign({}, (window.NET && window.NET.stats) || {}));
     const sB = await B.page.evaluate(() => Object.assign({}, (window.NET && window.NET.stats) || {}));
@@ -173,11 +184,13 @@ async function multiTests(browser) {
     const errs = A.errors.slice(eA).concat(B.errors.slice(eB));
     // avec un pilote (vraie partie lancée), on exige des ÉTATS de jeu dans les deux sens
     const statesOk = !DRIVERS[id] || (d(sB, sB0, 'stateIn') > 0 && d(sA, sA0, 'stateIn') > 0);
-    ok(`Multi ${id} : l'hôte lance, le client suit, les données circulent`, follows && agA === agB && agA !== 'hub' && h2c > 0 && c2h > 0 && statesOk && errs.length === 0,
-      `hôte=${agA}, client=${agB}, hôte→client ${d(sB, sB0, 'stateIn')} états/${d(sB, sB0, 'eventIn')} évts, client→hôte ${d(sA, sA0, 'stateIn')} états/${d(sA, sA0, 'eventIn')} évts${errs.length ? ', erreurs: ' + errs.slice(0, 3).join(' | ') : ''}`);
+    ok(`Multi ${id} : l'hôte lance, le client suit, les données circulent`, follows && agA === agB && agA !== 'hub' && h2c > 0 && c2h > 0 && statesOk && !/ÉCHEC/.test(verify) && errs.length === 0,
+      `${verify ? verify + ', ' : ''}hôte=${agA}, client=${agB}, hôte→client ${d(sB, sB0, 'stateIn')} états/${d(sB, sB0, 'eventIn')} évts, client→hôte ${d(sA, sA0, 'stateIn')} états/${d(sA, sA0, 'eventIn')} évts${errs.length ? ', erreurs: ' + errs.slice(0, 3).join(' | ') : ''}`);
     await A.page.evaluate(() => window.ARCADE_HUB.openHub(true));
     const backB = await waitFor(B.page, () => window.ACTIVE_GAME === 'hub', null, 15000);
-    ok(`Multi ${id} : retour au hub synchronisé`, backB, '');
+    // le jeu fermé a tout rendu au cœur (crochets du salon, DOM inscrit)
+    const clean = await B.page.evaluate(() => ({ hooks: Object.keys((window.NET && window.NET.hooks) || {}).length, docs: window.BILIBA_UI ? window.BILIBA_UI.docs.length : 1 }));
+    ok(`Multi ${id} : retour au hub synchronisé`, backB && clean.hooks === 0 && clean.docs === 1, `crochets restants=${clean.hooks}, documents=${clean.docs}`);
     await sleep(1000);
   }
   ok('Aucune écriture réelle hors sig/ et relay/', store.realWrites.every(w => /\/(sig|relay)\//.test(w)), `${store.realWrites.length} écritures sig/relay, ${store.writes.length} simulées`);

@@ -469,6 +469,10 @@ Object.defineProperty(BILIBA_CORE, 'me', { get: () => BILIBA_ME, enumerable: fal
 window.BILIBA_CORE = BILIBA_CORE;
 window.CS_BRIDGE = BILIBA_CORE; // alias de compatibilité (ancien nom)
 
+/* ---------- Démarrage du cœur : comptes & sauvegarde auto (avant v1 : fait par CS:Source) ---------- */
+try { ACCOUNTS.loadDB(); } catch (e) { console.error(e); }
+try { if (typeof PROFILE_AUTO_SYNC !== 'undefined') PROFILE_AUTO_SYNC.init(); } catch (e) { console.error(e); }
+
 /* ---------- Cycle de vie de la page (départ propre du salon, présence) ---------- */
 
 window.addEventListener('beforeunload', () => {

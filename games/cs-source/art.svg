@@ -1,0 +1,13 @@
+<svg viewBox="0 0 280 160" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="280" height="160" fill="#F3E5D2"/>
+        <path d="M0 118 L280 118 L280 160 L0 160 Z" fill="#D9B991"/>
+        <rect x="26" y="64" width="64" height="58" rx="4" fill="#C49A6C" stroke="#181A1F" stroke-width="2.5"/>
+        <line x1="26" y1="84" x2="90" y2="84" stroke="#181A1F" stroke-width="2"/>
+        <line x1="26" y1="102" x2="90" y2="102" stroke="#181A1F" stroke-width="2"/>
+        <rect x="44" y="34" width="38" height="30" rx="4" fill="#E07A2E" stroke="#181A1F" stroke-width="2.5"/>
+        <path d="M188 122 L208 42 L248 42 L264 122 Z" fill="#E6C9A2" stroke="#181A1F" stroke-width="2.5"/>
+        <rect x="218" y="68" width="20" height="54" rx="10" fill="#181A1F"/>
+        <g class="svg-cs-reticle"><circle cx="148" cy="76" r="34" stroke="#181A1F" stroke-width="2.5" stroke-dasharray="8 6"/><line x1="148" y1="30" x2="148" y2="52" stroke="#181A1F" stroke-width="2.5" stroke-linecap="round"/><line x1="148" y1="100" x2="148" y2="122" stroke="#181A1F" stroke-width="2.5" stroke-linecap="round"/><line x1="102" y1="76" x2="124" y2="76" stroke="#181A1F" stroke-width="2.5" stroke-linecap="round"/><line x1="172" y1="76" x2="194" y2="76" stroke="#181A1F" stroke-width="2.5" stroke-linecap="round"/></g>
+        <circle cx="148" cy="76" r="16" stroke="#E07A2E" stroke-width="3"/>
+        <circle class="svg-cs-dot" cx="148" cy="76" r="4.5" fill="#E07A2E"></circle>
+      </svg>
