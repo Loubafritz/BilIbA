@@ -148,6 +148,7 @@ const DRIVERS = {
   'plugin:gang-des-chaussettes': clickSteps('#play'),
   'plugin:catastrouf': clickSteps('#play'),
   'plugin:tours-bonbons': clickSteps('#play'),
+  'plugin:ilouf': clickSteps('#play'),
   'plugin:roule-boule': clickSteps('?#tok', '#play', '?#tok', '#go'),
   'plugin:turbo-tacot': clickSteps('[data-action="play"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]'),
   'plugin:bouee-prout': clickIn('#bGo'),

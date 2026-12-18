@@ -1,0 +1,332 @@
+// =====================================================================
+//  JEU : profil du joueur, inventaire, actions (l'hôte fait autorité sur l'île), pêche, journée, sauvegarde
+// =====================================================================
+let W=null;        // l'île en cours (celle de l'hôte en coop)
+let P=null;        // MON profil (pièces, sac, niveau, carnet…) — sauvegardé sur MON profil
+let MYSAVE=null;   // ma sauvegarde complète { player, island }
+let G=null;        // partie en cours
+const SLOTS=['main','houe','arrosoir','hache','pioche','canne','graines','objet'];
+const SLOT_N={main:'Main',houe:'Houe',arrosoir:'Arrosoir',hache:'Hache',pioche:'Pioche',canne:'Canne',graines:'Graines',objet:'Objet'};
+const SLOT_IC={main:'✋',houe:'⛏️',arrosoir:'🚿',hache:'🪓',pioche:'🔨',canne:'🎣',graines:'🌱',objet:'🎒'};
+
+function newPlayer(){return {coins:120,xp:0,lvl:1,inv:{g_salade:6,g_carotte:4,g_ble:6},tools:{houe:1,arrosoir:1,hache:1,pioche:1,canne:1},water:CAN_CAP[1],
+  book:{},stats:{},skin:defaultSkin(),slot:0,seed:'g_salade',item:null,tuto:0,rewards:{},days:0,created:Date.now()}}
+function defaultSkin(){const s=B.account&&B.account.skin;return SKIN_I[s]!=null?s:'kofi'}
+function fixPlayer(p){const d=newPlayer();p=Object.assign(d,p||{});p.inv=p.inv&&typeof p.inv==='object'?p.inv:{};p.tools=Object.assign({houe:1,arrosoir:1,hache:1,pioche:1,canne:1},p.tools||{});
+  for(const k in p.inv){if(!ITEMS[k]||!(p.inv[k]>0))delete p.inv[k];else p.inv[k]=Math.floor(p.inv[k])}
+  if(SKIN_I[p.skin]==null)p.skin='kofi';p.coins=Math.max(0,Math.floor(+p.coins||0));p.lvl=cl(p.lvl|0||1,1,LVL_MAX);p.book=p.book||{};p.stats=p.stats||{};p.rewards=p.rewards||{};return p}
+
+// ---------- sac ----------
+const has=(it,n=1)=>(P.inv[it]|0)>=n;
+const cnt=it=>P.inv[it]|0;
+function give(it,n=1,quiet){if(!ITEMS[it]||n<=0)return;P.inv[it]=(P.inv[it]|0)+n;if(!quiet&&G){const I=ITEMS[it];ui.pickup(I.ic,'+'+n+' '+I.n,it)}ui.dirty=true}
+function take(it,n=1){if(!has(it,n))return false;P.inv[it]-=n;if(P.inv[it]<=0)delete P.inv[it];if(P.item===it&&!has(it)){P.item=null}if(P.seed===it&&!has(it))P.seed=firstSeed();ui.dirty=true;return true}
+function firstSeed(){for(const C of CROPS)if(has('g_'+C.id))return 'g_'+C.id;return null}
+function addCoins(n,quiet){P.coins=Math.max(0,P.coins+Math.round(n));if(n>0){P.stats.earned=(P.stats.earned|0)+Math.round(n);if(!quiet)ui.pickup('🪙','+'+fmtN(n)+' pièces')}ui.dirty=true}
+function stat(k,n=1){P.stats[k]=(P.stats[k]|0)+n}
+// recettes : « poisson » = n'importe quel poisson, « poisson_mer » = mer ou large
+function resolveNeed(k,n){if(k==='poisson'||k==='poisson_mer'){const L=FISH.filter(f=>k==='poisson'||f.w!=='douce').map(f=>'f_'+f.id).filter(it=>has(it)).sort((a,b)=>ITEMS[a].p-ITEMS[b].p);let left=n;const out=[];for(const it of L){const t=Math.min(left,cnt(it));if(t>0){out.push([it,t]);left-=t}if(!left)break}return left?null:out}
+  return has(k,n)?[[k,n]]:null}
+function canPay(need){for(const k in need)if(!resolveNeed(k,need[k]))return false;return true}
+function pay(need){if(!canPay(need))return false;for(const k in need)for(const [it,n] of resolveNeed(k,need[k]))take(it,n);return true}
+const needTxt=need=>Object.entries(need||{}).map(([k,n])=>n+' '+(k==='poisson'?'🐟':k==='poisson_mer'?'🐟(mer)':ITEMS[k].ic)).join(' ');
+
+// ---------- niveaux ----------
+function addXP(n){if(!n)return;P.xp+=Math.round(n);let up=false;while(P.lvl<LVL_MAX&&P.xp>=xpFor(P.lvl)){P.xp-=xpFor(P.lvl);P.lvl++;up=true;
+    const bonus=P.lvl*25;P.coins+=bonus;const un=unlocksAt(P.lvl);ui.banner('Niveau '+P.lvl+' !',un.length?'Nouveau : '+un.slice(0,4).join(', '):'+'+bonus+' 🪙');sfx('level');
+    if(G&&G.me)confetti(G.me.x,2,G.me.z,40);B.result(P.lvl,{label:'niv.'});NET.event({e:'fx',k:'lvl',i:G&&G.me?G.me.id:0,n:P.lvl});saveSoon()}
+  if(up)ui.dirty=true;ui.xpDirty=true}
+function unlocksAt(l){const a=[];for(const C of CROPS)if(C.lvl===l)a.push(C.ic+' '+C.n);for(const D of DECOR)if(D.lvl===l&&!D.gift)a.push(D.ic+' '+D.n);for(const F of FOODS)if(F.lvl===l)a.push(F.ic+' '+F.n);
+  for(const Z of ZONES)if(Z.lvl===l)a.push('🌿 '+Z.n);for(const k of PROJ_LIST)if(BUILDS[k].lvl===l)a.push(BUILDS[k].ic+' '+BUILDS[k].n);for(const A of ANIMALS)if(A.lvl===l&&A.id!=='mouton')a.push(A.ic+' '+A.n+'s');return a}
+// niveau qui compte pour l'île (débloquer terrains et bâtiments) : celui du propriétaire (l'hôte), ou le mien
+const islandLvl=()=>G&&G.ownerLvl?Math.max(G.ownerLvl,P.lvl):P.lvl;
+
+// =====================================================================
+//  PARTIE
+// =====================================================================
+function mkPlayer(id,name,skin,cid,remote){return {id,name,skin:SKIN_I[skin]!=null?skin:'kofi',cid:cid||null,remote:!!remote,x:C0+.5+(id%3)-1,y:.25,z:C0+3+Math.floor(id/3),vx:0,vz:0,vy:0,yaw:PI,onGround:true,
+  slot:'main',item:null,fs:0,bx:0,bz:0,act:0,sit:0,dance:0,buff:{},nt:null}}
+function startIsland(world,roster){
+  W=world;W._px=C0;W._pz=C0+3;
+  G={t:0,auth:!B.isClient(),players:[],me:null,saveT:40,netT:0,anT:0,ownerLvl:0,fish:null,cursor:null,ghostR:0,feedLog:[],sitObj:0,lastDay:W.day};
+  for(const r of roster){const p=mkPlayer(r.id,r.name,r.skin,r.cid,r.cid!==B.party.myCid&&!B.isSolo());G.players.push(p);if(r.me||(!B.isSolo()&&r.cid===B.party.myCid)||B.isSolo())if(!G.me)G.me=p}
+  if(!G.me)G.me=G.players[0];G.me.remote=false;G.me.slot=SLOTS[P.slot]||'main';
+  const h=BUILDS.maison;G.me.x=h.x+1.5+((G.me.id%3)-1)*.8;G.me.z=h.z+h.h+1.4+Math.floor(G.me.id/3)*.6;G.me.yaw=PI;camYaw=0;camPitch=.5;
+  R.dirtyLand=true;R.dirtyObjs=true;R.dirtyCells=true;clearAnimals();
+  ui.enterGame();sfx('start');music.play(isNightT(W.time)?'night':'day');
+}
+function leaveIsland(){if(!G)return;saveNow();for(const p of G.players)if(p.P3D)scene.remove(p.P3D.root);clearAnimals();clearFX();if(G.fish)fishCancel(true);
+  for(const l of Object.values(R.lines||{}))scene.remove(l);R.lines={};for(const b of Object.values(R.bobs||{}))scene.remove(b);R.bobs={};
+  G=null;setCursor(null);setGhost(null);ui.leaveGame()}
+
+// ---------- case visée (devant le perso) ----------
+function frontCell(p,d){d=d||1.05;return [Math.floor(p.x+Math.sin(p.yaw)*d),Math.floor(p.z+Math.cos(p.yaw)*d)]}
+function frontDir(p){const a=Math.round(p.yaw/HP);const k=((a%4)+4)%4;return [[0,1],[1,0],[0,-1],[-1,0]][k]}
+function areaCells(p,lvl){const [cx,cz]=frontCell(p);const [dx,dz]=frontDir(p);const out=[[cx,cz]];
+  if(lvl===2){out.push([cx+dx,cz+dz],[cx+2*dx,cz+2*dz])}
+  else if(lvl>=3){out.length=0;const ox=cx+dx,oz=cz+dz;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)out.push([ox+a,oz+b])}
+  return out.filter(([x,z])=>inb(x,z)).map(([x,z])=>idx(x,z))}
+function decoAnchor(p,D,r){const w=(r&1)?D.h:D.w,h=(r&1)?D.w:D.h;const [cx,cz]=frontCell(p,1.1);const [dx,dz]=frontDir(p);
+  let x=cx,z=cz;if(dx<0)x=cx-w+1;if(dz<0)z=cz-h+1;if(dx===0)x=cx-Math.floor((w-1)/2);if(dz===0)z=cz-Math.floor((h-1)/2);return [x,z,w,h]}
+function canPlace(D,x,z,w,h){for(let a=0;a<h;a++)for(let b=0;b<w;b++){const xx=x+b,zz=z+a;if(!inb(xx,zz))return false;const i=idx(xx,zz);const v=W.land[i];if(v!==1&&v!==2)return false;if(W.occ[i])return false;if(W.tilled[i]&&!D.flat)return false;
+    if(D.solid&&G)for(const pl of G.players)if(Math.floor(pl.x)===xx&&Math.floor(pl.z)===zz)return false;
+    for(const k of ['maison','bazar','etabli','marmite','tableau']){const bb=BUILDS[k];if(xx>=bb.x&&xx<bb.x+bb.w&&zz===bb.z+bb.h)return false}}return true}
+
+// =====================================================================
+//  ACTIONS : le joueur agit → l'hôte applique sur l'île → gains envoyés au joueur
+// =====================================================================
+const OPQ=[];// modifications de l'île à envoyer aux clients
+function emit(op){if(B.isHost())OPQ.push(op)}
+function opCell(i){const c=W.crops.get(i);emit(['c',i,W.tilled[i],W.wet[i],c?CROP_I[c.c]:-1,c?c.g:0,c?c.ready|0:0]);R.dirtyCells=true;W.ver++}
+const packObj=o=>[o.i,o.k==='d'?'d:'+o.d:o.k,o.x,o.z,o.r|0,o.hp|0,o.st|0,o.t|0,o.v|0];
+function opObj(o){emit(['o',packObj(o)]);R.dirtyObjs=true}
+function opDel(id){emit(['x',id]);R.dirtyObjs=true}
+function opAnimal(a){emit(['a',a.i,a.ready|0,a.happy|0,a.petD|0,a.fed|0,a.n])}
+function applyOps(ops){for(const op of ops){const k=op[0];
+  if(k==='c'){const i=op[1];W.tilled[i]=op[2];W.wet[i]=op[3];if(op[4]>=0)W.crops.set(i,{c:CROPS[op[4]].id,g:op[5],ready:op[6]});else W.crops.delete(i);R.dirtyCells=true}
+  else if(k==='o'){const a=op[1];const s=String(a[1]);const o={i:a[0],k:s.startsWith('d:')?'d':s,x:a[2],z:a[3],r:a[4],hp:a[5],st:a[6],t:a[7],v:a[8]};if(o.k==='d')o.d=s.slice(2);delObj(W,o.i);addObj(W,o);R.dirtyObjs=true}
+  else if(k==='x'){delObj(W,op[1]);R.dirtyObjs=true}
+  else if(k==='a'){const a=W.animals.find(q=>q.i===op[1]);if(a){a.ready=op[2];a.happy=op[3];a.petD=op[4];a.fed=op[5];a.n=op[6]}}
+  else if(k==='feed')W.feed=op[1];
+  else if(k==='proj'){W.proj=op[1];R.dirtyBuild=true}
+  else if(k==='ord')W.orders=op[1];
+  else if(k==='fxp'){const [ , x,z,kind]=op;fxAt(kind,x,z)}}
+  computeCharm(W);ui.dirty=true}
+function fxAt(kind,x,z){const y=groundY(W,x,z)+.3;if(kind==='leaf')leafs(x,y+1,z);else if(kind==='dirt')burst(x,y,z,['#9a6a3a','#7a4a2a'],8,1.6,.07,8);else if(kind==='water')burst(x,y+.3,z,['#5cc6ff','#bfe9ff'],10,1.4,.06,8);
+  else if(kind==='rock')burst(x,y,z,['#a8aab8','#d0d2dc'],10,2.4,.08,9);else if(kind==='crystal')burst(x,y+.3,z,['#5ce0ff','#b07aff','#ffffff'],14,2.6,.07,7);else if(kind==='wood')burst(x,y+.5,z,['#c8955a','#8a5a2b'],10,2.2,.08,9);
+  else if(kind==='heart')popText(x,y+1.2,z,'❤️','h');else if(kind==='star')confetti(x,y+.5,z,24);else if(kind==='place')puff(x,y,z,'#ffffff',8)}
+// côté joueur : décide quoi faire avec l'outil en main, puis demande à l'hôte
+function useTool(){if(!G||isSpec())return;const me=G.me;if(me.sit){standUp();return}
+  const slot=me.slot;if(slot==='canne'){fishClick();return}if(G.fish)return;
+  if(me.actCD>0)return;
+  const [cx,cz]=frontCell(me);if(!inb(cx,cz))return;const i=idx(cx,cz);const o=W.occ[i]>0?W.objs.get(W.occ[i]):null;
+  const anim=(k)=>{me.act++;if(me.P3D){me.P3D.anim.act=1;me.P3D.anim.actK=k}me.actCD=.32};
+  switch(slot){
+  case 'main':interact();return;
+  case 'houe':{if(o&&o.k==='weed'){anim('houe');send({k:'pick',id:o.i});return}
+    const cells=areaCells(me,P.tools.houe).filter(j=>W.land[j]===2&&!W.occ[j]&&!W.tilled[j]);if(!cells.length){ui.hint(W.tilled[i]?'C’est déjà retourné.':'Ici, on ne peut pas retourner la terre.');return}
+    anim('houe');sfx('dig');send({k:'till',cells});return}
+  case 'arrosoir':{const kind=landAt(W,cx+.5,cz+.5);if(isWater(kind)||nearBuild(me,'puits',1.6)){anim('arrosoir');P.water=CAN_CAP[P.tools.arrosoir];sfx('fill');ui.hint('Arrosoir rempli ! 💧');ui.dirty=true;fxAt('water',cx+.5,cz+.5);return}
+    if(P.water<=0){ui.hint('Arrosoir vide : remplis-le à l’eau ou au puits.');sfx('nope');return}
+    const cells=areaCells(me,P.tools.arrosoir).filter(j=>W.tilled[j]&&!W.wet[j]);if(!cells.length){ui.hint(W.tilled[i]?'C’est déjà arrosé.':'Arrose la terre retournée.');return}
+    anim('arrosoir');sfx('water');P.water=Math.max(0,P.water-1);ui.dirty=true;send({k:'water',cells});return}
+  case 'hache':if(o&&(o.k==='tree'||o.k==='pine'||o.k==='palm'||o.k==='stump'||o.k==='weed')){anim('hache');sfx('chop');send({k:'chop',id:o.i})}else if(o&&o.k==='d')ui.hint('Pour ranger une déco : touche X.');else{anim('hache');sfx('whoosh')}return;
+  case 'pioche':if(o&&(o.k==='rock'||o.k==='crystal')){anim('pioche');sfx('mine');send({k:'mine',id:o.i})}else if(W.tilled[i]&&!W.crops.has(i)){anim('pioche');sfx('dig');send({k:'untill',c:i})}else{anim('pioche');sfx('whoosh')}return;
+  case 'graines':{const s=P.seed;if(!s||!has(s)){ui.hint('Plus de graines : achète-en au Bazar.');return}
+    if(!W.tilled[i]||W.crops.has(i)||W.occ[i]){ui.hint(W.crops.has(i)?'Il y a déjà une plante ici.':'Plante sur de la terre retournée (houe).');return}
+    take(s,1);anim('graines');sfx('plant');send({k:'plant',c:i,crop:ITEMS[s].crop});return}
+  case 'objet':useItem(P.item);return}
+}
+function useItem(it){if(!it||!has(it)){ui.hint('Choisis un objet dans ton sac (touche Tab).');return}const I=ITEMS[it];const me=G.me;
+  if(I.cat==='deco'){const D=DECOR[DECOR_I[I.deco]];const [x,z,w,h]=decoAnchor(me,D,G.ghostR);if(!canPlace(D,x,z,w,h)){ui.hint('Pas de place ici.');sfx('nope');return}
+    take(it,1);me.act++;if(me.P3D){me.P3D.anim.act=1;me.P3D.anim.actK='objet'}sfx('place');send({k:'place',d:D.id,x,z,r:G.ghostR});return}
+  if(I.cat==='food'){eat(it);return}
+  if(it==='bouteille'||it==='coffre'){openGift(it);return}
+  if(FEEDS.includes(it)){for(const b of ['poulailler','etable'])if(W.built[b]&&nearBuild(me,b,2.2)){const n=cnt(it);take(it,n);send({k:'feed',b,it,n});ui.hint('Mangeoire : +'+n+' '+I.ic);return}}
+  ui.hint(I.n+' : à vendre au Bazar ou pour les recettes.')}
+function send(a){if(G.auth){const r=hostAct(G.me,a);if(r)applyRes(r)}else{a.tl=P.tools;NET.event({e:'act',a})}}
+// gains reçus de l'hôte
+function applyRes(r){if(r.give)for(const [it,n] of r.give)give(it,n);if(r.coins)addCoins(r.coins);if(r.xp)addXP(r.xp);if(r.refund)for(const [it,n] of r.refund)give(it,n,true);if(r.refundCoins)addCoins(r.refundCoins,true);
+  if(r.msg)ui.hint(r.msg);if(r.stat)for(const k in r.stat){stat(k,r.stat[k]);if(k==='harvest')B.challenge(CHAL.jardinier,r.stat[k]);if(k==='animal')B.challenge(CHAL.fermier,r.stat[k])}
+  if(r.tuto)tutoDone(r.tuto);ui.dirty=true}
+// ---------- HÔTE : applique l'action d'un joueur sur l'île ----------
+function hostAct(p,a){if(!a||typeof a.k!=='string')return null;const res={give:[],xp:0};const tool=k=>p===G.me?P.tools[k]:cl((a.tl&&a.tl[k])|0,1,3);
+  const near=(x,z,d)=>Math.hypot(p.x-x,p.z-z)<(d||4.5);
+  switch(a.k){
+  case 'till':{let n=0;for(const i of (a.cells||[]).slice(0,9)){if(!(i>=0&&i<N*N))continue;if(W.land[i]!==2||W.occ[i]||W.tilled[i])continue;if(!near(i%N+.5,Math.floor(i/N)+.5))continue;W.tilled[i]=1;opCell(i);n++;emit(['fxp',i%N+.5,Math.floor(i/N)+.5,'dirt']);if(p===G.me)fxAt('dirt',i%N+.5,Math.floor(i/N)+.5)}
+    res.xp=n?1:0;if(n)res.tuto='till';return res}
+  case 'untill':{const i=a.c|0;if(W.tilled[i]&&!W.crops.has(i)){W.tilled[i]=0;W.wet[i]=0;opCell(i)}return res}
+  case 'water':{let n=0;for(const i of (a.cells||[]).slice(0,9)){if(!(i>=0&&i<N*N)||!W.tilled[i]||W.wet[i])continue;W.wet[i]=1;opCell(i);n++;emit(['fxp',i%N+.5,Math.floor(i/N)+.5,'water']);if(p===G.me)fxAt('water',i%N+.5,Math.floor(i/N)+.5)}
+    res.xp=n?1:0;if(n)res.tuto='water';return res}
+  case 'plant':{const i=a.c|0;const C=CROPS[CROP_I[a.crop]];if(!C||!(i>=0&&i<N*N)||!W.tilled[i]||W.crops.has(i)||W.occ[i]){res.refund=C?[['g_'+C.id,1]]:[];res.msg='Impossible de planter ici.';return res}
+    W.crops.set(i,{c:C.id,g:0,ready:0});opCell(i);res.xp=1;res.tuto='plant';return res}
+  case 'harvest':{const i=a.c|0;const cr=W.crops.get(i);if(!cr||!cr.ready)return null;const C=CROPS[CROP_I[cr.c]];
+    let n=C.id==='tomate'||C.id==='fraise'?rint(2,3):C.id==='ble'?rint(1,2):C.id==='aubergine'?2:1;let big=false;if(Math.random()<.06){n*=2;big=true}
+    res.give.push([C.id,n]);res.xp=C.xp;res.stat={harvest:1};if(big)res.msg='Récolte géante ! ×2';
+    if(C.re){cr.ready=0;cr.g=C.d-C.re}else W.crops.delete(i);opCell(i);emit(['fxp',i%N+.5,Math.floor(i/N)+.5,'leaf']);if(p===G.me)fxAt('leaf',i%N+.5,Math.floor(i/N)+.5);res.tuto='harvest';return res}
+  case 'chop':{const o=W.objs.get(a.id|0);if(!o||!near(o.x+.5,o.z+.5))return null;const dmg=[0,1,1.5,3][tool('hache')];
+    if(o.k==='weed'){delObj(W,o.i);opDel(o.i);res.give.push(['fibre',rint(1,2)]);return res}
+    o.hp=(o.hp||3)-dmg;emit(['fxp',o.x+.5,o.z+.5,'wood']);if(p===G.me)fxAt('wood',o.x+.5,o.z+.5);
+    if(o.hp>0){opObj(o);return res}
+    if(o.k==='stump'){delObj(W,o.i);opDel(o.i);res.give.push(['bois',1]);res.xp=1;return res}
+    if(o.k==='palm'){delObj(W,o.i);opDel(o.i);res.give.push(['bois',2]);if(Math.random()<.5)res.give.push(['coquillage',1]);res.xp=3;return res}
+    res.give.push(['bois',rint(3,4)]);if(Math.random()<.3)res.give.push(['fibre',1]);if(Math.random()<.08)res.give.push(['pomme',1]);res.xp=3;
+    o.v=o.k==='pine'?9:o.v;o.k='stump';o.hp=1;o.t=0;opObj(o);emit(['fxp',o.x+.5,o.z+.5,'leaf']);if(p===G.me)fxAt('leaf',o.x+.5,o.z+1.5);res.tuto='chop';return res}
+  case 'mine':{const o=W.objs.get(a.id|0);if(!o||!near(o.x+.5,o.z+.5))return null;const lv=tool('pioche');o.hp=(o.hp||3)-[0,1,1.5,3][lv];
+    emit(['fxp',o.x+.5,o.z+.5,o.k==='crystal'?'crystal':'rock']);if(p===G.me)fxAt(o.k==='crystal'?'crystal':'rock',o.x+.5,o.z+.5);
+    if(o.hp>0){opObj(o);return res}delObj(W,o.i);opDel(o.i);
+    if(o.k==='crystal'){res.give.push(['cristal',rint(1,2)+(lv>=3?1:0)],['pierre',1]);res.xp=6}else{res.give.push(['pierre',rint(2,3)]);if(Math.random()<[0,.06,.12,.2][lv])res.give.push(['cristal',1]);res.xp=2}
+    res.tuto='mine';return res}
+  case 'pick':{const o=W.objs.get(a.id|0);if(!o||!near(o.x+.5,o.z+.5))return null;
+    if(o.k==='weed'){delObj(W,o.i);opDel(o.i);res.give.push(['fibre',rint(1,2)]);emit(['fxp',o.x+.5,o.z+.5,'leaf']);if(p===G.me)fxAt('leaf',o.x+.5,o.z+.5)}
+    else if(o.k==='flower'){delObj(W,o.i);opDel(o.i);res.give.push(['fleur',1])}
+    else if(o.k==='shell'){delObj(W,o.i);opDel(o.i);res.give.push(['coquillage',1]);if(Math.random()<.04)res.give.push(['bouteille',1])}
+    else if(o.k==='d'&&o.st&&(o.d==='pommier'||o.d==='ruche')){o.st=0;o.t=0;opObj(o);res.give.push(o.d==='ruche'?['miel',1]:['pomme',3]);res.xp=4}
+    else return null;res.xp=res.xp||1;return res}
+  case 'place':{const D=DECOR[DECOR_I[a.d]];if(!D)return null;const r=a.r&3;const w=(r&1)?D.h:D.w,h=(r&1)?D.w:D.h;
+    if(!canPlace(D,a.x|0,a.z|0,w,h)){res.refund=[['d_'+D.id,1]];res.msg='Pas de place ici.';return res}
+    const o=addObj(W,{k:'d',d:D.id,x:a.x|0,z:a.z|0,r,hp:0,st:0,t:0,v:0});opObj(o);computeCharm(W);emit(['fxp',o.x+w/2,o.z+h/2,'place']);if(p===G.me)fxAt('place',o.x+w/2,o.z+h/2);
+    res.xp=2;res.tuto='place';checkStars();return res}
+  case 'pickup':{const o=W.objs.get(a.id|0);if(!o||o.k!=='d'||!near(o.x+.5,o.z+.5,5))return null;delObj(W,o.i);opDel(o.i);computeCharm(W);res.give.push(['d_'+o.d,1]);return res}
+  case 'feed':{const b=a.b;if(!W.built[b]||!FEEDS.includes(a.it))return null;W.feed[b]=(W.feed[b]|0)+Math.max(0,Math.min(999,a.n|0));emit(['feed',W.feed]);return res}
+  case 'pet':{const an=W.animals.find(q=>q.i===(a.id|0));if(!an)return null;if(an.petD===W.day){res.msg=an.n+' a déjà eu son câlin aujourd’hui.';return res}
+    an.petD=W.day;an.happy=Math.min(10,(an.happy|0)+1);an.happyT=1.5;opAnimal(an);emit(['fxp',an.x,an.z,'heart']);if(p===G.me)fxAt('heart',an.x,an.z);res.xp=2;return res}
+  case 'collect':{const an=W.animals.find(q=>q.i===(a.id|0));if(!an||!an.ready)return null;const A=ANIMALS[AN_I[an.sp]];res.give.push([an.ready===2?'oeuf_or':A.prod,1]);an.ready=0;opAnimal(an);res.xp=4;res.stat={animal:1};return res}
+  case 'deliver':{const o=W.orders[a.o|0];if(!o||o.done){res.refund=[[a.it,a.n|0]];res.msg='Cette commande est déjà faite.';return res}
+    if(o.it!==a.it||(a.n|0)<o.n){res.refund=[[a.it,a.n|0]];return res}o.done=p.name;emit(['ord',W.orders]);res.coins=o.coins;res.xp=o.xp;res.msg='Commande livrée ! +'+o.coins+' 🪙';res.tuto='order';return res}
+  case 'contrib':{const key=String(a.key||'');const need=projNeed(key);if(!need||projDone(key)){res.refundCoins=a.coins|0;res.refund=Object.entries(a.items||{});return res}
+    const st=projState(key);let c=Math.max(0,a.coins|0);const take=Math.min(c,need.cost-st.coins);st.coins+=take;res.refundCoins=c-take;res.refund=[];
+    for(const [it,n0] of Object.entries(a.items||{})){const n=n0|0;const want=(need.need[it]|0)-(st.items[it]|0);const t=Math.max(0,Math.min(n,want));st.items[it]=(st.items[it]|0)+t;if(n-t>0)res.refund.push([it,n-t])}
+    W.proj[key]=st;res.xp=Math.round(take/40);if(projComplete(key)){completeProj(key,p)}else emit(['proj',W.proj]);R.dirtyBuild=true;return res}
+  case 'buyAnimal':{const A=ANIMALS[AN_I[a.sp]];if(!A||!W.built[A.b]||animalsIn(A.b)>=A.max){res.refundCoins=A?A.price:0;res.msg='Plus de place !';return res}
+    const b=BUILDS[A.b];const an={i:W.nextId++,sp:A.id,n:pick(ANIMAL_NAMES.filter(n=>!W.animals.some(q=>q.n===n)))||pick(ANIMAL_NAMES),x:b.x+b.w/2,z:b.z+b.h+1.2,yaw:0,happy:4,fed:0,ready:0,cnt:0,petD:0};
+    W.animals.push(an);computeCharm(W);NET.snapSoon();res.xp=5;res.msg='Bienvenue à '+an.n+' '+A.ic+' !';return res}
+  case 'sleep':{if(!isNightT(W.time)&&hourOf(W.time)<19)return null;W.time=.999;return res}
+  }
+  return null}
+function animalsIn(b){return W.animals.filter(a=>ANIMALS[AN_I[a.sp]].b===b).length}
+// ---------- projets d'île (bâtiments, terrains) ----------
+function projNeed(key){if(key.startsWith('zone')){const Z=ZONES[+key.slice(4)];return Z&&Z.cost?{cost:Z.cost,need:Z.need||{},lvl:Z.lvl,n:Z.n,ic:'🌿',desc:Z.desc}:null}const b=BUILDS[key];return b&&b.cost?{cost:b.cost,need:b.need||{},lvl:b.lvl,n:b.n,ic:b.ic,desc:b.desc}:null}
+function projState(key){const s=W.proj[key];return s?{coins:s.coins|0,items:Object.assign({},s.items||{})}:{coins:0,items:{}}}
+function projDone(key){if(key.startsWith('zone'))return !!W.zones[+key.slice(4)];return !!W.built[key]}
+function projPct(key){const n=projNeed(key);if(!n)return 0;const s=projState(key);let tot=n.cost,got=Math.min(s.coins,n.cost);for(const k in n.need){const v=(ITEMS[k]?ITEMS[k].p:5)*n.need[k]*3;tot+=v;got+=Math.min(s.items[k]|0,n.need[k])/n.need[k]*v}return tot?got/tot:0}
+function projComplete(key){const n=projNeed(key),s=projState(key);if(s.coins<n.cost)return false;for(const k in n.need)if((s.items[k]|0)<n.need[k])return false;return true}
+function completeProj(key,p){if(!projComplete(key)){emit(['proj',W.proj]);return}
+  if(key.startsWith('zone')){const z=+key.slice(4);W.zones[z]=1;computeLand(W);rebuildOcc(W);populateZone(W,z,mulberry(W.seed+z*977))}else{W.built[key]=1;if(key==='grande')W.built.maison=1;rebuildOcc(W)}
+  delete W.proj[key];computeCharm(W);R.dirtyLand=true;NET.snapSoon(true);
+  const n=projNeed(key)||{n:BUILDS[key]?BUILDS[key].n:key};const txt=(key.startsWith('zone')?'Nouveau terrain : ':'Construit : ')+(key.startsWith('zone')?ZONES[+key.slice(4)].n:BUILDS[key].n)+' !';
+  NET.event({e:'fx',k:'proj',txt});ui.banner('🎉 '+txt.split(' : ')[0],txt.split(' : ')[1]);sfx('fanfare');saveSoon()}
+function checkStars(){const s=charmStars(W.charm);const was=W.stats.stars|0;if(s>was){W.stats.stars=s;NET.event({e:'fx',k:'stars',n:s});ui.banner('⭐'.repeat(s),'Ton île gagne une étoile de charme !');sfx('fanfare');if(s>=2)B.challenge(CHAL.decorateur,1)}}
+
+// ---------- interaction (touche E / main) ----------
+function rectDist(p,b){const dx=Math.max(b.x-p.x,0,p.x-(b.x+b.w)),dz=Math.max(b.z-p.z,0,p.z-(b.z+b.h));return Math.hypot(dx,dz)}
+function nearBuild(p,k,d){const b=BUILDS[k];if(b.zone!=null&&!W.zones[b.zone])return false;return rectDist(p,b)<(d||1.4)}
+function findTarget(){if(!G)return null;const me=G.me;const [cx,cz]=frontCell(me);const i=inb(cx,cz)?idx(cx,cz):-1;
+  // un animal tout près passe avant le bâtiment
+  {let an=null,ad=1.2;for(const a of W.animals){const d=Math.hypot(a.x-me.x,a.z-me.z);if(d<ad){ad=d;an=a}}
+    if(an){const A=ANIMALS[AN_I[an.sp]];if(an.ready)return {k:'collect',id:an.i,label:'Ramasser '+(an.ready===2?'🌟 l’œuf doré':ITEMS[A.prod].ic+' '+ITEMS[A.prod].n.toLowerCase())};if(an.petD!==W.day)return {k:'pet',id:an.i,label:'Câliner '+an.n}}}
+  // bâtiments
+  let best=null,bd=1.5;for(const k of BKEYS){if(k==='grande')continue;const b=BUILDS[k];if(b.zone!=null&&!W.zones[b.zone])continue;const d=rectDist(me,b);if(d<bd){bd=d;best=k}}
+  if(best){const b=BUILDS[best];const built=best==='maison'||W.built[best]||best==='phare';
+    if(!built)return {k:'proj',key:best,label:'Voir le projet : '+b.n};
+    const L={bazar:'Ouvrir le Bazar',etabli:'Fabriquer (établi)',marmite:'Cuisiner',tableau:'Commandes du jour',puits:'Remplir l’arrosoir',maison:'Entrer dans la maison',poulailler:'Le poulailler',etable:'L’étable',phare:'Admirer le phare'};
+    return {k:'build',key:best,label:L[best]||b.n}}
+  for(const Z of ZONES)if(Z.sign&&!W.zones[Z.id]&&Math.hypot(me.x-(Z.sign[0]+.5),me.z-(Z.sign[1]+.5))<1.6)return {k:'proj',key:'zone'+Z.id,label:'Nouveau terrain : '+Z.n};
+  // animaux
+  let an=null,ad=1.6;for(const a of W.animals){const d=Math.hypot(a.x-me.x,a.z-me.z);if(d<ad){ad=d;an=a}}
+  if(an){const A=ANIMALS[AN_I[an.sp]];if(an.ready)return {k:'collect',id:an.i,label:'Ramasser '+(an.ready===2?'🌟 l’œuf doré':ITEMS[A.prod].ic+' '+ITEMS[A.prod].n.toLowerCase())};return {k:'pet',id:an.i,label:an.petD===W.day?an.n+' est content ❤️':'Câliner '+an.n}}
+  if(i<0)return null;
+  const cr=W.crops.get(i);if(cr&&cr.ready)return {k:'harvest',c:i,label:'Récolter '+CROPS[CROP_I[cr.c]].ic};
+  const o=W.occ[i]>0?W.objs.get(W.occ[i]):null;
+  if(o){if(o.k==='weed')return {k:'pick',id:o.i,label:'Arracher l’herbe'};if(o.k==='flower')return {k:'pick',id:o.i,label:'Cueillir la fleur'};if(o.k==='shell')return {k:'pick',id:o.i,label:'Ramasser le coquillage'};
+    if(o.k==='d'){const D=DECOR[DECOR_I[o.d]];if(o.st&&(o.d==='pommier'||o.d==='ruche'))return {k:'pick',id:o.i,label:o.d==='ruche'?'Récolter le miel 🍯':'Cueillir les pommes 🍎'};
+      if(D.fx==='cook')return {k:'cook',label:'Cuisiner au feu de camp'};if(D.fx==='seat')return {k:'sit',id:o.i,label:'S’asseoir'};return {k:'deco',id:o.i,label:D.n+' (X : ranger)'}}
+    if(o.k==='tree'||o.k==='pine'||o.k==='palm')return {k:'hint',label:'Arbre : prends la hache 🪓 (touche 4)'};if(o.k==='rock'||o.k==='crystal')return {k:'hint',label:(o.k==='crystal'?'Cristaux':'Rocher')+' : prends la pioche 🔨 (touche 5)'}}
+  const lv=W.land[i];if(isWater(lv)&&me.slot!=='canne')return {k:'hint',label:'De l’eau : la canne 🎣 (touche 6) ou remplir l’arrosoir'};
+  if(cr&&!cr.ready){const C=CROPS[CROP_I[cr.c]];return {k:'hint',label:C.n+' : encore '+Math.max(1,C.d-cr.g)+' jour'+(C.d-cr.g>1?'s':'')+(W.wet[i]?' 💧':' (à arroser !)')}}
+  return null}
+function interact(){if(!G||isSpec())return;const t=findTarget();const me=G.me;if(me.sit){standUp();return}if(!t)return;
+  const anim=()=>{me.act++;if(me.P3D){me.P3D.anim.act=1;me.P3D.anim.actK='main'}};
+  switch(t.k){
+  case 'build':if(t.key==='puits'){P.water=CAN_CAP[P.tools.arrosoir];sfx('fill');ui.hint('Arrosoir rempli ! 💧');ui.dirty=true;return}if(t.key==='phare'){ui.hint('Le phare guide les bateaux… et attire les gros poissons la nuit !');return}ui.openPanel(t.key);return;
+  case 'proj':ui.openPanel('proj',t.key);return;
+  case 'collect':anim();sfx('pop');send({k:'collect',id:t.id});return;
+  case 'pet':anim();sfx('pet');send({k:'pet',id:t.id});return;
+  case 'harvest':anim();sfx('harvest');send({k:'harvest',c:t.c});return;
+  case 'pick':anim();sfx('pop');send({k:'pick',id:t.id});return;
+  case 'cook':ui.openPanel('marmite');return;
+  case 'sit':{const o=W.objs.get(t.id);if(!o)return;const [w,h]=objSize(o);me.x=o.x+w/2;me.z=o.z+h/2;me.yaw=(o.r|0)*HP;me.sit=1;G.sitObj=o.i;ui.hint('Repos… (bouge pour te lever)');return}
+  case 'hint':ui.hint(t.label);return}}
+function standUp(){const me=G.me;me.sit=0;const o=W.objs.get(G.sitObj);if(o){me.x+=Math.sin(me.yaw)*1.1;me.z+=Math.cos(me.yaw)*1.1}}
+function pickupDeco(){if(!G||isSpec())return;const [cx,cz]=frontCell(G.me);if(!inb(cx,cz))return;const o=W.objs.get(W.occ[idx(cx,cz)]);if(!o||o.k!=='d'){ui.hint('Vise une déco pour la ranger (X).');return}sfx('pop');send({k:'pickup',id:o.i})}
+
+// ---------- manger, cadeaux ----------
+function eat(it){const F=FOODS.find(f=>f.id===ITEMS[it].food);if(!F)return;take(it,1);sfx('eat');stat('eaten');
+  if(F.buff==='tous'){NET.event({e:'eat',k:'vite'});applyBuff(G.me,'vite',120);applyBuff(G.me,'chance',120);ui.hint('Miam ! Tout le monde autour de toi file plus vite et pêche mieux.');if(G.auth)shareBuff(G.me)}
+  else{applyBuff(G.me,F.buff,F.buff==='vite'?90:150);ui.hint(F.buff==='vite'?'Miam ! Tu cours plus vite pendant 90 s 🏃':'Miam ! Les poissons rares mordent plus pendant 150 s 🎣')}}
+function applyBuff(p,k,s){p.buff[k]=Math.max(p.buff[k]||0,s);ui.dirty=true}
+function shareBuff(src){for(const p of G.players)if(p!==src&&Math.hypot(p.x-src.x,p.z-src.z)<9){if(p===G.me){applyBuff(p,'vite',120);applyBuff(p,'chance',120);ui.hint(src.name+' partage son gâteau ! 🎂')}else if(p.cid)NET.eventTo(p.cid,{e:'buff',from:src.name})}}
+function openGift(it){take(it,1);sfx('fanfare');const me=G.me;confetti(me.x,1.5,me.z,30);
+  if(it==='coffre'){const c=rint(200,600);addCoins(c);if(Math.random()<.6)give('cristal',rint(1,3));ui.banner('🧰 Trésor !','+'+c+' 🪙');return}
+  const msgs=['« Arrose tes plantes chaque jour, elles te le rendront. » — Mamie Turbo','« La nuit, les poissons du large remontent près du ponton. »','« Il paraît qu’une baleine tient dans une poche… »','« Sous la pluie, une truite arc-en-ciel nage dans l’étang. »','« Les poules câlinées pondent parfois de l’or ! »'];
+  const r=Math.random();if(r<.12){give('d_bonhomme',1);ui.banner('🍾 Message','Un bonhomme de neige… en été ?!')}
+  else if(r<.45){const L=DECOR.filter(d=>d.price&&d.lvl<=P.lvl+2);const d=pick(L);give('d_'+d.id,1);ui.banner('🍾 Message','Cadeau : '+d.ic+' '+d.n)}
+  else{const c=rint(60,220);addCoins(c);ui.banner('🍾 Message',pick(msgs))}}
+
+// =====================================================================
+//  PÊCHE (côté joueur : le mini-jeu est local, l'île n'est pas modifiée)
+// =====================================================================
+const FS={idle:0,charge:1,fly:1,wait:1,bite:2,reel:3,show:0};
+function fishClick(){const me=G.me;const F=G.fish;
+  if(!F){if(me.sit)return;G.fish={st:'charge',pow:0,t:0,dir:1};sfx('tick');return}
+  if(F.st==='wait'){fishCancel();ui.hint('Tu rembobines.');return}
+  if(F.st==='bite'){fishHook();return}}
+function fishRelease(){const F=G&&G.fish;if(!F||F.st!=='charge')return;const me=G.me;
+  const dist=2.2+F.pow*6;const tx=me.x+Math.sin(me.yaw)*dist,tz=me.z+Math.cos(me.yaw)*dist;
+  F.st='fly';F.t=0;F.from={x:me.x,z:me.z};F.to={x:tx,z:tz};F.kind=waterKind(W,tx,tz);me.act++;if(me.P3D){me.P3D.anim.act=1;me.P3D.anim.actK='canne'}sfx('cast')}
+function biteDelay(){let d=rnd(2.5,9)*(W.weather==='rain'?.75:1)*[1,1,.9,.7][P.tools.canne];if(G.me.buff.chance>0)d*=.85;return d}
+function fishCancel(silent){const F=G.fish;G.fish=null;G.me.fs=0;ui.reel(null);if(!silent&&F&&F.st!=='charge')sfx('reelin')}
+function rollCatch(kind){const night=isNightT(W.time),rainy=W.weather==='rain';
+  if(Math.random()<.085){const r=Math.random();return {junk:r<.38?'botte':r<.68?'chaussette':r<.95?'bouteille':'coffre'}}
+  const rodK=[1,1,1.3,1.7][P.tools.canne]*(G.me.buff.chance>0?1.5:1)*(rainy?1.15:1);
+  const L=FISH.filter(f=>f.w===kind&&(f.t==='any'||(f.t==='nuit')===night)&&(!f.rain||rainy));
+  let tot=0;const w=L.map(f=>{let v=RARW[f.r]*(f.r>=3?rodK:1)*(f.leg?.35:1);tot+=v;return v});let r=Math.random()*tot;for(let i=0;i<L.length;i++){r-=w[i];if(r<=0)return {fish:L[i]}}return {fish:L[0]}}
+function fishHook(){const F=G.fish;const c=rollCatch(F.kind);F.catch=c;sfx('hook');
+  if(c.junk){fishLand();return}
+  const f=c.fish;F.st='reel';F.prog=.3;F.zone=.35;F.zv=0;F.fp=.5;F.fv=0;F.ft=0;F.zw=[0,.24,.3,.36][P.tools.canne]*(f.d>=5?.85:1);F.hold=false;G.me.fs=3}
+function fishLand(){const F=G.fish;const c=F.catch;const me=G.me;G.fish=null;me.fs=0;ui.reel(null);
+  if(c.junk){give(c.junk,1);sfx(c.junk==='coffre'||c.junk==='bouteille'?'fanfare':'boing');ui.hint(c.junk==='botte'?'Une vieille botte… super. 👢':c.junk==='chaussette'?'Une chaussette perdue ?! Le Gang est passé par là. 🧦':c.junk==='bouteille'?'Une bouteille à la mer ! Ouvre-la depuis ton sac. 🍾':'Un coffre au trésor !! 🧰');return}
+  const f=c.fish;const t=Math.pow(Math.random(),1.6);const size=Math.round(f.a+(f.b-f.a)*t);
+  give('f_'+f.id,1,true);const bk=P.book[f.id]||{n:0,max:0};const isNew=!bk.n;bk.n++;const rec=size>bk.max;bk.max=Math.max(bk.max,size);P.book[f.id]=bk;
+  stat('fish');addXP(4+f.r*f.r*2);B.challenge(CHAL.pecheur,1);if(rec)B.submitRecord('plus-gros-poisson',size,{label:'cm'});
+  ui.catchCard(f,size,isNew,rec);sfx(f.r>=4?'fanfare':'catch');confetti(me.x,1.6,me.z,f.r>=4?50:18);
+  me.show={f:f.id,t:2.2};NET.event({e:'fx',k:'catch',i:me.id,f:f.id,s:size});
+  if(f.r>=4)NET.event({e:'feed',txt:me.name+' a pêché '+f.n+' ('+fmtSize(size)+') !'});
+  tutoDone('fish');checkBook()}
+const fmtSize=s=>s>=100?(s/100).toFixed(2).replace('.',',')+' m':s+' cm';
+function checkBook(){const n=Object.keys(P.book).length;const R2=[[6,()=>{addCoins(400);return '+400 🪙'}],[12,()=>{give('d_aquarium',1);return 'un Aquarium 🐠'}],[18,()=>{addCoins(1500);give('cristal',5);return '+1 500 🪙 et 5 💎'}],[24,()=>{give('d_trophee',1);addCoins(5000);return 'le Trophée du pêcheur 🏆 et 5 000 🪙'}]];
+  for(const [k,f] of R2)if(n>=k&&!P.rewards['book'+k]){P.rewards['book'+k]=1;const t=f();setTimeout(()=>ui.banner('📖 '+k+' poissons !','Récompense : '+t),2600)}}
+function updFishing(dt){const F=G.fish;if(!F)return;const me=G.me;
+  if(F.st==='charge'){F.pow+=dt*1.1*F.dir;if(F.pow>1){F.pow=1;F.dir=-1}if(F.pow<0){F.pow=0;F.dir=1}me.fs=1;ui.reel({charge:F.pow});return}
+  if(F.st==='fly'){F.t+=dt/.6;me.fs=1;const t=Math.min(1,F.t);F.bob={x:lerp(F.from.x,F.to.x,t),z:lerp(F.from.z,F.to.z,t),y:1.6+Math.sin(t*PI)*2.2-t*1.6};
+    if(t>=1){if(!F.kind){fishCancel(true);ui.hint('Plouf raté : vise l’eau ! (mer, étang ou bout du ponton)');sfx('nope');return}splash(F.to.x,F.to.z);sfx('plouf');F.st='wait';F.t=biteDelay();F.cx=me.x;F.cz=me.z;ui.reel({wait:F.kind})}return}
+  if(Math.hypot(me.x-F.cx,me.z-F.cz)>.6){fishCancel();return}
+  F.bob.y=Math.sin(R.t*3)*.03;
+  if(F.st==='wait'){F.t-=dt;me.fs=1;if(Math.random()<dt*.6)F.bob.y-=.05;if(F.t<=0){F.st='bite';F.t=.9;sfx('bite');splash(F.to.x,F.to.z);me.fs=2;ui.reel({bite:1})}return}
+  if(F.st==='bite'){F.t-=dt;F.bob.y=-.14+Math.sin(R.t*30)*.04;if(F.t<=0){F.st='wait';F.t=biteDelay();me.fs=1;ui.hint('Trop tard, il a filé… Attends la prochaine touche.');ui.reel({wait:F.kind})}return}
+  if(F.st==='reel'){const f=F.catch.fish;F.ft-=dt;
+    // le poisson bouge : plus il est difficile, plus il est vif
+    if(F.ft<=0){F.ft=rnd(.35,1.3)/(0.6+f.d*.25);F.ftarget=cl(F.fp+rnd(-.55,.55)*(0.4+f.d*.15),0,1);if(f.d>=4&&Math.random()<.3)F.ftarget=Math.random()<.5?0:1}
+    F.fv+=(F.ftarget-F.fp)*dt*(6+f.d*3);F.fv*=Math.pow(.05,dt);F.fp=cl(F.fp+F.fv*dt,0,1);
+    F.zv+=(F.hold?3.2:-2.6)*dt;F.zv*=Math.pow(.25,dt);F.zone+=F.zv*dt;if(F.zone<0){F.zone=0;F.zv=Math.max(0,F.zv)*-.3}if(F.zone>1-F.zw){F.zone=1-F.zw;F.zv=Math.min(0,F.zv)*-.3}
+    const inZ=F.fp>=F.zone&&F.fp<=F.zone+F.zw;F.prog+=dt*(inZ?.32:-.2*(0.7+f.d*.12));F.bob.y=-.1+Math.sin(R.t*20)*.05;
+    if(inZ&&Math.random()<dt*8)sfx('reel');
+    if(F.prog>=1){fishLand();return}if(F.prog<=0){fishCancel(true);ui.hint('Il s’est décroché ! 🐟💨');sfx('nope');return}
+    ui.reel({fp:F.fp,zone:F.zone,zw:F.zw,prog:F.prog,inZ})}}
+
+// =====================================================================
+//  JOURNÉE (hôte) ET ANIMAUX
+// =====================================================================
+function updTime(dt){if(!G.auth){return}W.time+=dt/DAY_LEN;if(W.time>=1){W.time-=1;W._px=G.me.x;W._pz=G.me.z;newDay(W,false,islandLvl());dayChanged();NET.snapSoon(true)}}
+function dayChanged(){P.days=(P.days|0)+1;R.dirtyCells=true;R.dirtyObjs=true;ui.banner('Jour '+W.day,W.weather==='rain'?'🌧️ Pluie : tout est arrosé !':'☀️ Beau temps sur l’île');sfx('morning');music.play('day');ui.dirty=true;saveSoon()}
+function updAnimals(dt){for(const a of W.animals){const A=ANIMALS[AN_I[a.sp]];const b=BUILDS[A.b];if(a.happyT>0)a.happyT-=dt;
+  if(G.auth){a.wt=(a.wt||0)-dt;let vx=0,vz=0;
+    if(a.tx==null){if(a.wt<=0){const tx=cl(rnd(b.x-3,b.x+b.w+3),1,N-2),tz=cl(rnd(b.z-2,b.z+b.h+4),1,N-2);if(!cellBlocked(W,Math.floor(tx),Math.floor(tz))){a.tx=tx;a.tz=tz}else a.wt=.5}}
+    else{const dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz);if(d>.15){const sp=a.sp==='poule'?1.2:.8;vx=dx/d*sp;vz=dz/d*sp;a.yaw=Math.atan2(dx,dz)}else{a.tx=null;a.wt=rnd(2,6)}}
+    const nx=a.x+vx*dt,nz=a.z+vz*dt;if(!blockedAt(W,nx,nz,.25)){a.x=nx;a.z=nz}else{a.tx=null;a.wt=1;if(blockedAt(W,a.x,a.z,.25)){a.x=b.x+b.w/2;a.z=b.z+b.h+1.2}}a.vx=vx;a.vz=vz;a.eat=!vx&&!vz&&Math.sin(R.t*.7+a.i)>.6}
+  else if(a.nt){a.x=lerp(a.x,a.nt[0],Math.min(1,dt*8));a.z=lerp(a.z,a.nt[1],Math.min(1,dt*8));a.yaw=a.nt[2];a.vx=a.nt[3]?1:0;a.vz=0;a.eat=!a.nt[3]}}}
+function clearAnimals(){for(const k in (R.animals||{}))scene.remove(R.animals[k].root);R.animals={}}
+
+// =====================================================================
+//  SAUVEGARDE
+// =====================================================================
+let saveTimer=null;
+function saveSoon(){clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,1200)}
+function saveNow(){if(!P)return;clearTimeout(saveTimer);if(isSpec())return;
+  const data={player:P,island:MYSAVE&&MYSAVE.island||null};
+  if(W&&G&&G.auth){const isl=packWorld(W);isl.owner=NET.myName();isl.realAt=Date.now();data.island=isl}
+  if(G&&G.fish)P.water=P.water;P.slot=G&&G.me?SLOTS.indexOf(G.me.slot):P.slot;
+  MYSAVE=data;const st=SAVE.write(data);ui.saved(st);
+  const isl=data.island;B.setSummary('🏝️ '+(isl?'Jour '+isl.day+' · ':'')+'Niv. '+P.lvl+' · 🐟 '+Object.keys(P.book).length+'/'+FISH.length+(isl&&charmStars(isl.charm||0)?' · '+'⭐'.repeat(charmStars(isl.charm||0)):''))}
+// progression pendant l'absence (jours écoulés, max 3) : tout a été arrosé par la pluie
+function offlineDays(isl){if(!isl||!isl.realAt)return 0;const d=Math.floor((Date.now()-isl.realAt)/(DAY_LEN*1000));return cl(d,0,3)}

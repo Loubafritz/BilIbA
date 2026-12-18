@@ -1,0 +1,256 @@
+// =====================================================================
+//  INTERFACE : menu (style Blastouf), HUD, barre d'outils, panneaux (Bazar, établi, cuisine…), carnet de pêche
+// =====================================================================
+const scr=$('screen'),menu=$('menu'),hud=$('hud'),panel=$('panel'),pcard=$('pcard');
+const isTouch=matchMedia('(pointer:coarse)').matches&&navigator.maxTouchPoints>0||/[?&]touch/.test(location.search);
+const SET=Object.assign({vol:.7,mus:.45,sens:1,fs:true,shadows:true,cam:1,name:''},store.getJSON('set',{}));
+const saveSet=()=>store.setJSON('set',SET);
+let menuTab='jouer',loading=true,mode={sell:1,buy:1,craft:1};
+const TUTO=[
+ {k:'till', t:'Prends la houe ⛏️ (touche 2) et retourne la terre (clic)'},
+ {k:'plant',t:'Plante des graines 🌱 (touche 7) sur la terre retournée'},
+ {k:'water',t:'Arrose 🚿 (touche 3). L’eau se recharge à l’étang ou à la mer'},
+ {k:'fish', t:'Pêche 🎣 (touche 6) : maintiens le clic, relâche vers l’eau, clique quand ça mord !'},
+ {k:'sell', t:'Vends au Bazar du Capitaine 🛒 (E devant le stand)'},
+ {k:'chop', t:'Coupe un arbre 🪓 (touche 4) pour avoir du bois'},
+ {k:'craft',t:'Fabrique une déco à l’établi 🔧'},
+ {k:'place',t:'Pose ta déco : Tab → clique dessus → clic devant toi'},
+ {k:'harvest',t:'Récolte une plante mûre (E) — il faut l’arroser chaque jour'},
+ {k:'order',t:'Livre une commande au tableau 📋 à côté de la maison'},
+];
+function tutoDone(k){if(!P)return;P.tutoSet=P.tutoSet||{};if(P.tutoSet[k])return;const i=TUTO.findIndex(t=>t.k===k);if(i<0)return;P.tutoSet[k]=1;addCoins(30,true);addXP(5);ui.toast('✅ '+TUTO[i].t.split(' (')[0].split(' :')[0]+' : +30 🪙');ui.questDirty=true}
+
+const ui={dirty:true,xpDirty:true,questDirty:true,promptT:0,miniT:0,clockT:0,hintT:0,panelK:null,panelArg:null,mapBig:false,pickT:[],
+  toastT:0,
+  toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(this.toastT);this.toastT=setTimeout(()=>t.classList.remove('on'),2600)},
+  hint(m){const h=$('hint');h.textContent=m;h.classList.add('on');this.hintT=2.6},
+  banner(a,b){const e=$('banner');e.innerHTML=esc(a)+(b?'<small>'+esc(b)+'</small>':'');e.classList.add('on');clearTimeout(this.bT);this.bT=setTimeout(()=>e.classList.remove('on'),2600)},
+  pickup(ic,txt){const box=$('pickups');const d=document.createElement('div');d.textContent=ic+' '+txt;box.appendChild(d);while(box.children.length>5)box.firstChild.remove();setTimeout(()=>{d.style.opacity=0;setTimeout(()=>d.remove(),400)},2200)},
+  feed(txt){const f=$('feed');const d=document.createElement('div');d.textContent=txt;f.appendChild(d);while(f.children.length>4)f.firstChild.remove();setTimeout(()=>d.remove(),6000)},
+  saved(st){const e=$('savei');e.textContent=st==='cloud'?'💾 Sauvegardé sur ton profil':'💾 Sauvegardé';e.classList.add('on');clearTimeout(this.sT);this.sT=setTimeout(()=>e.classList.remove('on'),1800)},
+  catchCard(f,size,isNew,rec){const c=$('catch');c.innerHTML='<div class="card" style="padding:12px 14px"><img src="'+fishIcon(f)+'" alt=""><h2 style="font-size:28px;margin:0">'+esc(f.n)+'</h2>'+
+    '<p style="margin:4px 0">'+fmtSize(size)+' · '+RARN[f.r]+' · '+f.p+' 🪙</p>'+(isNew?'<span class="nw">Nouveau dans le carnet !</span> ':'')+(rec&&!isNew?'<span class="nw" style="background:#4aa8ff">Record !</span>':'')+'</div>';
+    c.hidden=false;clearTimeout(this.cT);this.cT=setTimeout(()=>c.hidden=true,2600)},
+  reel(s){const e=$('reel');if(!s){e.hidden=true;e.dataset.k='';return}e.hidden=false;
+    if(s.charge!=null){if(e.dataset.k!=='c'){e.dataset.k='c';e.innerHTML='<div class="lab">Relâche pour lancer !</div><div class="pw"><i></i></div>'}e.querySelector('i').style.width=(s.charge*100)+'%';return}
+    if(s.wait){if(e.dataset.k!=='w'){e.dataset.k='w';e.innerHTML='<div class="lab">… ça va mordre ('+esc(WHERE_N[s.wait])+')</div>'}return}
+    if(s.bite){if(e.dataset.k!=='b'){e.dataset.k='b';e.innerHTML='<div class="lab" style="font-size:40px;color:#ff3b3b">! CLIQUE !</div>'}return}
+    if(e.dataset.k!=='r'){e.dataset.k='r';e.innerHTML='<div class="lab">'+(isTouch?'Maintiens ✋':'Maintiens le clic')+' : garde le poisson dans la zone !</div><div class="tr"><div class="zn"></div><div class="fi">🐟</div></div><div class="pg"><i></i></div>'}
+    const zn=e.querySelector('.zn');zn.style.left=(s.zone*100)+'%';zn.style.width=(s.zw*100)+'%';zn.classList.toggle('in',!!s.inZ);e.querySelector('.fi').style.left=(s.fp*100)+'%';e.querySelector('.pg i').style.width=(s.prog*100)+'%'},
+  enterGame(){scr.hidden=true;hud.hidden=false;$('touch').hidden=!isTouch;$('hubb').hidden=true;this.buildBar();this.dirty=true;this.questDirty=true;this.xpDirty=true;drawMini(true)},
+  leaveGame(){hud.hidden=true;$('touch').hidden=true;this.closePanel();$('catch').hidden=true;$('reel').hidden=true;clearTags();buildMenu()},
+  buildBar(){const b=$('bar');b.innerHTML=SLOTS.map((s,i)=>'<button class="slot" data-s="'+i+'"><kbd>'+(i+1)+'</kbd><span class="ic"></span><small></small></button>').join('');
+    b.querySelectorAll('.slot').forEach(el=>el.onclick=e=>{e.stopPropagation();selectSlot(+el.dataset.s)})},
+  updBar(){if(!G)return;const me=G.me;$('bar').querySelectorAll('.slot').forEach((el,i)=>{const s=SLOTS[i];el.classList.toggle('on',me.slot===s);let ic=SLOT_IC[s],sm=SLOT_N[s],extra='';
+      if(s==='graines'){const it=P.seed&&has(P.seed)?P.seed:null;if(it){ic=CROPS[CROP_I[ITEMS[it].crop]].ic;sm=ITEMS[it.slice(2)].n;extra='<span class="n">'+cnt(it)+'</span>'}else sm='(vide)'}
+      else if(s==='objet'){const it=P.item&&has(P.item)?P.item:null;if(it){ic=ITEMS[it].ic;sm=ITEMS[it].n;extra='<span class="n">'+cnt(it)+'</span>'}else sm='(sac : Tab)'}
+      else if(s==='arrosoir')extra='<span class="wt"><i style="width:'+(P.water/CAN_CAP[P.tools.arrosoir]*100)+'%"></i></span>';
+      if(P.tools[s]>1)extra+='<span class="lv">'+'★'.repeat(P.tools[s]-1)+'</span>';
+      el.querySelector('.ic').textContent=ic;el.querySelector('small').textContent=sm;el.querySelectorAll('.n,.wt,.lv').forEach(x=>x.remove());el.insertAdjacentHTML('beforeend',extra)})},
+  upd(dt){if(!G)return;
+    if(this.hintT>0){this.hintT-=dt;if(this.hintT<=0)$('hint').classList.remove('on')}
+    if(this.dirty){this.dirty=false;$('coins').textContent='🪙 '+fmtN(P.coins);this.updBar();
+      const bf=[];if(G.me.buff.vite>0)bf.push('🏃 '+Math.ceil(G.me.buff.vite));if(G.me.buff.chance>0)bf.push('🍀 '+Math.ceil(G.me.buff.chance));$('buffs').innerHTML=bf.map(b=>'<span>'+b+'</span>').join('');
+      if(this.panelK&&this.panelK!=='pause')this.renderPanel()}
+    if(this.xpDirty){this.xpDirty=false;$('lvl').firstChild.textContent='Niv. '+P.lvl+' ';$('xpb').style.width=(P.lvl>=LVL_MAX?100:P.xp/xpFor(P.lvl)*100)+'%'}
+    if((G.me.buff.vite>0||G.me.buff.chance>0)&&Math.floor(R.t*2)!==this._bf){this._bf=Math.floor(R.t*2);this.dirty=true}
+    this.clockT-=dt;if(this.clockT<=0){this.clockT=.5;$('cDay').textContent='Jour '+W.day;$('cHour').textContent=(isNightT(W.time)?'🌙 ':'☀️ ')+fmtHour(W.time);$('cWx').textContent=W.weather==='rain'?'🌧️':'⛅'}
+    this.promptT-=dt;if(this.promptT<=0){this.promptT=.12;updPrompt()}
+    this.miniT-=dt;if(this.miniT<=0){this.miniT=.25;drawMini()}
+    if(this.questDirty){this.questDirty=false;const q=$('quest');const st=P.tutoSet||{};const t=TUTO.find(x=>!st[x.k]);if(t&&!isSpec()){q.hidden=false;q.innerHTML='<b>🗺️ Objectif ('+(TUTO.indexOf(t)+1)+'/'+TUTO.length+')</b>'+esc(t.t)}else q.hidden=true}},
+  // ---------- panneaux ----------
+  openPanel(k,arg){if(!G)return;this.panelK=k;this.panelArg=arg;panel.hidden=false;unlockPointer();if(G.fish&&k!=='pause')fishCancel(true);this.renderPanel();sfx('open')},
+  closePanel(){if(!this.panelK)return;this.panelK=null;panel.hidden=true;pcard.innerHTML=''},
+  renderPanel(){const k=this.panelK;if(!k)return;let h='<button class="x" data-a="close" aria-label="Fermer">✕</button>';
+    const f=PANELS[k];if(!f){this.closePanel();return}h+=f(this.panelArg);const sc=pcard.scrollTop;pcard.innerHTML=h;pcard.scrollTop=sc;
+    pcard.querySelectorAll('[data-a]').forEach(el=>el.onclick=e=>{e.stopPropagation();panelAct(el.dataset.a,el.dataset,e)})}
+};
+function selectSlot(i){if(!G)return;i=((i%SLOTS.length)+SLOTS.length)%SLOTS.length;const s=SLOTS[i];if(G.fish&&s!=='canne')fishCancel(true);G.me.slot=s;P.slot=i;
+  if(s==='graines'&&(!P.seed||!has(P.seed)))P.seed=firstSeed();sfx('tick');ui.dirty=true;ui.promptT=0}
+function seedCycle(d){const L=CROPS.map(c=>'g_'+c.id).filter(s=>has(s));if(!L.length)return;let i=L.indexOf(P.seed);P.seed=L[((i+d)%L.length+L.length)%L.length];ui.dirty=true}
+// invite d'action en bas de l'écran
+function clickHint(me){const [cx,cz]=frontCell(me);if(!inb(cx,cz))return '';const i=idx(cx,cz);const o=W.occ[i]>0?W.objs.get(W.occ[i]):null;const s=me.slot;
+  if(s==='houe'&&W.land[i]===2&&!W.occ[i]&&!W.tilled[i])return 'Retourner la terre';
+  if(s==='arrosoir'){if(isWater(W.land[i])||nearBuild(me,'puits',1.6))return 'Remplir l’arrosoir';if(W.tilled[i]&&!W.wet[i])return 'Arroser ('+P.water+' 💧)'}
+  if(s==='graines'&&W.tilled[i]&&!W.crops.has(i)&&!W.occ[i]&&P.seed&&has(P.seed))return 'Planter '+CROPS[CROP_I[ITEMS[P.seed].crop]].ic;
+  if(s==='hache'&&o&&['tree','pine','palm','stump'].includes(o.k))return o.k==='stump'?'Enlever la souche':'Couper l’arbre';
+  if(s==='pioche'&&o&&(o.k==='rock'||o.k==='crystal'))return o.k==='crystal'?'Miner les cristaux':'Casser le rocher';
+  if(s==='canne')return G.fish?'':'Maintenir puis relâcher : lancer';
+  if(s==='objet'&&P.item&&has(P.item)){const I=ITEMS[P.item];if(I.cat==='deco')return 'Poser '+I.ic+' (R : tourner)';if(I.cat==='food')return 'Manger '+I.ic;if(I.cat==='use')return 'Ouvrir '+I.ic}
+  return ''}
+let curTarget=null;
+function updPrompt(){const pr=$('prompt');if(!G||isSpec()||ui.panelK||G.fish&&G.fish.st!=='charge'){pr.hidden=true;return}const me=G.me;curTarget=findTarget();const ch=clickHint(me);
+  let h='';if(curTarget&&curTarget.k!=='hint')h+='<kbd>'+(isTouch?'E':'E')+'</kbd>'+esc(curTarget.label);else if(curTarget)h+=esc(curTarget.label);
+  if(ch)h+=(h?' &nbsp;·&nbsp; ':'')+'<kbd>'+(isTouch?'✋':'Clic')+'</kbd>'+esc(ch);pr.hidden=!h;if(h)pr.innerHTML=h;
+  const t=$('tMain');if(t)t.textContent=SLOT_IC[me.slot]}
+// ---------- mini-carte ----------
+let miniBase=null;
+function drawMini(force){const c=$('mini');if(!c||!W)return;const g=c.getContext('2d');
+  if(force||!miniBase||miniBase.ver!==W.ver){miniBase=g.createImageData(N,N);miniBase.ver=W.ver;const d=miniBase.data;const CL={0:[42,120,204],1:[243,221,155],2:[143,212,90],3:[79,179,232],4:[200,149,90]};
+    for(let i=0;i<N*N;i++){let c2=CL[W.land[i]];if(W.tilled[i])c2=W.crops.has(i)?[90,160,60]:[154,106,58];const o=W.occ[i];if(o<0)c2=[255,95,95];else if(o>0){const ob=W.objs.get(o);if(ob&&(ob.k==='tree'||ob.k==='pine'||ob.k==='palm'))c2=[60,140,70];else if(ob&&ob.k==='d')c2=[255,210,63]}
+      d[i*4]=c2[0];d[i*4+1]=c2[1];d[i*4+2]=c2[2];d[i*4+3]=255}}
+  if(!miniCv){miniCv=document.createElement('canvas');miniCv.width=miniCv.height=N}miniCv.getContext('2d').putImageData(miniBase,0,0);
+  const x0=12,z0=12,S=62;g.imageSmoothingEnabled=false;g.fillStyle='#2a78cc';g.fillRect(0,0,c.width,c.height);g.drawImage(miniCv,x0,z0,S,S,0,0,c.width,c.height);const k=c.width/S;
+  for(const p of G.players){g.fillStyle=p===G.me?'#ffffff':'#ff5fa2';g.strokeStyle='#2b1d4f';g.lineWidth=1;g.beginPath();g.arc((p.x-x0)*k,(p.z-z0)*k,p===G.me?3:2.5,0,7);g.fill();g.stroke()}
+  const me=G.me;g.strokeStyle='#2b1d4f';g.lineWidth=2;g.beginPath();g.moveTo((me.x-x0)*k,(me.z-z0)*k);g.lineTo((me.x-x0+Math.sin(me.yaw)*3)*k,(me.z-z0+Math.cos(me.yaw)*3)*k);g.stroke()}
+let miniCv=null;
+// ---------- étiquettes (pseudos, bulles « prêt ») ----------
+const tags=new Map();
+function tagEl(key,cls){let e=tags.get(key);if(!e){e=document.createElement('div');e.className=cls;tagBox.appendChild(e);tags.set(key,e)}e._seen=1;return e}
+function clearTags(){for(const e of tags.values())e.remove();tags.clear()}
+function updTags(){for(const e of tags.values())e._seen=0;if(G&&W){const mx=cam.position.x,mz=cam.position.z;
+  for(const p of G.players){if(p===G.me&&!isSpec())continue;const s=toScreen(p.x,p.y+2.3,p.z);if(!s)continue;const e=tagEl('p'+p.id,'ntag');if(e.textContent!==p.name)e.textContent=p.name;e.style.left=s[0]+'px';e.style.top=s[1]+'px'}
+  for(const a of W.animals){if(!a.ready&&!(a.petD!==W.day&&Math.hypot(a.x-G.me.x,a.z-G.me.z)<6))continue;if(Math.hypot(a.x-mx,a.z-mz)>30)continue;const A=ANIMALS[AN_I[a.sp]];const s=toScreen(a.x,(a.sp==='poule'?.9:1.8),a.z);if(!s)continue;
+    const e=tagEl('a'+a.i,'bub');const t=a.ready?(a.ready===2?'🌟':ITEMS[A.prod].ic):'💗';if(e.textContent!==t)e.textContent=t;e.style.left=s[0]+'px';e.style.top=s[1]+'px'}
+  for(const o of W.objs.values()){if(o.k!=='d'||!o.st||(o.d!=='pommier'&&o.d!=='ruche'))continue;if(Math.hypot(o.x-mx,o.z-mz)>30)continue;const s=toScreen(o.x+.5,o.d==='ruche'?1.2:2.4,o.z+.5);if(!s)continue;const e=tagEl('o'+o.i,'bub');const t=o.d==='ruche'?'🍯':'🍎';if(e.textContent!==t)e.textContent=t;e.style.left=s[0]+'px';e.style.top=s[1]+'px'}
+  if(G.me.fs===2){const s=toScreen(G.me.x,G.me.y+2.6,G.me.z);if(s){const e=tagEl('bite','dmgn');e.textContent='❗';e.style.fontSize='44px';e.style.left=s[0]+'px';e.style.top=s[1]+'px'}}}
+  for(const [k,e] of tags)if(!e._seen){e.remove();tags.delete(k)}}
+
+// =====================================================================
+//  PANNEAUX
+// =====================================================================
+const itTile=(it,extra,cls,data)=>{const I=ITEMS[it];const ic=I.cat==='fish'?'<img src="'+fishIcon(FISH[FISH_I[I.fish]])+'" alt="">':I.ic;return '<button class="it '+(cls||'')+'" '+(data||'')+'><span class="ic">'+ic+'</span>'+(I.sub?'<span class="sub">'+I.sub+'</span>':'')+'<span><b>'+esc(I.n)+'</b>'+(extra||'')+'</span></button>'};
+const seg=(name,vals,cur)=>'<span class="seg">'+vals.map(v=>'<button data-a="mode" data-m="'+name+'" data-v="'+v+'" aria-pressed="'+(cur===v)+'">'+(v===999?'tout':'×'+v)+'</button>').join('')+'</span>';
+const CAT_ORDER=['fish','crop','prod','food','seed','deco','mat','use','junk'];
+const CAT_N={fish:'Poissons',crop:'Récoltes',prod:'Produits de la ferme',food:'Plats cuisinés',seed:'Graines',deco:'Déco à poser',mat:'Matériaux',use:'Trésors',junk:'Trouvailles'};
+function invList(filter){return Object.keys(P.inv).filter(k=>P.inv[k]>0&&(!filter||filter(ITEMS[k],k))).sort((a,b)=>CAT_ORDER.indexOf(ITEMS[a].cat)-CAT_ORDER.indexOf(ITEMS[b].cat)||ITEMS[b].p-ITEMS[a].p)}
+function bookHTML(){const n=Object.keys(P.book).length;let h='<p style="text-align:center">'+n+' / '+FISH.length+' poissons découverts · récompenses à 6, 12, 18 et 24</p><div class="book">';
+  for(const f of FISH){const b=P.book[f.id];if(b)h+='<div class="fc"><img src="'+fishIcon(f)+'" alt=""><b>'+esc(f.n)+'</b><span class="'+(f.r>=5?'r5':'')+'">'+RARN[f.r]+'</span><br>Record : '+fmtSize(b.max)+'<br>×'+b.n+' · '+f.p+' 🪙</div>';
+    else h+='<div class="fc no"><img src="'+fishIcon(f,true)+'" alt=""><b>???</b>'+WHERE_N[f.w]+'<br>'+TIME_N[f.t]+(f.rain?'<br>🌧️ sous la pluie':'')+'</div>'}
+  return h+'</div>'}
+function bagHTML(tab){tab=tab||'sac';let h='<h2>🎒 Mon sac</h2><div class="tabs">'+[['sac','Sac'],['carnet','Carnet de pêche'],['ile','Mon île']].map(([k,n])=>'<button data-a="bagtab" data-t="'+k+'" aria-selected="'+(tab===k)+'">'+n+'</button>').join('')+'</div>';
+  if(tab==='carnet')return h+bookHTML();
+  if(tab==='ile'){const st=charmStars(W.charm);const isl=G.auth?'Ton île':'L’île de '+esc(W.owner||'l’hôte');
+    h+='<div class="prof"><span>'+isl+'</span><span>Jour '+W.day+'</span><span>Charme '+W.charm+' '+('⭐'.repeat(st)||'☆')+'</span><span>'+W.animals.length+' animaux</span></div>';
+    h+='<div class="sec">Terrains</div>'+ZONES.map(Z=>'<div class="order'+(W.zones[Z.id]?' done':'')+'"><span class="ic">'+(W.zones[Z.id]?'✅':'🌿')+'</span><span><b>'+esc(Z.n)+'</b><br>'+(Z.cost?(W.zones[Z.id]?'Débloqué':fmtN(Z.cost)+' 🪙 · niveau '+Z.lvl+' · panneau au bord de l’île'):'Départ')+'</span></div>').join('');
+    const S=P.stats;h+='<div class="sec">Mes stats</div><div class="prof"><span>🐟 '+(S.fish|0)+' poissons</span><span>🌾 '+(S.harvest|0)+' récoltes</span><span>🔧 '+(S.crafted|0)+' fabrications</span><span>🍲 '+(S.cooked|0)+' plats</span><span>🪙 '+fmtN(S.earned|0)+' gagnées</span><span>📅 '+(P.days|0)+' jours</span></div>';
+    return h}
+  const L=invList();if(!L.length)return h+'<p>Ton sac est vide.</p>';
+  h+='<p style="text-align:center;margin:2px 0 8px">Clique sur une graine ou un objet pour l’avoir en main. 🍾 et 🧰 : clique pour ouvrir.</p>';let cat='';h+='<div>';
+  for(const it of L){const I=ITEMS[it];if(I.cat!==cat){if(cat)h+='</div>';cat=I.cat;h+='<div class="sec">'+CAT_N[cat]+'</div><div class="items">'}
+    const sel=(I.cat==='seed'&&P.seed===it)||P.item===it;h+=itTile(it,'<em>×'+cnt(it)+(I.p?' · '+I.p+' 🪙':'')+'</em>',sel?'sel':'','data-a="hold" data-it="'+it+'"')}
+  return h+'</div></div>'}
+const dayRng=()=>mulberry((W.seed^(W.day*2654435761))>>>0);
+function specialOfDay(){const r=dayRng();const L=DECOR.filter(d=>d.price);return L[Math.floor(r()*L.length)]}
+function shopHTML(tab){tab=tab||'vendre';let h='<h2>🛒 Bazar du Capitaine</h2><div class="tabs">'+[['vendre','Vendre'],['graines','Graines'],['outils','Outils'],['deco','Déco'],['jour','⭐ Du jour']].map(([k,n])=>'<button data-a="shoptab" data-t="'+k+'" aria-selected="'+(tab===k)+'">'+n+'</button>').join('')+'</div>';
+  h+='<div class="prof"><span>🪙 '+fmtN(P.coins)+'</span></div>';
+  if(tab==='vendre'){const L=invList(I=>I.p>0);const quick=invList(I=>['fish','crop','prod','junk'].includes(I.cat));const tot=quick.reduce((s,k)=>s+ITEMS[k].p*cnt(k),0);
+    h+='<div class="row" style="justify-content:center">'+seg('sell',[1,999],mode.sell)+' <button class="sbtn g" data-a="sellall"'+(tot?'':' disabled')+'>Tout vendre : pêche, récoltes, ferme (+'+fmtN(tot)+' 🪙)</button></div>';
+    if(!L.length)return h+'<p>Rien à vendre pour l’instant. Va pêcher ou récolter !</p>';h+='<div class="items" style="margin-top:8px">';
+    for(const it of L)h+=itTile(it,'<em>×'+cnt(it)+' · '+ITEMS[it].p+' 🪙</em>','','data-a="sell" data-it="'+it+'"');return h+'</div>'}
+  if(tab==='graines'){h+='<div class="row" style="justify-content:center">'+seg('buy',[1,5,10],mode.buy)+'</div><div class="items" style="margin-top:8px">';
+    for(const C of CROPS){const lock=P.lvl<C.lvl;h+=itTile('g_'+C.id,'<em>'+(lock?'🔒 niveau '+C.lvl:C.s+' 🪙 · '+C.d+' j'+(C.re?' · repousse':'')+' · vend '+C.p)+'</em>',lock||P.coins<C.s*mode.buy?'off':'','data-a="buyseed" data-c="'+C.id+'"')}return h+'</div>'}
+  if(tab==='outils'){h+='<div class="items">';for(const T of TOOLS){if(!UPGR[T.id])continue;const lv=P.tools[T.id];const U=UPGR[T.id][lv+1];
+      if(!U){h+='<div class="it ok"><span class="ic">'+T.ic+'</span><span><b>'+T.n+' ★★</b><em>Niveau max !</em></span></div>';continue}
+      const ok=P.lvl>=U.lvl&&P.coins>=U.cost&&canPay(U.need);h+='<button class="it'+(ok?'':' off')+'" data-a="upgrade" data-t="'+T.id+'"><span class="ic">'+T.ic+'</span><span><b>'+esc(U.n)+'</b><em>'+esc(U.d)+'</em><em>'+(P.lvl<U.lvl?'🔒 niveau '+U.lvl:fmtN(U.cost)+' 🪙 + '+needTxt(U.need))+'</em></span></button>'}
+    return h+'</div><p>L’arrosoir se remplit gratuitement à l’eau (étang, mer) ou au puits.</p>'}
+  if(tab==='deco'){h+='<div class="items">';for(const D of DECOR){if(!D.price)continue;const lock=P.lvl<D.lvl;h+=itTile('d_'+D.id,'<em>'+(lock?'🔒 niveau '+D.lvl:fmtN(D.price)+' 🪙 · charme +'+D.ch)+'</em>',lock||P.coins<D.price?'off':'','data-a="buydeco" data-d="'+D.id+'"')}return h+'</div>'}
+  if(tab==='jour'){const D=specialOfDay();const price=Math.round(D.price*.6);const got=P.rewards['sp'+W.seed+'_'+W.day];
+    h+='<p style="text-align:center">Chaque jour, le Capitaine rapporte un article en promo (-40 %), un seul par jour !</p><div class="items" style="max-width:340px;margin:0 auto">'+itTile('d_'+D.id,'<em>'+(got?'Déjà acheté aujourd’hui':'<s>'+D.price+'</s> → '+price+' 🪙 · charme +'+D.ch)+'</em>',got||P.coins<price?'off':'','data-a="buyspecial"')+'</div>';
+    h+='<p style="text-align:center;margin-top:12px">Le Capitaine dit : « '+esc(pick(['La nuit, les gros poissons approchent du ponton !','Sous la pluie, l’étang cache une truite toute colorée.','Les arroseurs, c’est la vie. Il faut des cristaux : cherche dans les rochers.','Une poule câlinée tous les jours pond parfois un œuf doré !','Plus ton île est jolie, plus elle gagne d’étoiles de charme.']))+' »</p>';return h}
+  return h}
+function craftHTML(){let h='<h2>🔧 Établi</h2><div class="row" style="justify-content:center">'+seg('craft',[1,5],mode.craft)+'</div><div class="items" style="margin-top:8px">';
+  for(const D of DECOR){if(!D.rec)continue;const lock=P.lvl<D.lvl;const need={};for(const k in D.rec)need[k]=D.rec[k]*mode.craft;const ok=!lock&&canPay(need);
+    h+=itTile('d_'+D.id,'<em>'+(lock?'🔒 niveau '+D.lvl:needTxt(D.rec)+' · charme +'+D.ch)+'</em>'+(D.fx==='sprink'?'<em>Arrose '+((D.rad*2+1)**2-1)+' cases chaque matin</em>':D.fx==='hive'?'<em>Miel tous les 2 jours</em>':D.fx==='cook'?'<em>Pour cuisiner partout</em>':''),ok?'':'off','data-a="craft" data-d="'+D.id+'"')}
+  return h+'</div><p>Le bois vient des arbres 🪓, la pierre et les cristaux des rochers 🔨, la fibre des herbes folles ✋, les fleurs se cueillent.</p>'}
+function cookHTML(){let h='<h2>🍲 Cuisine</h2><p style="text-align:center">Les plats se vendent cher… ou se mangent (objet en main → clic) pour un bonus !</p><div class="items">';
+  for(const F of FOODS){const lock=P.lvl<F.lvl;const ok=!lock&&canPay(F.need);h+=itTile(F.id,'<em>'+(lock?'🔒 niveau '+F.lvl:needTxt(F.need)+' → '+F.p+' 🪙')+'</em><em>'+(F.buff==='vite'?'🏃 plus rapide':F.buff==='chance'?'🍀 pêche chanceuse':'🎂 à partager avec les copains proches')+'</em>',ok?'':'off','data-a="cook" data-f="'+F.id+'"')}
+  return h+'</div>'}
+function ordersHTML(){let h='<h2>📋 Commandes du jour</h2><p style="text-align:center">Livre ces commandes pour gagner des pièces. Nouvelles commandes chaque matin.</p>';
+  W.orders.forEach((o,i)=>{const I=ITEMS[o.it];const ok=!o.done&&has(o.it,o.n);h+='<div class="order'+(o.done?' done':'')+'"><span class="ic">'+I.ic+'</span><span style="flex:1"><b>'+o.n+' × '+esc(I.n)+'</b><br>'+(o.done?'✅ Livrée par '+esc(o.done):'Récompense : '+o.coins+' 🪙 + '+o.xp+' XP · tu en as '+cnt(o.it))+'</span>'+(o.done?'':'<button class="sbtn g" data-a="deliver" data-o="'+i+'"'+(ok?'':' disabled')+'>Livrer</button>')+'</div>'});
+  return h}
+function houseHTML(){const night=isNightT(W.time)||hourOf(W.time)>=19;let h='<h2>🏡 '+(G.auth?'Ma maison':'Maison de '+esc(W.owner||'l’hôte'))+'</h2>';
+  h+='<div class="row" style="justify-content:center">'+(G.auth?'<button class="sbtn g" data-a="sleep"'+(night?'':' disabled')+'>😴 Dormir jusqu’au matin</button>':'<span>Seul l’hôte peut faire passer la nuit.</span>')+'</div>'+(night||!G.auth?'':'<p style="text-align:center">On ne dort qu’à partir de 19 h.</p>');
+  h+='<div class="sec">👕 Changer de tenue</div><div class="grid">'+SKINS.map(s=>'<button class="tile" data-a="skin" data-s="'+s.id+'" aria-pressed="'+(P.skin===s.id)+'"><b><i class="sw" style="background:'+s.top+'"></i> '+esc(s.name)+'</b>'+esc(s.desc)+'</button>').join('')+'</div>';return h}
+function animalHTML(b){const B2=BUILDS[b];const L=W.animals.filter(a=>ANIMALS[AN_I[a.sp]].b===b);let h='<h2>'+B2.ic+' '+esc(B2.n)+'</h2>';
+  h+='<div class="order"><span class="ic">🌾</span><span style="flex:1"><b>Mangeoire : '+(W.feed[b]|0)+' portions</b><br>Chaque animal mange 1 portion par jour (blé ou maïs). Sans manger, pas de production.</span>';
+  for(const it of FEEDS)h+='<button class="sbtn" data-a="feedb" data-b="'+b+'" data-it="'+it+'"'+(has(it)?'':' disabled')+'>+'+cnt(it)+' '+ITEMS[it].ic+'</button>';h+='</div>';
+  h+='<div class="sec">Mes animaux ('+L.length+'/6)</div>';if(!L.length)h+='<p>Personne ici… achète ton premier animal !</p>';
+  for(const a of L){const A=ANIMALS[AN_I[a.sp]];h+='<div class="order"><span class="ic">'+A.ic+'</span><span style="flex:1"><b>'+esc(a.n)+'</b> '+'❤️'.repeat(Math.ceil((a.happy|0)/2))+'<br>'+(a.fed?'Bien nourri':'A faim')+' · '+(a.ready?'Produit prêt : '+(a.ready===2?'🌟':ITEMS[A.prod].ic)+' (va le chercher, E)':'Produit : '+ITEMS[A.prod].ic+' tous les '+(A.every>1?A.every+' jours':'jours'))+(a.petD===W.day?' · câliné ✔':' · à câliner')+'</span></div>'}
+  h+='<div class="sec">Acheter</div><div class="row">';for(const A of ANIMALS){if(A.b!==b)continue;const lock=islandLvl()<A.lvl;const full=L.length>=A.max;h+='<button class="sbtn g" data-a="buyan" data-sp="'+A.id+'"'+(lock||full||P.coins<A.price?' disabled':'')+'>'+A.ic+' '+A.n+' · '+A.price+' 🪙'+(lock?' 🔒 niv. '+A.lvl:'')+'</button>'}
+  return h+'</div><p>Les animaux heureux (câlinés chaque jour) produisent mieux. Ils agrandissent aussi le charme de l’île.</p>'}
+function projHTML(key){const n=projNeed(key);if(!n)return '<p>?</p>';const s=projState(key);const done=projDone(key);const lvlOk=islandLvl()>=(n.lvl||1);
+  let h='<h2>'+n.ic+' '+esc(n.n)+'</h2><p style="text-align:center">'+esc(n.desc||'')+'</p>';if(done)return h+'<p style="text-align:center">✅ Terminé !</p>';
+  if(!lvlOk)h+='<div class="savebox loc">🔒 Il faut le niveau '+n.lvl+' pour lancer ce projet (le niveau du propriétaire de l’île compte).</div>';
+  h+='<p style="text-align:center">Projet d’île : tout le monde peut participer, chacun avec ses pièces et ses matériaux.</p>';
+  h+='<div class="order"><span class="ic">🪙</span><span style="flex:1"><b>'+fmtN(s.coins)+' / '+fmtN(n.cost)+' pièces</b><div class="bar"><i style="width:'+(s.coins/n.cost*100)+'%"></i></div></span>';
+  if(lvlOk){const rem=n.cost-s.coins;for(const v of [100,1000])if(rem>0)h+='<button class="sbtn" data-a="contrib" data-k="'+key+'" data-c="'+Math.min(v,rem)+'"'+(P.coins>=Math.min(v,rem)?'':' disabled')+'>+'+fmtN(Math.min(v,rem))+'</button>';
+    if(rem>0)h+='<button class="sbtn g" data-a="contrib" data-k="'+key+'" data-c="'+Math.min(rem,P.coins)+'"'+(P.coins>0?'':' disabled')+'>+'+fmtN(Math.min(rem,P.coins))+' (max)</button>'}
+  h+='</div>';
+  for(const it in n.need){const got=s.items[it]|0,want=n.need[it];const I=ITEMS[it];h+='<div class="order"><span class="ic">'+I.ic+'</span><span style="flex:1"><b>'+got+' / '+want+' '+esc(I.n)+'</b><div class="bar"><i style="width:'+(got/want*100)+'%"></i></div></span>';
+    if(lvlOk&&got<want){const g2=Math.min(cnt(it),want-got);h+='<button class="sbtn g" data-a="contribit" data-k="'+key+'" data-it="'+it+'" data-n="'+g2+'"'+(g2>0?'':' disabled')+'>Donner '+g2+'</button>'}h+='</div>'}
+  return h}
+function pauseHTML(){return '<h2>⏸ Pause</h2><div class="savebox'+(SAVE.cloudOk?'':' loc')+'">'+saveLine()+'</div><div class="row2" style="flex-direction:column;align-items:center">'+
+  '<button class="btn big" data-a="close">Reprendre</button><button class="btn ghost" data-a="savenow">💾 Sauvegarder maintenant</button><button class="btn ghost" data-a="bag">🎒 Mon sac</button><button class="btn ghost" data-a="tomenu">🏝️ Menu du jeu</button>'+(B.inHub?'<button class="btn ghost" data-a="hub">🕹️ Retour Biliba</button>':'')+'</div>'+helpKeys()}
+const PANELS={bag:bagHTML,bazar:shopHTML,etabli:craftHTML,marmite:cookHTML,tableau:ordersHTML,maison:houseHTML,poulailler:()=>animalHTML('poulailler'),etable:()=>animalHTML('etable'),proj:projHTML,pause:pauseHTML};
+function panelAct(a,d,e){const re=()=>ui.renderPanel();
+  switch(a){
+  case 'close':ui.closePanel();return;
+  case 'bagtab':ui.panelArg=d.t;re();return;case 'shoptab':ui.panelArg=d.t;re();return;
+  case 'mode':mode[d.m]=+d.v;re();return;
+  case 'hold':{const it=d.it,I=ITEMS[it];if(I.cat==='seed'){P.seed=it;selectSlot(SLOTS.indexOf('graines'))}else{P.item=it;selectSlot(SLOTS.indexOf('objet'));if(I.cat==='use'){ui.closePanel();useItem(it);return}}ui.closePanel();ui.hint('En main : '+I.n);return}
+  case 'sell':{const it=d.it;const n=mode.sell===999?cnt(it):1;if(!take(it,n))return;addCoins(ITEMS[it].p*n,true);stat('sold',n);sfx('coin');tutoDone('sell');re();return}
+  case 'sellall':{let tot=0;for(const it of invList(I=>['fish','crop','prod','junk'].includes(I.cat))){const n=cnt(it);tot+=ITEMS[it].p*n;take(it,n);stat('sold',n)}if(tot){addCoins(tot);sfx('coin');tutoDone('sell');ui.toast('+'+fmtN(tot)+' 🪙 !')}re();return}
+  case 'buyseed':{const C=CROPS[CROP_I[d.c]];const n=mode.buy;if(P.lvl<C.lvl||P.coins<C.s*n)return sfx('nope');addCoins(-C.s*n);give('g_'+C.id,n,true);if(!P.seed||!has(P.seed))P.seed='g_'+C.id;sfx('coin');re();return}
+  case 'buydeco':{const D=DECOR[DECOR_I[d.d]];if(P.lvl<D.lvl||P.coins<D.price)return sfx('nope');addCoins(-D.price);give('d_'+D.id,1,true);sfx('coin');ui.toast(D.ic+' '+D.n+' dans ton sac !');re();return}
+  case 'buyspecial':{const D=specialOfDay();const price=Math.round(D.price*.6);const k='sp'+W.seed+'_'+W.day;if(P.rewards[k]||P.coins<price)return sfx('nope');P.rewards[k]=1;addCoins(-price);give('d_'+D.id,1,true);sfx('coin');re();return}
+  case 'upgrade':{const t=d.t;const lv=P.tools[t];const U=UPGR[t][lv+1];if(!U||P.lvl<U.lvl||P.coins<U.cost||!pay(U.need))return sfx('nope');addCoins(-U.cost);P.tools[t]=lv+1;if(t==='arrosoir')P.water=CAN_CAP[lv+1];sfx('fanfare');ui.banner('🔧 '+U.n,U.d);saveSoon();re();return}
+  case 'craft':{const D=DECOR[DECOR_I[d.d]];const n=mode.craft;const need={};for(const k in D.rec)need[k]=D.rec[k]*n;if(P.lvl<D.lvl||!pay(need))return sfx('nope');give('d_'+D.id,n,true);stat('crafted',n);sfx('craft');tutoDone('craft');ui.toast('Fabriqué : '+n+' × '+D.ic+' '+D.n);re();return}
+  case 'cook':{const F=FOODS.find(f=>f.id===d.f);if(P.lvl<F.lvl||!pay(F.need))return sfx('nope');give(F.id,1,true);stat('cooked');addXP(6);sfx('craft');ui.toast('Cuisiné : '+F.ic+' '+F.n);re();return}
+  case 'deliver':{const o=W.orders[+d.o];if(!o||o.done||!take(o.it,o.n))return;send({k:'deliver',o:+d.o,it:o.it,n:o.n});sfx('coin');if(!G.auth){o.done=G.me.name}setTimeout(re,200);re();return}
+  case 'sleep':if(!G.auth)return;send({k:'sleep'});ui.closePanel();ui.banner('😴 Bonne nuit…','');return;
+  case 'skin':P.skin=d.s;B.setSkin(d.s);G.me.skin=d.s;if(G.me.P3D){scene.remove(G.me.P3D.root);G.me.P3D=null}NET.event({e:'skin',i:G.me.id,s:d.s});saveSoon();re();return;
+  case 'feedb':{const n=cnt(d.it);if(!n)return;take(d.it,n);send({k:'feed',b:d.b,it:d.it,n});if(!G.auth)W.feed[d.b]=(W.feed[d.b]|0)+n;sfx('pop');re();return}
+  case 'buyan':{const A=ANIMALS[AN_I[d.sp]];if(P.coins<A.price)return sfx('nope');addCoins(-A.price);send({k:'buyAnimal',sp:A.id});sfx('fanfare');setTimeout(re,300);return}
+  case 'contrib':{const c=Math.min(+d.c,P.coins);if(c<=0)return;addCoins(-c);send({k:'contrib',key:d.k,coins:c,items:{}});sfx('coin');if(!G.auth){const s=projState(d.k);s.coins+=c;W.proj[d.k]=s}setTimeout(re,200);re();return}
+  case 'contribit':{const n=Math.min(+d.n,cnt(d.it));if(n<=0||!take(d.it,n))return;send({k:'contrib',key:d.k,coins:0,items:{[d.it]:n}});sfx('pop');if(!G.auth){const s=projState(d.k);s.items[d.it]=(s.items[d.it]|0)+n;W.proj[d.k]=s}setTimeout(re,200);re();return}
+  case 'savenow':saveNow();ui.toast(SAVE.cloudOk?'💾 Sauvegardé sur ton profil Biliba !':'💾 Sauvegardé !');return;
+  case 'bag':ui.openPanel('bag','sac');return;
+  case 'tomenu':ui.closePanel();leaveIsland();if(B.isHost())NET.event({e:'lobby'});return;
+  case 'hub':saveNow();B.returnToHub();return}}
+function helpKeys(){return '<div class="keys">'+(isTouch?'Joystick : marcher · ✋ : outil · E : interagir · X : ranger une déco · ⟳ : tourner la déco · glisse à droite : caméra':
+  '<kbd>ZQSD</kbd>/<kbd>WASD</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter · souris : caméra · <kbd>Clic</kbd> utiliser l’outil · <kbd>E</kbd> interagir<br><kbd>1</kbd>…<kbd>8</kbd> ou molette : outils · <kbd>Tab</kbd> sac · <kbd>F</kbd> changer de graine · <kbd>R</kbd> tourner la déco · <kbd>X</kbd> ranger une déco · <kbd>C</kbd> caméra · <kbd>V</kbd> danser · <kbd>Échap</kbd> pause')+'</div>'}
+function saveLine(){const nm=SAVE.profileName();if(B.inHub&&B.account&&B.account.isGuest)return '⚠️ Tu joues en invité : connecte-toi à ton compte Biliba pour que ta progression suive ton profil.';
+  if(SAVE.cloudOk)return SAVE.cloud?'💾 Progression sauvegardée sur ton profil Biliba <b>'+esc(nm)+'</b> (dans ton compte en ligne : tu la retrouves sur tous tes appareils).':'💾 Progression sauvegardée sur ton profil Biliba <b>'+esc(nm)+'</b> (sur cet appareil ; elle passe en ligne quand ton compte est connecté au cloud).';
+  return '💾 Progression sauvegardée pour le profil <b>'+esc(nm)+'</b> sur cet appareil. (Code de sauvegarde dans Réglages.)'}
+
+// =====================================================================
+//  MENU PRINCIPAL
+// =====================================================================
+function buildMenu(tab){if(tab)menuTab=tab;if(G)return;scr.hidden=false;hud.hidden=true;$('hubb').hidden=!B.inHub;
+  const tabs=[['jouer','Jouer'],['skin','Skin'],['carnet','Carnet'],['reglages','Réglages'],['aide','Aide']];
+  let h='<h1 class="logo">Îl<span>ouf</span></h1><div class="sub">L’île des copains : pêche, potager, animaux, artisanat et déco</div>';
+  h+='<div class="tabs">'+tabs.map(([k,n])=>'<button data-t="'+k+'" aria-selected="'+(menuTab===k)+'">'+n+'</button>').join('')+'</div>';
+  if(loading){h+='<p>Chargement de ta sauvegarde…</p>';menu.innerHTML=h;bindMenu();return}
+  if(menuTab==='jouer'){const isl=MYSAVE&&MYSAVE.island;
+    h+='<div class="savebox'+(SAVE.cloudOk?'':' loc')+'">'+saveLine()+'</div>';
+    h+='<div class="prof"><span>Niv. '+P.lvl+'</span><span>🪙 '+fmtN(P.coins)+'</span><span>🐟 '+Object.keys(P.book).length+'/'+FISH.length+'</span>'+(isl?'<span>🏝️ Jour '+isl.day+'</span><span>'+('⭐'.repeat(charmStars(isl.charm||0))||'☆')+' charme</span>':'')+'</div>';
+    if(B.isSolo()){h+='<div class="row2"><button class="btn big" id="play">'+(isl?'▶ Continuer mon île':'🌱 Créer mon île')+'</button></div>';
+      h+='<p style="font-size:13.5px">Joue avec tes copains : crée un salon Biliba, lance Îlouf, et ils viennent sur ton île. Tout ce que chacun gagne reste sur son propre profil.</p>'}
+    else{const pl=B.party.players||[];h+='<div class="netinfo">👥 Salon : '+pl.map(p=>esc(p.name)+(p.isHost?' 👑':'')).join(', ')+'</div>';
+      if(B.isHost())h+='<div class="row2"><button class="btn big" id="play">🏝️ Ouvrir mon île aux copains</button></div><p style="font-size:13.5px">Vous jouerez sur TON île (elle est sauvegardée sur ton profil). Tes copains gardent leurs pièces, leur sac, leur niveau et leur carnet sur leur profil.</p>';
+      else h+='<p><b>En attente que l’hôte ouvre son île…</b></p><div class="row2"><button class="btn ghost" id="join">🔄 Rejoindre la partie</button></div><p style="font-size:13.5px">Tu gardes tout ce que tu gagnes (pièces, objets, niveau, carnet) sur ton profil, même sur l’île d’un copain.</p>'}
+  }else if(menuTab==='skin'){h+='<div class="grid">'+SKINS.map(s=>'<button class="tile" data-skin="'+s.id+'" aria-pressed="'+(P.skin===s.id)+'"><b><i class="sw" style="background:'+s.top+'"></i> '+esc(s.name)+'</b>'+esc(s.desc)+'</button>').join('')+'</div>'}
+  else if(menuTab==='carnet')h+=bookHTML();
+  else if(menuTab==='reglages'){const tog=(k,l,s)=>'<div class="opt"><span class="l">'+l+(s?'<small>'+s+'</small>':'')+'</span><button class="tog" data-set="'+k+'" aria-pressed="'+!!SET[k]+'"></button></div>';
+    const rng=(k,l,a,b,st)=>'<div class="opt"><span class="l">'+l+'</span><input type="range" min="'+a+'" max="'+b+'" step="'+st+'" value="'+SET[k]+'" data-rng="'+k+'"></div>';
+    h+='<div style="text-align:left">'+rng('vol','🔊 Sons',0,1,.05)+rng('mus','🎵 Musique',0,1,.05)+rng('sens','🖱️ Sensibilité souris',.3,2.5,.1)+tog('fs','Plein écran en jeu','bloque aussi Ctrl+D et les raccourcis')+tog('shadows','Ombres','désactive si ça rame');
+    if(B.isSolo()&&!B.inHub)h+='<div class="opt"><span class="l">Ton pseudo</span><input type="text" maxlength="16" id="nm" value="'+esc(SET.name||'')+'" style="font:900 15px Nunito;border:3px solid var(--ink);border-radius:10px;padding:4px 8px"></div>';
+    h+='<h3>💾 Sauvegarde</h3><div class="savebox'+(SAVE.cloudOk?'':' loc')+'">'+saveLine()+'</div><div class="row"><button class="sbtn w" id="exp">Copier mon code de sauvegarde</button><button class="sbtn w" id="imp">Importer un code</button><button class="sbtn r" id="wipe">Recommencer à zéro</button></div><textarea id="code" hidden></textarea></div>'}
+  else h+='<div style="text-align:left;font-weight:700;font-size:14px"><p>🏝️ Fais grandir ton île : pêche, cultive, élève des animaux, fabrique et décore. Tout est <b>sauvegardé sur ton profil</b>.</p>'+
+    '<p>🌱 <b>Potager</b> : houe → graines → arrosoir. Arrose chaque jour (ou laisse la pluie et les arroseurs le faire). Une journée dure 10 minutes. Même quand tu n’es pas là, ton île pousse (jusqu’à 3 jours).</p>'+
+    '<p>🎣 <b>Pêche</b> : maintiens le clic pour viser loin, relâche, attends que ça morde, clique, puis maintiens le clic pour garder le poisson dans la zone verte. 24 poissons : étang, mer, grand large (bout du ponton), jour, nuit, pluie…</p>'+
+    '<p>🐔 <b>Ferme</b> : construis le poulailler et l’étable (projets d’île), remplis la mangeoire de blé ou de maïs, câline tes animaux.</p>'+
+    '<p>🔧 <b>Artisanat & déco</b> : l’établi fabrique clôtures, lanternes, arroseurs, ruches… Le Bazar vend graines, outils et déco. La déco donne des étoiles de charme ⭐.</p>'+
+    '<p>👥 <b>Coop</b> : en salon Biliba, tout le monde joue sur l’île de l’hôte. Les projets (terrains, bâtiments) se financent ensemble. Ce que tu gagnes reste à toi.</p>'+helpKeys()+'</div>';
+  menu.innerHTML=h;bindMenu()}
+function bindMenu(){menu.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{sfx('tick');buildMenu(b.dataset.t)});
+  const pl=$('play');if(pl)pl.onclick=()=>{audioInit();NET.start()};const jn=$('join');if(jn)jn.onclick=()=>{B.sendEvent({e:'need'});ui.toast('Demande envoyée à l’hôte…')};
+  menu.querySelectorAll('[data-skin]').forEach(b=>b.onclick=()=>{P.skin=b.dataset.skin;B.setSkin(P.skin);saveNow();menuChar(true);buildMenu()});
+  menu.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{SET[b.dataset.set]=!SET[b.dataset.set];saveSet();applySettings();buildMenu()});
+  menu.querySelectorAll('[data-rng]').forEach(r=>r.oninput=()=>{SET[r.dataset.rng]=+r.value;saveSet();applySettings()});
+  const nm=$('nm');if(nm)nm.onchange=()=>{SET.name=nm.value.trim().slice(0,16);saveSet()};
+  const ex=$('exp');if(ex)ex.onclick=()=>{const t=$('code');t.hidden=false;t.value=SAVE.exportCode(MYSAVE);t.select();try{navigator.clipboard.writeText(t.value)}catch(e){}ui.toast('Code copié ! Garde-le précieusement.')};
+  const im=$('imp');if(im)im.onclick=()=>{const t=$('code');if(t.hidden){t.hidden=false;t.value='';t.placeholder='Colle ton code ILOUF1:… puis reclique sur Importer';return}const d=SAVE.importCode(t.value);if(!d){ui.toast('Code invalide.');return}MYSAVE=d;P=fixPlayer(d.player);saveNow();menuWorld();buildMenu('jouer');ui.toast('Sauvegarde importée !')};
+  const wp=$('wipe');if(wp)wp.onclick=()=>{if(wp.dataset.c!=='1'){wp.dataset.c='1';wp.textContent='Sûr ? Tout sera effacé ! (reclique)';return}SAVE.wipe();MYSAVE=null;P=fixPlayer(null);saveNow();menuWorld();buildMenu('jouer');ui.toast('Nouvelle île !')}}
+function applySettings(){renderer.shadowMap.enabled=!!SET.shadows;sun.castShadow=!!SET.shadows;MATC.forEach(m=>m.needsUpdate=true);setVol()}

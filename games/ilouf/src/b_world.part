@@ -1,0 +1,155 @@
+// =====================================================================
+//  MONDE : génération de l'île, état, modifications (mêmes fonctions chez l'hôte et les clients), journée
+// =====================================================================
+//  land : 0 mer · 1 sable · 2 herbe · 3 étang · 4 planches (ponton / pont)
+//  occ  : 0 libre · >0 id d'objet · <0 bâtiment (-(index+1) dans BKEYS)
+const BKEYS=Object.keys(BUILDS);
+const idx=(x,z)=>z*N+x, inb=(x,z)=>x>=0&&z>=0&&x<N&&z<N;
+const POND0={x0:33,x1:35,z0:41,z1:43};
+const POND2={cx:44.5,cy:21.5,r:2.7};
+const PIER={x0:40,x1:41,z0:50,z1:56,z2:61};
+// bord irrégulier d'une zone (toujours le même, quelle que soit l'île)
+function zoneNoise(z,a){const k=z.id*1.7+.3;return 1+(z.id?0.1:0.07)*(Math.sin(a*3+k)*.6+Math.sin(a*5-k*2)*.3+Math.sin(a*8+k*3)*.15)}
+const ZONE_OF=(()=>{const zo=new Uint8Array(N*N).fill(255);
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const px=x+.5,pz=z+.5;
+    for(const Z of ZONES){const dx=px-Z.cx,dz=pz-Z.cy;const d=Math.hypot(dx,dz);if(d<Z.r*zoneNoise(Z,Math.atan2(dz,dx))){zo[idx(x,z)]=Z.id;break}}}
+  // panneaux de zone toujours sur le Cœur
+  for(const Z of ZONES)if(Z.sign)zo[idx(Z.sign[0],Z.sign[1])]=0;
+  return zo})();
+function newWorld(seed,owner){
+  const W={seed:seed>>>0,owner:owner||'',day:1,time:.08,weather:'sun',zones:[1,0,0,0,0],
+    built:{maison:1,bazar:1,etabli:1,marmite:1,tableau:1},proj:{},feed:{},
+    land:new Uint8Array(N*N),tilled:new Uint8Array(N*N),wet:new Uint8Array(N*N),crops:new Map(),
+    objs:new Map(),occ:new Int32Array(N*N),animals:[],orders:[],nextId:1,daily:{},stats:{},charm:0,ver:0};
+  computeLand(W);rebuildOcc(W);
+  const rng=mulberry(W.seed);populateZone(W,0,rng);
+  // de quoi commencer : un petit potager déjà retourné devant la maison
+  for(let x=36;x<=38;x++)for(let z=37;z<=38;z++){const i=idx(x,z);if(W.land[i]===2&&!W.occ[i])W.tilled[i]=1}
+  newOrders(W,1,rng);
+  return W}
+function computeLand(W){const L=W.land;L.fill(0);
+  for(let i=0;i<N*N;i++){const z=ZONE_OF[i];if(z!==255&&W.zones[z])L[i]=2}
+  for(let x=POND0.x0;x<=POND0.x1;x++)for(let z=POND0.z0;z<=POND0.z1;z++)L[idx(x,z)]=3;
+  if(W.zones[2])for(let z=17;z<27;z++)for(let x=40;x<50;x++)if(Math.hypot(x+.5-POND2.cx,z+.5-POND2.cy)<POND2.r)L[idx(x,z)]=3;
+  // sable au bord de la mer (et toute la plage des coquillages)
+  const S=new Uint8Array(N*N);
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const i=idx(x,z);if(L[i]!==2)continue;
+    let sea=false;for(let dz=-1;dz<=1&&!sea;dz++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,zz=z+dz;if(!inb(xx,zz)||L[idx(xx,zz)]===0){sea=true;break}}
+    if(sea||ZONE_OF[i]===3)S[i]=1}
+  for(let i=0;i<N*N;i++)if(S[i])L[i]=1;
+  // ponton (et pont vers l'îlot)
+  const zEnd=W.zones[4]?PIER.z2:PIER.z1;
+  for(let z=PIER.z0-3;z<=zEnd;z++)for(let x=PIER.x0;x<=PIER.x1;x++){const i=idx(x,z);if(L[i]===0)L[i]=4}
+  // la terre déjà travaillée sur de l'eau redevient libre
+  for(let i=0;i<N*N;i++)if(L[i]!==2&&L[i]!==1){W.tilled[i]=0;W.wet[i]=0;W.crops.delete(i)}
+}
+const isWater=v=>v===0||v===3;
+const landAt=(W,x,z)=>{x=Math.floor(x);z=Math.floor(z);return inb(x,z)?W.land[idx(x,z)]:0};
+// distance à la terre (pour le grand large)
+function seaDist(W,x,z){let best=9;const cx=Math.floor(x),cz=Math.floor(z);for(let dz=-6;dz<=6;dz++)for(let dx=-6;dx<=6;dx++){const xx=cx+dx,zz=cz+dz;if(!inb(xx,zz))continue;const v=W.land[idx(xx,zz)];if(v===1||v===2){const d=Math.hypot(dx,dz);if(d<best)best=d}}return best}
+function waterKind(W,x,z){const v=landAt(W,x,z);if(v===3)return 'douce';if(v!==0)return null;
+  const d=seaDist(W,x,z);// le bout du ponton et l'îlot donnent sur le grand large
+  if(d>=3.4||(z>=PIER.z1-1&&Math.abs(x-41)<6&&d>=2.2)||(W.zones[4]&&z>58))return 'large';return 'mer'}
+
+// ---------- objets ----------
+//  k : tree pine palm stump rock crystal weed flower shell d(déco, d=id) sign(panneau de projet)
+const OBJ_SOLID={tree:1,pine:1,palm:1,stump:1,rock:1,crystal:1,sign:1};
+const objSolid=o=>o.k==='d'?!!DECOR[DECOR_I[o.d]].solid:!!OBJ_SOLID[o.k];
+function objSize(o){if(o.k==='d'){const D=DECOR[DECOR_I[o.d]];return (o.r&1)?[D.h,D.w]:[D.w,D.h]}return [1,1]}
+function objCells(o){const [w,h]=objSize(o);const a=[];for(let dz=0;dz<h;dz++)for(let dx=0;dx<w;dx++)a.push(idx(o.x+dx,o.z+dz));return a}
+function rebuildOcc(W){W.occ.fill(0);
+  BKEYS.forEach((k,bi)=>{const b=BUILDS[k];if(k==='grande')return;if(b.zone!=null&&!W.zones[b.zone])return;for(let dz=0;dz<b.h;dz++)for(let dx=0;dx<b.w;dx++)W.occ[idx(b.x+dx,b.z+dz)]=-(bi+1)});
+  for(const o of W.objs.values())for(const i of objCells(o))W.occ[i]=o.i}
+function reservedCell(x,z){// cases gardées libres (devant les bâtiments, chemin du ponton)
+  for(const k of BKEYS){const b=BUILDS[k];if(x>=b.x-1&&x<=b.x+b.w&&z>=b.z-1&&z<=b.z+b.h+1)return true}
+  if(Math.abs(x-40.5)<=2&&z>=44)return true;if(Math.hypot(x-40,z-40)<3.2)return true;
+  for(const Z of ZONES)if(Z.sign&&Math.abs(x-Z.sign[0])<=1&&Math.abs(z-Z.sign[1])<=1)return true;
+  if(x>=35&&x<=39&&z>=36&&z<=39)return true;
+  return false}
+function addObj(W,o){if(!o.i)o.i=W.nextId++;else W.nextId=Math.max(W.nextId,o.i+1);W.objs.set(o.i,o);for(const i of objCells(o))W.occ[i]=o.i;W.ver++;return o}
+function delObj(W,id){const o=W.objs.get(id);if(!o)return null;for(const i of objCells(o))if(W.occ[i]===id)W.occ[i]=0;W.objs.delete(id);W.ver++;return o}
+function freeCell(W,x,z,needLand){if(!inb(x,z))return false;const i=idx(x,z);const v=W.land[i];if(W.occ[i])return false;if(needLand==='grass')return v===2;return v===1||v===2}
+function populateZone(W,zid,rng){
+  const P={0:{tree:.05,rock:.025,weed:.06,flower:.03},1:{tree:.025,rock:.018,weed:.07,flower:.06},2:{tree:.16,pine:.08,rock:.03,crystal:.025,weed:.04,flower:.05},
+    3:{palm:.05,shell:.07,rock:.012,flower:.01},4:{rock:.07,crystal:.035,palm:.04,shell:.05}}[zid];
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const i=idx(x,z);if(ZONE_OF[i]!==zid)continue;const v=W.land[i];if(v!==1&&v!==2)continue;if(W.occ[i]||W.tilled[i]||reservedCell(x,z))continue;
+    let r=rng(),acc=0;
+    for(const k in P){acc+=P[k];if(r<acc){
+      if(v===1&&(k==='tree'||k==='pine'||k==='weed'))break;if(v===2&&k==='shell')break;
+      addObj(W,{k,x,z,r:Math.floor(rng()*4),hp:k==='crystal'?4:3,v:Math.floor(rng()*4)});break}}}
+  // panneau de projet sur les bâtiments pas encore construits de cette zone
+}
+
+// ---------- cultures ----------
+function cropStage(cr){const C=CROPS[CROP_I[cr.c]];if(cr.ready)return 4;return Math.min(3,Math.floor(cr.g/C.d*3))}
+function setCell(W,i,tilled,wet,crop){W.tilled[i]=tilled?1:0;W.wet[i]=wet?1:0;if(crop)W.crops.set(i,crop);else W.crops.delete(i);W.ver++;if(R.ok)R.dirtyCells=true}
+
+// ---------- charme ----------
+function computeCharm(W){let c=0;for(const o of W.objs.values())if(o.k==='d')c+=DECOR[DECOR_I[o.d]].ch;if(W.built.grande)c+=20;c+=W.animals.length*2;W.charm=c;return c}
+const charmStars=c=>{let s=0;for(let k=1;k<CHARM_STARS.length;k++)if(c>=CHARM_STARS[k])s=k;return s};
+
+// ---------- commandes du jour ----------
+function newOrders(W,lvl,rng){rng=rng||Math.random;const pool=[];
+  for(const c of CROPS)if(c.lvl<=Math.max(1,lvl))pool.push([c.id,c.p,c.d>3?2:rint(3,7)]);
+  for(const f of FISH)if(f.r<=2&&(f.w!=='large'||lvl>=4))pool.push(['f_'+f.id,f.p,rint(1,3)]);
+  if(W.built.poulailler)pool.push(['oeuf',30,rint(2,5)]);if(W.built.etable){pool.push(['lait',85,rint(1,3)]);pool.push(['laine',120,1])}
+  pool.push(['bois',4,rint(10,25)],['pierre',3,rint(10,25)],['fibre',2,rint(8,15)]);
+  for(const f of FOODS)if(f.lvl<=lvl&&f.lvl>1)pool.push([f.id,f.p,1]);
+  W.orders=[];const used=new Set();
+  for(let k=0;k<3&&pool.length;k++){let e,g=0;do{e=pool[Math.floor(rng()*pool.length)]}while(used.has(e[0])&&g++<20);used.add(e[0]);
+    const n=e[2];W.orders.push({it:e[0],n,coins:Math.round(e[1]*n*1.6+25),xp:Math.round(8+e[1]*n/12),done:''})}}
+
+// ---------- une nouvelle journée (hôte seulement) ----------
+//  away = journée passée pendant que personne ne jouait : la pluie a tout arrosé (on ne perd jamais rien).
+function newDay(W,away,lvl){
+  const rainNow=W.weather==='rain';
+  W.day++;
+  // cultures
+  for(const [i,cr] of W.crops){if(cr.ready)continue;if(W.wet[i]||rainNow||away){cr.g++;const C=CROPS[CROP_I[cr.c]];if(cr.g>=C.d)cr.ready=1}}
+  W.wet.fill(0);
+  for(let i=0;i<N*N;i++)if(W.tilled[i]&&!W.crops.has(i)&&!W.occ[i]&&Math.random()<.12)W.tilled[i]=0;
+  // météo du jour
+  W.weather=Math.random()<(W.weather==='rain'?.35:.22)?'rain':'sun';
+  if(W.weather==='rain')for(let i=0;i<N*N;i++)if(W.tilled[i])W.wet[i]=1;
+  // arroseurs
+  for(const o of W.objs.values())if(o.k==='d'){const D=DECOR[DECOR_I[o.d]];
+    if(D.fx==='sprink'){for(let dz=-D.rad;dz<=D.rad;dz++)for(let dx=-D.rad;dx<=D.rad;dx++){const x=o.x+dx,z=o.z+dz;if(inb(x,z)&&W.tilled[idx(x,z)])W.wet[idx(x,z)]=1}}
+    else if(D.fx==='hive'||D.fx==='tree'){o.t=(o.t|0)+1;if(o.t>=2){o.st=1}}}
+  // souches qui repoussent, rochers qui reviennent
+  for(const o of [...W.objs.values()]){if(o.k==='stump'){o.t=(o.t|0)+1;if(o.t>=2){o.k=o.v===9?'pine':'tree';o.hp=3;o.t=0}}}
+  // animaux
+  for(const a of W.animals){const A=ANIMALS[AN_I[a.sp]];const st=W.feed[A.b]|0;a.cnt=(a.cnt|0)+1;
+    if(st>0){W.feed[A.b]=st-1;a.fed=1;a.happy=Math.min(10,(a.happy|0)+(a.petD===W.day-1?1:0));if(a.cnt>=A.every){a.cnt=0;a.ready=(a.happy>=8&&a.sp==='poule'&&Math.random()<.15)?2:1}}
+    else{a.fed=0;a.happy=Math.max(0,(a.happy|0)-1);if(away&&a.cnt>=A.every){a.cnt=0;a.ready=1}}}
+  // repousse aléatoire : herbes folles, fleurs, coquillages, rochers
+  const counts={};for(const o of W.objs.values())counts[o.k]=(counts[o.k]||0)+1;
+  const tries=(k,max,n,land)=>{for(let t=0;t<n*25&&(counts[k]||0)<max&&n>0;t++){const x=rint(0,N-1),z=rint(0,N-1);if(!freeCell(W,x,z))continue;const v=W.land[idx(x,z)];if(land&&v!==land)continue;if(reservedCell(x,z)||W.tilled[idx(x,z)])continue;if(Math.hypot(x+.5-W._px,z+.5-W._pz)<2)continue;addObj(W,{k,x,z,r:rint(0,3),hp:3,v:rint(0,3)});counts[k]=(counts[k]||0)+1;n--}};
+  tries('weed',22+W.zones.reduce((a,b)=>a+b,0)*6,rint(2,5),2);tries('flower',10+W.zones.reduce((a,b)=>a+b,0)*4,rint(1,3),2);
+  tries('shell',W.zones[3]?16:5,rint(1,4),1);tries('rock',8+W.zones.reduce((a,b)=>a+b,0)*5,rint(1,2),0);
+  if(W.zones[2]||W.zones[4])tries('crystal',W.zones[4]?6:3,Math.random()<.4?1:0,0);
+  newOrders(W,lvl||1);W.daily={};computeCharm(W);W.ver++;
+}
+
+// ---------- sauvegarde / instantané réseau de l'île ----------
+function packWorld(W){
+  const cells=[];for(let i=0;i<N*N;i++){if(!W.tilled[i])continue;const c=W.crops.get(i);cells.push(c?[i,W.wet[i],CROP_I[c.c],c.g,c.ready|0]:[i,W.wet[i]])}
+  const objs=[];for(const o of W.objs.values()){const a=[o.i,o.k==='d'?'d:'+o.d:o.k,o.x,o.z,o.r|0,o.hp|0,o.st|0,o.t|0,o.v|0];objs.push(a)}
+  return {seed:W.seed,owner:W.owner,day:W.day,time:r2(W.time),weather:W.weather,zones:W.zones.slice(),built:Object.assign({},W.built),proj:JSON.parse(JSON.stringify(W.proj)),feed:Object.assign({},W.feed),
+    cells,objs,animals:W.animals.map(a=>Object.assign({},a,{x:r1(a.x),z:r1(a.z),yaw:r1(a.yaw||0)})),orders:W.orders,nextId:W.nextId,daily:W.daily,stats:W.stats||{},charm:W.charm}}
+function unpackWorld(d){
+  const W=newWorldEmpty(d.seed);W.owner=d.owner||'';W.day=d.day|0||1;W.time=+d.time||0;W.weather=d.weather==='rain'?'rain':'sun';
+  W.zones=(d.zones||[1,0,0,0,0]).map(v=>v?1:0);W.zones[0]=1;W.built=Object.assign({maison:1,bazar:1,etabli:1,marmite:1,tableau:1},d.built||{});W.proj=d.proj||{};W.feed=d.feed||{};
+  computeLand(W);
+  for(const c of d.cells||[]){const i=c[0];if(!(i>=0&&i<N*N))continue;W.tilled[i]=1;W.wet[i]=c[1]?1:0;if(c.length>2&&CROPS[c[2]])W.crops.set(i,{c:CROPS[c[2]].id,g:c[3]|0,ready:c[4]|0})}
+  for(const a of d.objs||[]){const k=String(a[1]);const o={i:a[0],k:k.startsWith('d:')?'d':k,x:a[2],z:a[3],r:a[4]|0,hp:a[5]|0,st:a[6]|0,t:a[7]|0,v:a[8]|0};if(o.k==='d'){o.d=k.slice(2);if(DECOR_I[o.d]==null)continue}W.objs.set(o.i,o)}
+  W.animals=(d.animals||[]).filter(a=>AN_I[a.sp]!=null);W.orders=d.orders||[];W.nextId=Math.max(d.nextId|0,1);W.daily=d.daily||{};W.stats=d.stats||{};
+  for(const o of W.objs.values())W.nextId=Math.max(W.nextId,o.i+1);for(const a of W.animals)W.nextId=Math.max(W.nextId,(a.i|0)+1);
+  rebuildOcc(W);computeCharm(W);return W}
+function newWorldEmpty(seed){return {seed:seed>>>0,owner:'',day:1,time:0,weather:'sun',zones:[1,0,0,0,0],built:{},proj:{},feed:{},land:new Uint8Array(N*N),tilled:new Uint8Array(N*N),wet:new Uint8Array(N*N),crops:new Map(),objs:new Map(),occ:new Int32Array(N*N),animals:[],orders:[],nextId:1,daily:{},stats:{},charm:0,ver:0}}
+
+// ---------- collisions ----------
+function cellBlocked(W,x,z){if(!inb(x,z))return true;const i=idx(x,z);const v=W.land[i];if(v===0||v===3)return true;const o=W.occ[i];if(o<0){const b=BUILDS[BKEYS[-o-1]];return !(b&&b.walk)}if(o>0){const ob=W.objs.get(o);return ob?objSolid(ob):false}return false}
+function blockedAt(W,x,z,r){const x0=Math.floor(x-r),x1=Math.floor(x+r),z0=Math.floor(z-r),z1=Math.floor(z+r);
+  for(let zz=z0;zz<=z1;zz++)for(let xx=x0;xx<=x1;xx++)if(cellBlocked(W,xx,zz)){// cercle contre case
+      const nx=cl(x,xx,xx+1),nz=cl(z,zz,zz+1);if((x-nx)**2+(z-nz)**2<r*r)return true}
+  return false}
