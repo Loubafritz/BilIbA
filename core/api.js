@@ -61,6 +61,8 @@ const BILIBA_CORE = {
         ver: String(u.ver || ''),
         inRoom: !!u.inRoom,
         room: /^[0-9]{3,6}$/.test(String(u.room || '')) ? String(u.room) : '',
+        rc: String(u.rc || '').slice(0, 24),
+        spec: !!u.spec,
         updatedAt: upd
       };
       if (entry.key && !entry.isGuest) {
@@ -266,7 +268,7 @@ const BILIBA_CORE = {
         rank: myAcc ? myAcc.rank : null, elo: myAcc ? myAcc.elo : null
       });
       for (const p of NET.peers.values()) {
-        if (!p.connected) continue;
+        if (!p.connected || p.spectator) continue;
         players.push({
           cid: p.cid, name: p.name || 'Joueur', isHost: false, connected: true, rttMs: p.rttMs || 2,
           rank: p.profile && p.profile.elo ? getRankInfo(p.profile.elo) : null,
@@ -291,7 +293,10 @@ const BILIBA_CORE = {
       transport: NET.transport || 'P2P',
       clientCid: NET.clientCid || '',
       maxPlayers: MAX_HUMAN_PLAYERS,
-      players
+      players,
+      // (v1.4) spectateurs : vus par l'hôte ; côté spectateur, le joueur regardé
+      spectators: NET.role === 'HOST' ? [...NET.peers.values()].filter(p => p.connected && p.spectator).map(p => ({ cid: p.cid, name: p.name || 'Spectateur', watching: p.specCid || '' })) : [],
+      spectating: NET.spectating ? Object.assign({}, NET.spectating) : null
     };
   },
   // (v1) Salon vu par un jeu : vrais identifiants (cid) des joueurs + infos du compte.
@@ -301,14 +306,24 @@ const BILIBA_CORE = {
     const fmt = (nm) => { const isAdm = this.isAdminName && this.isAdminName(nm); return (isAdm && !/louis|👑/i.test(nm)) ? ('👑 ' + nm) : nm; };
     const account = this.getPlayerInfo();
     if (!p || p.role === 'SOLO') return { role: 'SOLO', roomCode: '', myCid: 'HOST', myNick, account, players: [{ cid: 'HOST', name: myNick, isHost: true }] };
-    return {
+    const players = (p.players || []).map(pl => ({ cid: pl.cid || (pl.isHost ? 'HOST' : ''), name: fmt(pl.name || 'Joueur'), isHost: !!pl.isHost }));
+    // (v1.4) Spectateur : le jeu s'affiche comme pour le joueur regardé (sa caméra, son écran),
+    // et tout ce que le jeu envoie est ignoré. Rien à faire dans les jeux pour que ça marche.
+    const spec = p.role === 'CLIENT' && NET.spectating;
+    let myCid = p.role === 'HOST' ? 'HOST' : (p.clientCid || '');
+    if (spec) {
+      const want = NET.spectating.cid;
+      const hit = players.find(pl => pl.cid === want) || players.find(pl => pl.name && NET.spectating.name && pl.name.replace(/^👑 /, '') === NET.spectating.name) || players.find(pl => pl.isHost) || players[0];
+      myCid = hit ? hit.cid : 'HOST';
+    }
+    return Object.assign({
       role: p.role,
       roomCode: p.roomCode || '',
-      myCid: p.role === 'HOST' ? 'HOST' : (p.clientCid || ''),
+      myCid,
       myNick,
       account,
-      players: (p.players || []).map(pl => ({ cid: pl.cid || (pl.isHost ? 'HOST' : ''), name: fmt(pl.name || 'Joueur'), isHost: !!pl.isHost }))
-    };
+      players
+    }, spec ? { spectator: true, watching: myCid } : {});
   },
   // (v1) Infos du joueur pour les jeux : pseudo, compte, rang, badge, skin préféré.
   getPlayerInfo() {
@@ -383,6 +398,14 @@ const BILIBA_CORE = {
   joinPartyRoom(code) {
     NET.joinShortRoom(code, '');
   },
+  // (v1.4) Regarder un joueur : on entre dans son salon public comme spectateur (ni place prise,
+  // ni entrées envoyées), et on suit sa vue dans le jeu en cours.
+  spectateRoom(code, targetCid, targetName) {
+    if (window.BILIBA_REJOIN) window.BILIBA_REJOIN.forget();
+    NET.joinShortRoom(String(code || ''), '', { cid: String(targetCid || 'HOST'), name: String(targetName || '') });
+  },
+  isSpectating() { return NET.role === 'CLIENT' && !!NET.spectating; },
+  getSpectating() { return NET.spectating ? Object.assign({}, NET.spectating) : null; },
   leaveParty() {
     if (window.BILIBA_REJOIN) window.BILIBA_REJOIN.forget(); // départ voulu : pas de retour automatique
     NET.leaveGracefully();
@@ -399,6 +422,7 @@ const BILIBA_CORE = {
     if (NET.role !== 'SOLO') NET.sendLobbyChat(text);
   },
   broadcastHubEvent(ev) {
+    if (ev && (ev.type === 'HUB_LAUNCH' || ev.type === 'HUB_RETURN')) NET._bgReplay = []; // nouvelle partie
     if (NET.role === 'HOST') NET.broadcastEvent(ev);
   },
   sendToHostEvent(ev) {
@@ -412,12 +436,18 @@ const BILIBA_CORE = {
      événements      : { type: 'BG_EVENT', gid: <id du jeu>, ev: <données> }
      Les anciens noms (broadcastTtState, sendPcInputToHost…) restent en alias. */
   broadcastGameState(gid, d) { if (NET.role === 'HOST') NET.broadcastState({ _bg: String(gid), d }); },
-  sendGameInput(gid, d) { if (NET.role === 'CLIENT') NET.sendState({ _bg: String(gid), d }); },
+  sendGameInput(gid, d) { if (NET.role === 'CLIENT' && !NET.spectating) NET.sendState({ _bg: String(gid), d }); },
   // opt : { to: cid } (hôte → un seul joueur) ou { exclude: cid } (hôte → tous sauf un)
   sendGameEvent(gid, ev, opt = {}) {
     const msg = { type: 'BG_EVENT', gid: String(gid), ev };
-    if (NET.role === 'HOST') { if (opt && opt.to) NET.sendEventTo(opt.to, msg); else NET.broadcastEvent(msg, (opt && opt.exclude) || null); }
-    else if (NET.role === 'CLIENT') NET.sendEvent(msg);
+    if (NET.role === 'HOST') {
+      if (opt && opt.to) {
+        NET.sendEventTo(opt.to, msg);
+        // (v1.4) le spectateur d'un joueur reçoit aussi ce que l'hôte envoie à ce joueur
+        for (const p of NET.peers.values()) if (p.connected && p.spectator && p.specCid === String(opt.to)) NET.sendEventTo(p.cid, msg);
+      } else { NET.broadcastEvent(msg, (opt && opt.exclude) || null); NET.recordReplay(msg); }
+    }
+    else if (NET.role === 'CLIENT' && !NET.spectating) NET.sendEvent(msg);
   },
   // Jeux plugins games/<id>/ (voir hub/game-plugins.js)
   broadcastPluginState(obj) {
@@ -430,7 +460,7 @@ const BILIBA_CORE = {
     if (NET.role !== 'HOST') return [];
     const out = [];
     for (const p of NET.peers.values()) {
-      if (p.connected) out.push({ cid: p.cid, name: p.name || 'Joueur' });
+      if (p.connected && !p.spectator) out.push({ cid: p.cid, name: p.name || 'Joueur' });
     }
     return out;
   },
