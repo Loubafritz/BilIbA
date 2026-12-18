@@ -1837,6 +1837,11 @@ const FG_BOT_NAMES = [
 ];
 
 /* -------------------- FALL GUYS 3D ROI ABSOLU ENGINE (v19.0) -------------------- */
+// (v29) Fall Guys passe par le canal réseau générique des jeux ({ type:'BG_EVENT', gid:'fall-guys', ev }).
+const FG_GID = 'fall-guys';
+const fgBroadcast = (ev) => window.CS_BRIDGE.sendGameEvent(FG_GID, ev);
+const fgToHost = (ev) => window.CS_BRIDGE.sendGameEvent(FG_GID, ev);
+const fgSendTo = (cid, ev) => window.CS_BRIDGE.sendGameEvent(FG_GID, ev, { to: cid });
 const FG = {
   gl: null,
   running: false,
@@ -2113,7 +2118,7 @@ const FG = {
     if (!window.CS_BRIDGE) return;
     const role = this.getPartyRole();
     if (role === 'CLIENT') {
-      window.CS_BRIDGE.sendToHostEvent({ type: 'FG_EVENT', sub: 'TEAM_PREF', team: fgStats.teamPick || 'auto', acc: fgStats.acc || 'none' });
+      fgToHost({ type: 'FG_EVENT', sub: 'TEAM_PREF', team: fgStats.teamPick || 'auto', acc: fgStats.acc || 'none' });
     } else if (role === 'HOST') {
       this.broadcastTeamRoster();
     }
@@ -2126,7 +2131,7 @@ const FG = {
       team: pl.isHost ? (fgStats.teamPick || 'auto') : (this.peerTeams.get(pl.cid) || 'auto')
     }));
     this.peerRoster = roster;
-    window.CS_BRIDGE.broadcastHubEvent({ type: 'FG_EVENT', sub: 'TEAM_ROSTER', roster });
+    fgBroadcast({ type: 'FG_EVENT', sub: 'TEAM_ROSTER', roster });
   },
 
   showBanner(main, sub = '', dur = 1.6) {
@@ -2238,7 +2243,7 @@ const FG = {
       });
       const doorReals = this.doors.map(d => d.isReal ? 1 : 0);
       const ttReals = this.tipTiles.map(t => t.isReal ? 1 : 0);
-      window.CS_BRIDGE.broadcastHubEvent({
+      fgBroadcast({
         type: 'FG_EVENT', sub: 'LAUNCH_ROUND',
         roundType: type, roundIdx: this.roundIdx, roundSeq: this.roundSeq,
         diff: fgStats.diff, teamSize: fgStats.teamSize || '2v2',
@@ -3031,14 +3036,14 @@ const FG = {
             this.spawnParticles(d.x, d.y, d.z, d.col, 16, 10, 0.42, 0.9);
             this.spawnParticles(d.x, d.y, d.z, [1, 0.88, 0.25], 10, 12, 0.25, 0.7);
             if (b.isMe) { FGSFX.playDoorSmash(); this.camShake = 0.28; this.addFeed(`🚪 ${b.name} a défoncé une porte !`, 'qual'); }
-            else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'doorsmash' });
+            else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'doorsmash' });
           } else {
             const pushZ = prevZ >= d.z ? 1 : -1;
             b.z = d.z + pushZ * (hz + 0.18);
             this.triggerTumble(b, 0.36, b.vx * 0.35, 4.4, pushZ * 10.2);
             this.spawnParticles(d.x, b.y + 1.0, d.z + pushZ * 0.5, [1, 0.35, 0.45], 8, 6, 0.22, 0.5);
             if (b.isMe) { FGSFX.playDoorBonk(); this.camShake = 0.22; }
-            else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'doorbonk' });
+            else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'doorbonk' });
           }
         }
       }
@@ -3089,7 +3094,7 @@ const FG = {
             tt.state = 'BROKEN';
             this.spawnParticles(tt.x, top, tt.z, [0.75, 0.94, 1.0], 14, 8, 0.34, 0.72);
             if (b.isMe) { FGSFX.playDoorSmash(); this.camShake = 0.20; }
-            else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'doorsmash' });
+            else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'doorsmash' });
           }
         }
       }
@@ -3301,7 +3306,7 @@ const FG = {
       for (const b of this.beans) {
         if (!b.isHuman || b.isMe || !b.peerCid) continue;
         const peerWon = isTeam && teamMeta ? (b.team === teamMeta.winTeam) : !!b.qualified;
-        window.CS_BRIDGE.sendToPeerEvent(b.peerCid, {
+        fgSendTo(b.peerCid, {
           type: 'FG_EVENT', sub: 'RESULT',
           playerWon: peerWon, isCrown, winnerName: winnerName || (this.me ? this.me.name : ''),
           teamMeta
@@ -4103,14 +4108,14 @@ const FG = {
             FGSFX.playSplash();
             if (this.netRole === 'SOLO') this.finishRound(false, false);
           } else if (b.peerCid && window.CS_BRIDGE) {
-            window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'splash' });
+            fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'splash' });
           }
         } else if (!isRemotePose) {
           const cp = this.checkpoints[b.cpIdx] || { x: 0, y: 1.5, z: 0 };
           b.x = cp.x + (Math.random() - 0.5) * 4; b.y = cp.y + 1.5; b.z = cp.z;
           b.vx = b.vy = b.vz = 0; b.stunT = 0.20; b.tumbleT = 0; b.diveState = 0; b.diveT = 0; b.canDive = true; b.climbT = 0;
           if (b.isMe) FGSFX.playSplash();
-          else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'splash' });
+          else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'splash' });
         }
       }
 
@@ -4125,7 +4130,7 @@ const FG = {
           FGSFX.playQualified();
           if (this.netRole === 'SOLO') this.finishRound(true, false);
         } else if (b.peerCid && window.CS_BRIDGE) {
-          window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'qual' });
+          fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'qual' });
         }
         const humansStillRunning = this.beans.some(h => h.isHuman && !h.qualified && !h.eliminated);
         if (this.qualCount >= this.qualTarget || (!humansStillRunning && this.netRole === 'HOST')) {
@@ -4184,7 +4189,7 @@ const FG = {
       else if (sfx === 'grab') FGSFX.playGrab();
       else if (sfx === 'boing') FGSFX.playBoing();
       if (this.netRole === 'HOST' && window.CS_BRIDGE) {
-        window.CS_BRIDGE.broadcastHubEvent({ type: 'FG_EVENT', sub: 'BANNER', main, subTxt, dur, feed, cls, sfx });
+        fgBroadcast({ type: 'FG_EVENT', sub: 'BANNER', main, subTxt, dur, feed, cls, sfx });
       }
     };
     const endTeamRound = (winTeam) => {
@@ -4279,7 +4284,7 @@ const FG = {
                 FGSFX.playBoing();
                 if (isPower) this.camShake = 0.16;
               } else if (b.peerCid && window.CS_BRIDGE) {
-                window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'boing' });
+                fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'boing' });
               }
             }
           }
@@ -4354,8 +4359,8 @@ const FG = {
               this.camShake = 0.2;
               this.showBanner(thief.isMe ? '🦊 QUEUE VOLÉE !' : '😱 QUEUE PERDUE !', thief.isMe ? '+5 PTS POUR TON ÉQUIPE !' : 'RATTRAPE-LE VITE !', 1.2);
             } else if (this.netRole === 'HOST' && window.CS_BRIDGE) {
-              if (thief.peerCid) window.CS_BRIDGE.sendToPeerEvent(thief.peerCid, { type: 'FG_EVENT', sub: 'BANNER', main: '🦊 QUEUE VOLÉE !', subTxt: '+5 PTS POUR TON ÉQUIPE !', dur: 1.2, sfx: 'grab' });
-              if (victim.peerCid) window.CS_BRIDGE.sendToPeerEvent(victim.peerCid, { type: 'FG_EVENT', sub: 'BANNER', main: '😱 QUEUE PERDUE !', subTxt: 'RATTRAPE-LE VITE !', dur: 1.2, sfx: 'bonk' });
+              if (thief.peerCid) fgSendTo(thief.peerCid, { type: 'FG_EVENT', sub: 'BANNER', main: '🦊 QUEUE VOLÉE !', subTxt: '+5 PTS POUR TON ÉQUIPE !', dur: 1.2, sfx: 'grab' });
+              if (victim.peerCid) fgSendTo(victim.peerCid, { type: 'FG_EVENT', sub: 'BANNER', main: '😱 QUEUE PERDUE !', subTxt: 'RATTRAPE-LE VITE !', dur: 1.2, sfx: 'bonk' });
             }
             break;
           }
@@ -4376,7 +4381,7 @@ const FG = {
           b._divePainted = true;
           this.spawnParticles(b.x, 0.4, b.z, col, 16, 8.5, 0.32, 0.6);
           if (b.isMe) { FGSFX.playBoing(); this.camShake = 0.14; }
-          else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'boing' });
+          else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'boing' });
         }
         if (b.y < 1.15 || doBurst) {
           const rad = doBurst ? 4.35 : 1.72;
@@ -4412,7 +4417,7 @@ const FG = {
               if (hp.gold) this.camShake = 0.25;
               if (window.ARCADE_HUB && window.ARCADE_HUB.bumpChallenge) window.ARCADE_HUB.bumpChallenge('fg_hoops', pts);
             } else if (b.peerCid && window.CS_BRIDGE) {
-              window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'qual' });
+              fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'qual' });
             }
             if (hp.gold) {
               const tTag = b.team === 'blue' ? '🔵' : '🩷';
@@ -4903,13 +4908,13 @@ const FG = {
           b.squash = 1.42;
           this.spawnParticles(pad.x, pad.y + 0.3, pad.z, [0.3, 1.0, 0.7], 12, 7, 0.24, 0.55);
           if (b.isMe) { FGSFX.playBoing(); this.camFov = 70; }
-          else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'boing' });
+          else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'boing' });
         }
       } else if (pad.kind === 'boost') {
         if (Math.abs(b.x - pad.x) < pad.sx * 0.5 + 0.3 && Math.abs(b.z - pad.z) < pad.sz * 0.5 + 0.3 && Math.abs(b.y - pad.y) < 1.1) {
           if (b.boostT < 0.2) {
             if (b.isMe) { FGSFX.playBoost(); this.camFov = 68; }
-            else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'boost' });
+            else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'boost' });
           }
           b.boostT = 0.85;
           b.vz = Math.min(b.vz, -15.5);
@@ -4929,7 +4934,7 @@ const FG = {
           this.triggerTumble(b, 0.52, tx * Math.abs(knock) + (b.x / rLen) * 6.5, 6.4, tz * Math.abs(knock) + (b.z / rLen) * 6.5);
           this.spawnParticles(b.x, b.y + 0.7, b.z, [1, 0.9, 0.25], 10, 7, 0.24, 0.5);
           if (b.isMe) { FGSFX.playBonk(); this.camShake = 0.26; }
-          else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'bonk' });
+          else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'bonk' });
         }
       };
       hitBeam(this.jumpClub.angLow, 0.62, 0.86, 15.8);
@@ -4947,7 +4952,7 @@ const FG = {
           b.vx = nx * 13.8; b.vz = nz * 13.8; b.vy = Math.max(b.vy, 5.2); b.squash = 0.72; b.canDive = true;
           this.spawnParticles(b.x, b.y + 0.8, b.z, [1, 0.88, 0.25], 8, 6, 0.22, 0.45);
           if (b.isMe) { FGSFX.playBonk(); this.camShake = 0.18; }
-          else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'bonk' });
+          else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'bonk' });
         }
       } else if (ob.kind === 'sweeper' || ob.kind === 'hammer' || ob.kind === 'fan4') {
         const baseAng = this.simTime * ob.speed * obsMult + ob.phase;
@@ -4963,7 +4968,7 @@ const FG = {
             this.triggerTumble(b, 0.48, tx * kb, 6.9, tz * kb);
             this.spawnParticles(b.x, b.y + 0.8, b.z, [1, 0.4, 0.7], 10, 7, 0.24, 0.5);
             if (b.isMe) { FGSFX.playBonk(); this.camShake = 0.24; }
-            else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'bonk' });
+            else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'bonk' });
             break;
           }
         }
@@ -4996,7 +5001,7 @@ const FG = {
         if (b.z <= this.checkpoints[ci].z + 2) {
           b.cpIdx = ci;
           if (b.isMe) { FGSFX.playCheckpoint(); this.showBanner('CHECKPOINT ✓', 'CONTINUE !', 0.9); }
-          else if (b.peerCid && window.CS_BRIDGE) window.CS_BRIDGE.sendToPeerEvent(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'cp' });
+          else if (b.peerCid && window.CS_BRIDGE) fgSendTo(b.peerCid, { type: 'FG_EVENT', sub: 'SFX', kind: 'cp' });
         }
       }
     }
@@ -6402,11 +6407,11 @@ window.addEventListener('message', (ev) => {
   } else if (d.type === 'RB_SEND_INPUT' && d.input && window.CS_BRIDGE) {
     window.CS_BRIDGE.sendRbInputToHost(d.input);
   } else if (d.type === 'RB_BROADCAST_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastHubEvent(d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('roule-boule', d.ev);
   } else if (d.type === 'RB_SEND_PEER_EVENT' && d.cid && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendToPeerEvent(d.cid, d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('roule-boule', d.ev, { to: d.cid });
   } else if (d.type === 'RB_SEND_HOST_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendToHostEvent(d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'CLIENT') window.CS_BRIDGE.sendGameEvent('roule-boule', d.ev);
   } else if (d.type === 'GM_RETURN_HUB') {
     if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
   } else if (d.type === 'GM_STATE' && d.state && window.CS_BRIDGE) {
@@ -6414,9 +6419,7 @@ window.addEventListener('message', (ev) => {
   } else if (d.type === 'GM_INPUT' && d.input && window.CS_BRIDGE) {
     window.CS_BRIDGE.sendGmInputToHost(d.input);
   } else if (d.type === 'GM_EVENT' && d.ev && window.CS_BRIDGE) {
-    const p = window.CS_BRIDGE.getPartyState();
-    if (p && p.role === 'HOST') window.CS_BRIDGE.broadcastHubEvent({ type: 'GM_EVENT', ev: d.ev });
-    else if (p && p.role === 'CLIENT') window.CS_BRIDGE.sendToHostEvent({ type: 'GM_EVENT', ev: d.ev });
+    window.CS_BRIDGE.sendGameEvent('guimauves', { type: 'GM_EVENT', ev: d.ev });
   } else if (d.type === 'KR_RETURN_HUB') {
     if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
   } else if (d.type === 'KR_NET_READY') {
@@ -6428,9 +6431,7 @@ window.addEventListener('message', (ev) => {
   } else if (d.type === 'KR_INPUT' && d.input && window.CS_BRIDGE) {
     window.CS_BRIDGE.sendKrInputToHost(d.input);
   } else if (d.type === 'KR_EVENT' && d.ev && window.CS_BRIDGE) {
-    const p = window.CS_BRIDGE.getPartyState();
-    if (p && p.role === 'HOST') window.CS_BRIDGE.broadcastHubEvent({ type: 'KR_EVENT', ev: d.ev });
-    else if (p && p.role === 'CLIENT') window.CS_BRIDGE.sendToHostEvent({ type: 'KR_EVENT', ev: d.ev });
+    window.CS_BRIDGE.sendGameEvent('kofi-rythmique', { type: 'KR_EVENT', ev: d.ev });
   } else if (d.type === 'PC_RETURN_HUB') {
     if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true);
   } else if (d.type === 'PC_NET_READY') {
@@ -6440,9 +6441,7 @@ window.addEventListener('message', (ev) => {
   } else if (d.type === 'PC_INPUT' && d.input && window.CS_BRIDGE) {
     window.CS_BRIDGE.sendPcInputToHost(d.input);
   } else if (d.type === 'PC_EVENT' && d.ev && window.CS_BRIDGE) {
-    const p = window.CS_BRIDGE.getPartyState();
-    if (p && p.role === 'HOST') window.CS_BRIDGE.broadcastHubEvent({ type: 'PC_EVENT', ev: d.ev });
-    else if (p && p.role === 'CLIENT') window.CS_BRIDGE.sendToHostEvent({ type: 'PC_EVENT', ev: d.ev });
+    window.CS_BRIDGE.sendGameEvent('panique-cuisine', { type: 'PC_EVENT', ev: d.ev });
   } else if (d.type === 'PC_FINISHED') {
     if (window.CS_BRIDGE && window.CS_BRIDGE.syncGameRecords) window.CS_BRIDGE.syncGameRecords(true);
     if (window.ARCADE_HUB && window.ARCADE_HUB.bumpChallenge) {
@@ -6473,11 +6472,11 @@ window.addEventListener('message', (ev) => {
   } else if (d.type === 'BP_SEND_INPUT' && d.input && window.CS_BRIDGE) {
     window.CS_BRIDGE.sendBpInputToHost(d.input);
   } else if (d.type === 'BP_BROADCAST_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastHubEvent(d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('bouee-prout', d.ev);
   } else if (d.type === 'BP_SEND_PEER_EVENT' && d.cid && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendToPeerEvent(d.cid, d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('bouee-prout', d.ev, { to: d.cid });
   } else if (d.type === 'BP_SEND_HOST_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendToHostEvent(d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'CLIENT') window.CS_BRIDGE.sendGameEvent('bouee-prout', d.ev);
   } else if (d.type === 'TT_STORAGE_SET' && typeof d.key === 'string' && d.key.startsWith('turbo-tacot-')) {
     try { localStorage.setItem(d.key, String(d.value)); } catch (_) {}
     if (d.key === 'turbo-tacot-records') {
@@ -6501,11 +6500,11 @@ window.addEventListener('message', (ev) => {
   } else if (d.type === 'TT_SEND_INPUT' && d.input && window.CS_BRIDGE) {
     window.CS_BRIDGE.sendTtInputToHost(d.input);
   } else if (d.type === 'TT_BROADCAST_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.broadcastHubEvent(d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('turbo-tacot', d.ev);
   } else if (d.type === 'TT_SEND_PEER_EVENT' && d.cid && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendToPeerEvent(d.cid, d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'HOST') window.CS_BRIDGE.sendGameEvent('turbo-tacot', d.ev, { to: d.cid });
   } else if (d.type === 'TT_SEND_HOST_EVENT' && d.ev && window.CS_BRIDGE) {
-    window.CS_BRIDGE.sendToHostEvent(d.ev);
+    if (window.CS_BRIDGE.getPartyState().role === 'CLIENT') window.CS_BRIDGE.sendGameEvent('turbo-tacot', d.ev);
   }
 });
 
@@ -6532,8 +6531,8 @@ const ARCADE_HUB = {
     this.refreshAll();
   },
   /* Ferme tous les jeux (historiques + plugins games/) avant d'en lancer un autre */
-  leaveAllGames() {
-    if (window.CS_BRIDGE) window.CS_BRIDGE.leaveToHub(true);
+  leaveAllGames(exceptCs = false) {
+    if (window.CS_BRIDGE && !exceptCs) window.CS_BRIDGE.leaveToHub(true);
     FG.leave();
     TURBO_TACOT.leave();
     BOUEE_PROUT.leave();
@@ -7591,68 +7590,12 @@ const ARCADE_HUB = {
       if (window.CS_BRIDGE && window.CS_BRIDGE.clearMyInvite) window.CS_BRIDGE.clearMyInvite();
     };
   },
-  _chKey: 'biliba_challenges_v28',
-  _badgeKey: 'biliba_active_badge_v28',
-  getChallengeDefs() {
-    return [
-      { id: 'cs_hs', title: '🎯 Sniper d\'Élite', desc: 'Réussir 5 Headshots sur CS:Source', target: 5, badge: '🎯 Sniper' },
-      { id: 'fg_goals', title: '⚽ Buteur Fall Ball', desc: 'Marquer 2 buts en Fall Ball 2v2 / 3v3', target: 2, badge: '⚽ Buteur' },
-      { id: 'fg_hoops', title: '⭕ As des Anneaux', desc: 'Marquer 5 pts dans Hoop Daisy', target: 5, badge: '⭕ Voltigeur' },
-      { id: 'fg_crown', title: '👑 Roi Haricot', desc: 'Gagner 1 couronne Fall Guys 3D', target: 1, badge: '👑 Roi Haricot' },
-      { id: 'tt_rec', title: '🏎️ Pilote Néon', desc: 'Signer 1 chrono sur Turbo Tacot 3D', target: 1, badge: '🏎️ Pilote Néon' },
-      { id: 'bp_fin', title: '🛟 Prout Suprême', desc: 'Terminer 1 parcours Bouée Prout 3D', target: 1, badge: '🛟 Prout Pro' },
-      { id: 'pc_serve', title: '👨‍🍳 Coup de Feu', desc: 'Servir 25 plats dans Panique en Cuisine', target: 25, badge: '👨‍🍳 Chef Panique' },
-      { id: 'pc_star3', title: '⭐ Toque d\'Or', desc: 'Obtenir 3 étoiles sur une cuisine', target: 1, badge: '⭐ Toque d\'Or' },
-      { id: 'pc_vs', title: '🥊 Duel aux Fourneaux', desc: 'Gagner 1 Versus 2v2 en cuisine', target: 1, badge: '🥊 Cuistot Rival' }
-    ];
-  },
-  getChallengeState() {
-    let st = { cs_hs: 0, fg_goals: 0, fg_hoops: 0, fg_crown: 0, tt_rec: 0, bp_fin: 0, pc_serve: 0, pc_star3: 0, pc_vs: 0 };
-    try {
-      const raw = JSON.parse(localStorage.getItem(this._chKey) || '{}');
-      if (raw && typeof raw === 'object') st = { ...st, ...raw };
-    } catch (_) {}
-    // Sync cumulative stats automatically from active account / local records
-    const acc = window.CS_BRIDGE && window.CS_BRIDGE.getActiveAccount ? window.CS_BRIDGE.getActiveAccount() : null;
-    if (acc && acc.stats && typeof acc.stats.hs === 'number') st.cs_hs = Math.max(st.cs_hs, acc.stats.hs);
-    const crowns = Math.max(fgStats.crowns || 0, acc ? (acc.fgCrowns || 0) : 0);
-    st.fg_crown = Math.max(st.fg_crown, crowns);
-    const ttRecs = (acc && acc.ttRecords) ? Object.keys(acc.ttRecords).length : 0;
-    if (ttRecs > 0) st.tt_rec = Math.max(st.tt_rec, ttRecs);
-    if (acc && acc.bpBest && acc.bpBest.time) st.bp_fin = Math.max(st.bp_fin, 1);
-    const pcs = PANIQUE_CUISINE.readSave();
-    st.pc_serve = Math.max(st.pc_serve, +pcs.served || 0);
-    if (Object.values(pcs.stars || {}).some(v => +v >= 3)) st.pc_star3 = Math.max(st.pc_star3, 1);
-    st.pc_vs = Math.max(st.pc_vs, +pcs.vsWins || 0);
-    return st;
-  },
-  bumpChallenge(id, delta = 1) {
-    const st = this.getChallengeState();
-    const prev = st[id] || 0;
-    st[id] = prev + delta;
-    try { localStorage.setItem(this._chKey, JSON.stringify(st)); } catch (_) {}
-    const def = this.getChallengeDefs().find(d => d.id === id);
-    if (def && prev < def.target && st[id] >= def.target) {
-      if (!this.getActiveBadge()) this.setActiveBadge(def.badge);
-      if (window.CS_BRIDGE && window.CS_BRIDGE.showToast) {
-        window.CS_BRIDGE.showToast(`🏅 Défi réussi : ${def.title} ! Badge "${def.badge}" débloqué !`, 'ok');
-      }
-    }
-    this.refreshChallengesUI();
-  },
-  getActiveBadge() {
-    try { return String(localStorage.getItem(this._badgeKey) || '').slice(0, 24); } catch (_) { return ''; }
-  },
-  setActiveBadge(badge) {
-    const val = String(badge || '').slice(0, 24);
-    try { localStorage.setItem(this._badgeKey, val); } catch (_) {}
-    if (window.CS_BRIDGE && window.CS_BRIDGE.setAccountBadge) window.CS_BRIDGE.setAccountBadge(val);
-    if (window.CS_BRIDGE && window.CS_BRIDGE.publishPresence) window.CS_BRIDGE.publishPresence(true);
-    this.refreshChallengesUI();
-    this.refreshAccountUI();
-    this.refreshOnlineUsersUI();
-    this.refreshLeaderboardUI();
-  },
+  // (v29) Défis & badges : logique dans le cœur (core/accounts.js → window.CHALLENGES), affichage ici.
+  getChallengeDefs() { return window.CHALLENGES.getDefs(); },
+  getChallengeState() { return window.CHALLENGES.getState(); },
+  bumpChallenge(id, delta = 1) { return window.CHALLENGES.bump(id, delta); },
+  getActiveBadge() { return window.CHALLENGES.getActiveBadge(); },
+  setActiveBadge(badge) { window.CHALLENGES.setActiveBadge(badge); },
   refreshChallengesUI() {
     const listEl = document.getElementById('hubChallengesList');
     const pickerEl = document.getElementById('hubBadgePicker');
@@ -7760,6 +7703,8 @@ window.FG_BRIDGE = {
   onClientState: (s) => FG.onClientState(s),
   onPeerLeft: (cid, name, reason, msg) => FG.onPeerLeft(cid, name, reason, msg),
 };
+
+// (v29) Les jeux historiques reçoivent leurs messages par le canal générique : voir LEGACY dans hub/game-plugins.js.
 
 // Hub Game & Utility Buttons (guarded for Arcade Pop dynamic menu)
 const _bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };

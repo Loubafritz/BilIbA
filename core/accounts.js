@@ -779,6 +779,7 @@ const ACCOUNTS = {
               else this.globalRecords[parts[1]][parts[2]][parts[3]] = msg.data;
             }
             if (window.ARCADE_HUB && window.ARCADE_HUB.refreshLeaderboardUI) window.ARCADE_HUB.refreshLeaderboardUI();
+            if (window.BILIBA_PLUGINS && window.BILIBA_PLUGINS.pushRecords) window.BILIBA_PLUGINS.pushRecords();
           } else if (msg.path === '/onlineUsers') {
             this.onlineUsers = (msg.data && typeof msg.data === 'object') ? msg.data : {};
             if (window.HUB_LOCK && window.HUB_LOCK.isUnlocked() && this._presenceId && !this.onlineUsers[this._presenceId]) {
@@ -903,6 +904,7 @@ const ACCOUNTS = {
     }
     if ('records' in remote && remote.records && typeof remote.records === 'object') {
       this.globalRecords = remote.records;
+      if (window.BILIBA_PLUGINS && window.BILIBA_PLUGINS.pushRecords) window.BILIBA_PLUGINS.pushRecords();
     }
     this.ensureSchema();
 
@@ -1630,6 +1632,64 @@ const ACCOUNTS = {
       if (base) this.syncCloud(true);
     }
     if (window.ARCADE_HUB && window.ARCADE_HUB.refreshLeaderboardUI) window.ARCADE_HUB.refreshLeaderboardUI();
+    if (window.BILIBA_PLUGINS && window.BILIBA_PLUGINS.pushRecords) window.BILIBA_PLUGINS.pushRecords();
+  },
+
+  /* (v29) Records des jeux plugins (games/<id>/) : BILIBA.submitRecord(board, valeur, options).
+     Compte : act.pluginRecords[id][board] ; base : arcade_hub_v26/records/plugins/<id>/<board>.
+     Les records historiques (records/tt, records/bp, records/pc) gardent leurs chemins :
+     ils sont relus depuis les sauvegardes locales par syncLocalGameRecordsToAccount(). */
+  submitPluginRecord(gameId, board, value, opts = {}) {
+    const gid = String(gameId || ''), bd = String(board || 'best');
+    if (!/^_?[a-z0-9][a-z0-9-]{1,31}$/.test(gid) || !/^[A-Za-z0-9_-]{1,32}$/.test(bd)) return { ok: false, msg: 'identifiant invalide' };
+    const v = Number(value);
+    if (!isFinite(v)) return { ok: false, msg: 'valeur invalide' };
+    const hi = opts.higherIsBetter !== false;
+    const better = (cur) => !cur || typeof cur.value !== 'number' || (hi ? v > cur.value : v < cur.value);
+    const act = this.getActive();
+    const holderName = (act && act.name) || BILIBA_ME.name || 'Joueur';
+    const label = String(opts.label || '').slice(0, 24);
+    const entry = { value: v, label, hi, holder: holderName, holderKey: act ? act.key : null, holderAdmin: !!(act && this.isAdmin(act)), at: Date.now() };
+    let personal = false, world = false;
+    if (act) {
+      if (!act.pluginRecords || typeof act.pluginRecords !== 'object') act.pluginRecords = {};
+      if (!act.pluginRecords[gid] || typeof act.pluginRecords[gid] !== 'object') act.pluginRecords[gid] = {};
+      if (better(act.pluginRecords[gid][bd])) {
+        act.pluginRecords[gid][bd] = { value: v, label, hi, at: entry.at };
+        act.updatedAt = Date.now();
+        this.saveDB(true);
+        personal = true;
+      }
+    }
+    if (!this.globalRecords || typeof this.globalRecords !== 'object') this.globalRecords = {};
+    if (!this.globalRecords.plugins || typeof this.globalRecords.plugins !== 'object') this.globalRecords.plugins = {};
+    if (!this.globalRecords.plugins[gid] || typeof this.globalRecords.plugins[gid] !== 'object') this.globalRecords.plugins[gid] = {};
+    if (better(this.globalRecords.plugins[gid][bd]) && !gid.startsWith('_')) {
+      this.globalRecords.plugins[gid][bd] = entry;
+      world = true;
+      const base = this.getCloudUrl();
+      if (base) {
+        fetch(base + '/arcade_hub_v26/records/plugins/' + encodeURIComponent(gid) + '/' + encodeURIComponent(bd) + '.json', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry)
+        }).catch(() => {});
+      }
+    }
+    if (personal && this.getCloudUrl()) this.syncCloud(true);
+    if (window.ARCADE_HUB && window.ARCADE_HUB.refreshLeaderboardUI) window.ARCADE_HUB.refreshLeaderboardUI();
+    if (window.BILIBA_PLUGINS && window.BILIBA_PLUGINS.pushRecords) window.BILIBA_PLUGINS.pushRecords();
+    return { ok: true, personal, world };
+  },
+
+  /* (v29) Progression Roulé-Boulé / Fall Guys : qualifications et couronnes du compte. */
+  addFgProgress(isCrown) {
+    const act = this.getActive();
+    if (!act) return;
+    act.fgQuals = (act.fgQuals || 0) + 1;
+    if (isCrown) act.fgCrowns = (act.fgCrowns || 0) + 1;
+    act.updatedAt = Date.now();
+    this.saveDB(true);
+    this.renderAll();
+    if (this.getCloudUrl()) this.syncCloud(true);
   },
 
   exportJSONString() {
@@ -1825,7 +1885,91 @@ const ACCOUNTS = {
 
 /* --- 🏆 Succès / Défis & Compteur StatTrak™ Gravé sur l'Arme --- */
 
+/* =========================================================================
+   DÉFIS & BADGES (v29 : déplacés du hub vers le cœur)
+   Mêmes identifiants et même sauvegarde qu'avant (biliba_challenges_v28,
+   biliba_active_badge_v28) : la progression des joueurs est conservée.
+   Un jeu plugin peut ajouter ses défis dans game.json ("challenges") ;
+   leurs identifiants sont alors préfixés par l'id du jeu (« mon-jeu:5_etoiles »).
+   ========================================================================= */
+const CHALLENGE_KEY = 'biliba_challenges_v28';
+const BADGE_KEY = 'biliba_active_badge_v28';
+const BASE_CHALLENGES = [
+  { id: 'cs_hs', title: '🎯 Sniper d\'Élite', desc: 'Réussir 5 Headshots sur CS:Source', target: 5, badge: '🎯 Sniper' },
+  { id: 'fg_goals', title: '⚽ Buteur Fall Ball', desc: 'Marquer 2 buts en Fall Ball 2v2 / 3v3', target: 2, badge: '⚽ Buteur' },
+  { id: 'fg_hoops', title: '⭕ As des Anneaux', desc: 'Marquer 5 pts dans Hoop Daisy', target: 5, badge: '⭕ Voltigeur' },
+  { id: 'fg_crown', title: '👑 Roi Haricot', desc: 'Gagner 1 couronne Fall Guys 3D', target: 1, badge: '👑 Roi Haricot' },
+  { id: 'tt_rec', title: '🏎️ Pilote Néon', desc: 'Signer 1 chrono sur Turbo Tacot 3D', target: 1, badge: '🏎️ Pilote Néon' },
+  { id: 'bp_fin', title: '🛟 Prout Suprême', desc: 'Terminer 1 parcours Bouée Prout 3D', target: 1, badge: '🛟 Prout Pro' },
+  { id: 'pc_serve', title: '👨‍🍳 Coup de Feu', desc: 'Servir 25 plats dans Panique en Cuisine', target: 25, badge: '👨‍🍳 Chef Panique' },
+  { id: 'pc_star3', title: '⭐ Toque d\'Or', desc: 'Obtenir 3 étoiles sur une cuisine', target: 1, badge: '⭐ Toque d\'Or' },
+  { id: 'pc_vs', title: '🥊 Duel aux Fourneaux', desc: 'Gagner 1 Versus 2v2 en cuisine', target: 1, badge: '🥊 Cuistot Rival' }
+];
+const readJSONLS = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return (v && typeof v === 'object') ? v : def; } catch (_) { return def; } };
+const CHALLENGES = {
+  _extra: [],
+  register(defs, gameId) {
+    if (!Array.isArray(defs)) return;
+    for (const d of defs.slice(0, 6)) {
+      if (!d || typeof d !== 'object' || !/^[a-z0-9_-]{1,24}$/i.test(String(d.id || ''))) continue;
+      const id = gameId ? gameId + ':' + d.id : String(d.id);
+      if (BASE_CHALLENGES.some(c => c.id === id) || this._extra.some(c => c.id === id)) continue;
+      this._extra.push({ id, title: String(d.title || id).slice(0, 40), desc: String(d.desc || '').slice(0, 80), target: Math.max(1, Math.min(9999, Math.round(+d.target || 1))), badge: String(d.badge || d.title || id).slice(0, 24), gameId: gameId || null });
+    }
+  },
+  getDefs() { return BASE_CHALLENGES.concat(this._extra); },
+  getState() {
+    const st = { cs_hs: 0, fg_goals: 0, fg_hoops: 0, fg_crown: 0, tt_rec: 0, bp_fin: 0, pc_serve: 0, pc_star3: 0, pc_vs: 0, ...readJSONLS(CHALLENGE_KEY, {}) };
+    // Progression déduite du compte et des sauvegardes locales (mêmes règles qu'avant)
+    const acc = ACCOUNTS.getActive();
+    if (acc && acc.stats && typeof acc.stats.hs === 'number') st.cs_hs = Math.max(st.cs_hs, acc.stats.hs);
+    const fgs = readJSONLS('fg_v17_stats', {});
+    st.fg_crown = Math.max(st.fg_crown, +fgs.crowns || 0, acc ? (acc.fgCrowns || 0) : 0);
+    const ttRecs = (acc && acc.ttRecords) ? Object.keys(acc.ttRecords).length : 0;
+    if (ttRecs > 0) st.tt_rec = Math.max(st.tt_rec, ttRecs);
+    if (acc && acc.bpBest && acc.bpBest.time) st.bp_fin = Math.max(st.bp_fin, 1);
+    const pcs = readJSONLS('paniquecuisine_save', {});
+    st.pc_serve = Math.max(st.pc_serve, +pcs.served || 0);
+    if (Object.values(pcs.stars || {}).some(v => +v >= 3)) st.pc_star3 = Math.max(st.pc_star3, 1);
+    st.pc_vs = Math.max(st.pc_vs, +pcs.vsWins || 0);
+    return st;
+  },
+  bump(id, delta = 1) {
+    const def = this.getDefs().find(d => d.id === id);
+    if (!def) return null;
+    const st = this.getState();
+    const prev = st[id] || 0;
+    st[id] = prev + Math.max(0, Math.min(1000, +delta || 0));
+    try { localStorage.setItem(CHALLENGE_KEY, JSON.stringify(st)); } catch (_) {}
+    let unlocked = null;
+    if (prev < def.target && st[id] >= def.target) {
+      unlocked = def;
+      if (!this.getActiveBadge()) this.setActiveBadge(def.badge, true);
+      if (typeof NET !== 'undefined' && NET.showGlobalToast) NET.showGlobalToast(`🏅 Défi réussi : ${def.title} ! Badge "${def.badge}" débloqué !`, 'ok');
+    }
+    if (window.ARCADE_HUB && window.ARCADE_HUB.refreshChallengesUI) window.ARCADE_HUB.refreshChallengesUI();
+    return { value: st[id], target: def.target, unlocked: !!unlocked };
+  },
+  getActiveBadge() {
+    try { return String(localStorage.getItem(BADGE_KEY) || '').slice(0, 24); } catch (_) { return ''; }
+  },
+  setActiveBadge(badge, silent = false) {
+    const val = String(badge || '').slice(0, 24);
+    try { localStorage.setItem(BADGE_KEY, val); } catch (_) {}
+    const act = ACCOUNTS.getActive();
+    if (act) {
+      act.badge = val;
+      act.updatedAt = Date.now();
+      ACCOUNTS.saveDB(true);
+      if (ACCOUNTS.getCloudUrl()) ACCOUNTS.syncCloud(true);
+    }
+    ACCOUNTS.publishPresence(true);
+    if (!silent && window.ARCADE_HUB && window.ARCADE_HUB.refreshAll) window.ARCADE_HUB.refreshAll();
+  }
+};
+
 window.ACCOUNTS = ACCOUNTS;
+window.CHALLENGES = CHALLENGES;
 window.PROFILE_AUTO_SYNC = PROFILE_AUTO_SYNC;
 window.getRankInfo = getRankInfo;
 window.CS_RANKS = CS_RANKS;

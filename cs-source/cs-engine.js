@@ -11118,14 +11118,7 @@ Object.assign(NET, {
     }
     if (ev.type === 'MATCH_INIT') {
       if (window.ACTIVE_GAME !== 'cs') {
-        if (window.FG_BRIDGE && window.FG_BRIDGE.FG) window.FG_BRIDGE.FG.leave();
-        if (window.TT_BRIDGE && window.TT_BRIDGE.TURBO_TACOT) window.TT_BRIDGE.TURBO_TACOT.leave();
-        if (window.BP_BRIDGE && window.BP_BRIDGE.BOUEE_PROUT) window.BP_BRIDGE.BOUEE_PROUT.leave();
-        if (window.RB_BRIDGE && window.RB_BRIDGE.ROULE_BOULE) window.RB_BRIDGE.ROULE_BOULE.leave();
-        if (window.GM_BRIDGE && window.GM_BRIDGE.GUIMAUVES) window.GM_BRIDGE.GUIMAUVES.leave();
-        if (window.PC_BRIDGE && window.PC_BRIDGE.PANIQUE_CUISINE) window.PC_BRIDGE.PANIQUE_CUISINE.leave();
-        if (window.KR_BRIDGE && window.KR_BRIDGE.KOFI_RYTHMIQUE) window.KR_BRIDGE.KOFI_RYTHMIQUE.leave();
-        if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.leave();
+        if (window.ARCADE_HUB && window.ARCADE_HUB.leaveAllGames) window.ARCADE_HUB.leaveAllGames(true);
         const gh = document.getElementById('gameHub'); if (gh) gh.classList.remove('open');
         window.ACTIVE_GAME = 'cs';
       }

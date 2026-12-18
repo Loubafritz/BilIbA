@@ -566,27 +566,6 @@ const NET = {
     const hs = document.getElementById('hubPartyStatus');
     if (hs) { hs.textContent = msg; hs.className = isHostLeft ? 'hub-status-msg err' : 'hub-status-msg'; }
     if (NET.hooks.onSystemMessage) NET.hooks.onSystemMessage(msg, null);
-    if (window.FG_BRIDGE && window.FG_BRIDGE.onPeerLeft) {
-      window.FG_BRIDGE.onPeerLeft(null, cleanName, reason, msg);
-    }
-    if (window.TT_BRIDGE && window.TT_BRIDGE.onPeerLeft) {
-      window.TT_BRIDGE.onPeerLeft(null, cleanName, reason, msg);
-    }
-    if (window.BP_BRIDGE && window.BP_BRIDGE.onPeerLeft) {
-      window.BP_BRIDGE.onPeerLeft(null, cleanName, reason, msg);
-    }
-    if (window.RB_BRIDGE && window.RB_BRIDGE.onPeerLeft) {
-      window.RB_BRIDGE.onPeerLeft(null, cleanName, reason, msg);
-    }
-    if (window.GM_BRIDGE && window.GM_BRIDGE.onPeerLeft) {
-      window.GM_BRIDGE.onPeerLeft(null, cleanName, reason, msg);
-    }
-    if (window.PC_BRIDGE && window.PC_BRIDGE.onPeerLeft) {
-      window.PC_BRIDGE.onPeerLeft(null, cleanName, reason, msg);
-    }
-    if (window.KR_BRIDGE && window.KR_BRIDGE.onPeerLeft) {
-      window.KR_BRIDGE.onPeerLeft(null, cleanName, reason, msg);
-    }
     if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onPeerLeft(null, cleanName, reason, msg);
   },
 
@@ -1236,13 +1215,6 @@ const NET = {
     if (wasConnected) {
       const msg = reason === 'kicked' ? `👢 ${pName} a été expulsé du salon.` : `🚪 ${pName} a quitté la partie !`;
       this.broadcastEvent({ type: 'PEER_LEFT', cid, name: pName, reason });
-      if (window.FG_BRIDGE && window.FG_BRIDGE.onPeerLeft) window.FG_BRIDGE.onPeerLeft(cid, pName, reason, msg);
-      if (window.TT_BRIDGE && window.TT_BRIDGE.onPeerLeft) window.TT_BRIDGE.onPeerLeft(cid, pName, reason, msg);
-      if (window.BP_BRIDGE && window.BP_BRIDGE.onPeerLeft) window.BP_BRIDGE.onPeerLeft(cid, pName, reason, msg);
-      if (window.RB_BRIDGE && window.RB_BRIDGE.onPeerLeft) window.RB_BRIDGE.onPeerLeft(cid, pName, reason, msg);
-      if (window.GM_BRIDGE && window.GM_BRIDGE.onPeerLeft) window.GM_BRIDGE.onPeerLeft(cid, pName, reason, msg);
-      if (window.PC_BRIDGE && window.PC_BRIDGE.onPeerLeft) window.PC_BRIDGE.onPeerLeft(cid, pName, reason, msg);
-      if (window.KR_BRIDGE && window.KR_BRIDGE.onPeerLeft) window.KR_BRIDGE.onPeerLeft(cid, pName, reason, msg);
       if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onPeerLeft(cid, pName, reason, msg);
       showGlobalNetToast(msg, 'warn');
       try { appendLobbyChat('Système', msg); } catch (_) {}
@@ -1674,35 +1646,7 @@ const NET = {
   onHostStateMsg(peer, raw) {
     this.stats['stateIn']++;
     let d; try { d = JSON.parse(raw); } catch (_) { return; }
-    if (d && d._fg) {
-      if (window.FG_BRIDGE && window.FG_BRIDGE.onHostInput) window.FG_BRIDGE.onHostInput(peer.cid, d);
-      return;
-    }
-    if (d && d._tt) {
-      if (window.TT_BRIDGE && window.TT_BRIDGE.onHostInput) window.TT_BRIDGE.onHostInput(peer.cid, d);
-      return;
-    }
-    if (d && d._bp) {
-      if (window.BP_BRIDGE && window.BP_BRIDGE.onHostInput) window.BP_BRIDGE.onHostInput(peer.cid, d);
-      return;
-    }
-    if (d && d._rb) {
-      if (window.RB_BRIDGE && window.RB_BRIDGE.onHostInput) window.RB_BRIDGE.onHostInput(peer.cid, d);
-      return;
-    }
-    if (d && d._gm) {
-      if (window.GM_BRIDGE && window.GM_BRIDGE.onHostInput) window.GM_BRIDGE.onHostInput(peer.cid, d);
-      return;
-    }
-    if (d && d._pc) {
-      if (window.PC_BRIDGE && window.PC_BRIDGE.onHostInput) window.PC_BRIDGE.onHostInput(peer.cid, d);
-      return;
-    }
-    if (d && d._kr) {
-      if (window.KR_BRIDGE && window.KR_BRIDGE.onHostInput) window.KR_BRIDGE.onHostInput(peer.cid, d);
-      return;
-    }
-    if (d && d._bg) { // jeux plugins games/<id>/
+    if (d && d._bg) { // canal générique : TOUS les jeux (games/<id>/, Fall Guys…)
       if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onHostInput(peer.cid, d);
       return;
     }
@@ -1716,34 +1660,6 @@ const NET = {
     if (ev.type === 'LEAVE') {
       if (ev.name) peer.name = String(ev.name).slice(0, 16);
       this.handlePeerDisconnected(peer, 'left');
-      return;
-    }
-    if (ev.type === 'FG_EVENT') {
-      if (window.FG_BRIDGE && window.FG_BRIDGE.onHostEvent) window.FG_BRIDGE.onHostEvent(peer.cid, ev);
-      return;
-    }
-    if (ev.type === 'TT_EVENT') {
-      if (window.TT_BRIDGE && window.TT_BRIDGE.onHostEvent) window.TT_BRIDGE.onHostEvent(peer.cid, ev);
-      return;
-    }
-    if (ev.type === 'BP_EVENT') {
-      if (window.BP_BRIDGE && window.BP_BRIDGE.onHostEvent) window.BP_BRIDGE.onHostEvent(peer.cid, ev);
-      return;
-    }
-    if (ev.type === 'RB_EVENT') {
-      if (window.RB_BRIDGE && window.RB_BRIDGE.onHostEvent) window.RB_BRIDGE.onHostEvent(peer.cid, ev);
-      return;
-    }
-    if (ev.type === 'GM_EVENT') {
-      if (window.GM_BRIDGE && window.GM_BRIDGE.onHostEvent) window.GM_BRIDGE.onHostEvent(peer.cid, ev);
-      return;
-    }
-    if (ev.type === 'PC_EVENT') {
-      if (window.PC_BRIDGE && window.PC_BRIDGE.onHostEvent) window.PC_BRIDGE.onHostEvent(peer.cid, ev);
-      return;
-    }
-    if (ev.type === 'KR_EVENT') {
-      if (window.KR_BRIDGE && window.KR_BRIDGE.onHostEvent) window.KR_BRIDGE.onHostEvent(peer.cid, ev);
       return;
     }
     if (ev.type === 'BG_EVENT') {
@@ -1869,34 +1785,6 @@ const NET = {
       if (window.ARCADE_HUB && window.ARCADE_HUB.onHostReturnedHub) window.ARCADE_HUB.onHostReturnedHub();
       return;
     }
-    if (ev.type === 'FG_EVENT') {
-      if (window.FG_BRIDGE && window.FG_BRIDGE.onClientEvent) window.FG_BRIDGE.onClientEvent(ev);
-      return;
-    }
-    if (ev.type === 'TT_EVENT') {
-      if (window.TT_BRIDGE && window.TT_BRIDGE.onClientEvent) window.TT_BRIDGE.onClientEvent(ev);
-      return;
-    }
-    if (ev.type === 'BP_EVENT') {
-      if (window.BP_BRIDGE && window.BP_BRIDGE.onClientEvent) window.BP_BRIDGE.onClientEvent(ev);
-      return;
-    }
-    if (ev.type === 'RB_EVENT') {
-      if (window.RB_BRIDGE && window.RB_BRIDGE.onClientEvent) window.RB_BRIDGE.onClientEvent(ev);
-      return;
-    }
-    if (ev.type === 'GM_EVENT') {
-      if (window.GM_BRIDGE && window.GM_BRIDGE.onClientEvent) window.GM_BRIDGE.onClientEvent(ev);
-      return;
-    }
-    if (ev.type === 'PC_EVENT') {
-      if (window.PC_BRIDGE && window.PC_BRIDGE.onClientEvent) window.PC_BRIDGE.onClientEvent(ev);
-      return;
-    }
-    if (ev.type === 'KR_EVENT') {
-      if (window.KR_BRIDGE && window.KR_BRIDGE.onClientEvent) window.KR_BRIDGE.onClientEvent(ev);
-      return;
-    }
     if (ev.type === 'BG_EVENT') {
       if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onClientEvent(ev);
       return;
@@ -1963,34 +1851,6 @@ const NET = {
   onClientStateMsg(raw) {
     this.stats['stateIn']++;
     let s; try { s = JSON.parse(raw); } catch (_) { return; }
-    if (s && s._fg) {
-      if (window.FG_BRIDGE && window.FG_BRIDGE.onClientState) window.FG_BRIDGE.onClientState(s);
-      return;
-    }
-    if (s && s._tt) {
-      if (window.TT_BRIDGE && window.TT_BRIDGE.onClientState) window.TT_BRIDGE.onClientState(s);
-      return;
-    }
-    if (s && s._bp) {
-      if (window.BP_BRIDGE && window.BP_BRIDGE.onClientState) window.BP_BRIDGE.onClientState(s);
-      return;
-    }
-    if (s && s._rb) {
-      if (window.RB_BRIDGE && window.RB_BRIDGE.onClientState) window.RB_BRIDGE.onClientState(s);
-      return;
-    }
-    if (s && s._gm) {
-      if (window.GM_BRIDGE && window.GM_BRIDGE.onClientState) window.GM_BRIDGE.onClientState(s);
-      return;
-    }
-    if (s && s._pc) {
-      if (window.PC_BRIDGE && window.PC_BRIDGE.onClientState) window.PC_BRIDGE.onClientState(s);
-      return;
-    }
-    if (s && s._kr) {
-      if (window.KR_BRIDGE && window.KR_BRIDGE.onClientState) window.KR_BRIDGE.onClientState(s);
-      return;
-    }
     if (s && s._bg) {
       if (window.BILIBA_PLUGINS) window.BILIBA_PLUGINS.onClientState(s);
       return;

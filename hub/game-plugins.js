@@ -16,12 +16,18 @@
 
    Protocole iframe (le SDK games/_sdk/biliba-game.js l'emballe) :
      jeu → hub : BG_READY, BG_RETURN_HUB, BG_STATE{state}, BG_INPUT{input},
-                 BG_EVENT{ev}, BG_RESULT{score, label?, higherIsBetter?}
+                 BG_EVENT{ev, to?}, BG_RESULT{score, label?, higherIsBetter?},
+                 BG_CHALLENGE{id, n}, BG_RECORD{board, value, label?, higherIsBetter?},
+                 BG_SYNC_RECORDS, BG_PROGRESS{crown}, BG_TOAST{msg, kind},
+                 BG_SET_SKIN{skin}, BG_REFRESH
      hub → jeu : BG_PARTY_STATE{party}, BG_HOST_INPUT{cid,input},
                  BG_HOST_EVENT{cid,ev}, BG_CLIENT_STATE{state},
-                 BG_CLIENT_EVENT{ev}, BG_PEER_LEFT{cid,name,reason,msg}
-   Réseau (Salon Biliba) : état/entrée emballés {_bg:id, d:...},
-   événements {type:'BG_EVENT', gid:id, ev:...}.
+                 BG_CLIENT_EVENT{ev}, BG_PEER_LEFT{cid,name,reason,msg},
+                 BG_RECORDS{records}
+   Réseau (Salon Biliba) — LE canal unique de tous les jeux (v29) :
+   état/entrée emballés {_bg:id, d:...}, événements {type:'BG_EVENT', gid:id, ev:...},
+   lancement synchronisé HUB_LAUNCH {game:'plugin:<id>'}.
+   game.json peut aussi déclarer "challenges" (défis du jeu) et "adminOnly".
    ========================================================================= */
 (() => {
   'use strict';
@@ -33,8 +39,11 @@
   const RESERVED = ['cs', 'rb', 'tt', 'bp', 'bl', 'gm', 'pc', 'kr', 'fg', 'hub'];
 
   const manifests = new Map();
-  let active = null;     // { id, frame, root }
+  let active = null;     // { id, frame, root, ready, queue }
   let enterSeq = 0;
+  // (v29, transitoire) jeux encore pilotés par le hub : leur pont reçoit le canal générique.
+  const LEGACY = { 'fall-guys': 'FG_BRIDGE', 'turbo-tacot': 'TT_BRIDGE', 'bouee-prout': 'BP_BRIDGE', 'roule-boule': 'RB_BRIDGE', 'guimauves': 'GM_BRIDGE', 'panique-cuisine': 'PC_BRIDGE', 'kofi-rythmique': 'KR_BRIDGE' };
+  const legacy = gid => (LEGACY[gid] && window[LEGACY[gid]]) || null;
 
   const repoInfo = () => {
     const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
@@ -44,7 +53,8 @@
   };
   const readJSON = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (_) { return def; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
-  const party = () => (window.CS_BRIDGE && window.CS_BRIDGE.getPartyState) ? window.CS_BRIDGE.getPartyState() : null;
+  const CORE = () => window.BILIBA_CORE || window.CS_BRIDGE;
+  const party = () => (CORE() && CORE().getPartyState) ? CORE().getPartyState() : null;
   const toast = (m, k) => { if (window.CS_BRIDGE && window.CS_BRIDGE.showToast) window.CS_BRIDGE.showToast(m, k || 'ok'); };
 
   /* ---------- Découverte ---------- */
@@ -125,9 +135,11 @@
         genre: String(m.genre || 'Jeu').slice(0, 24), desc: String(m.desc || '').slice(0, 160),
         categories: Array.isArray(m.categories) ? m.categories.filter(c => ['p2p', 'fun', 'fps'].includes(c)) : ['fun'],
         players: String(m.players || '1').slice(0, 12), accent: hex(m.accent, '#5B6CE2'), accentSoft: hex(m.accentSoft, '#EEF0FF'),
-        launchUrl: '', isDirect: false, isP2P: !!m.multiplayer, adminOnly: false,
+        launchUrl: '', isDirect: false, isP2P: !!m.multiplayer, adminOnly: m.adminOnly === true,
+        order: isFinite(+m.order) ? +m.order : 100,
         artSvg: await artFor(m)
       };
+      if (Array.isArray(m.challenges) && window.CHALLENGES) window.CHALLENGES.register(m.challenges, id);
       if (entry.isP2P && !entry.categories.includes('p2p')) entry.categories.push('p2p');
       if (window.HUB_AP && window.HUB_AP.registerGame) window.HUB_AP.registerGame(entry);
     }
@@ -174,7 +186,7 @@
     root.innerHTML = '';
     root.appendChild(iframe);
     root.style.display = 'block';
-    active = { id, frame: iframe, root };
+    active = { id, frame: iframe, root, ready: false, queue: [] };
   }
 
   function launch(id, fromHostSignal) {
@@ -189,6 +201,10 @@
       return;
     }
     const m = manifests.get(id);
+    if (m && m.adminOnly === true && !(CORE() && CORE().isSessionAdmin && CORE().isSessionAdmin())) {
+      toast('🔒 ' + m.name + ' est réservé aux administrateurs.', 'err');
+      return;
+    }
     if (!fromHostSignal && p && p.role === 'HOST') {
       if (m && !m.multiplayer) { toast('🎮 ' + m.name + ' se joue en solo : tes amis restent dans le salon.', 'ok'); }
       else window.CS_BRIDGE.broadcastHubEvent({ type: 'HUB_LAUNCH', game: 'plugin:' + id });
@@ -205,35 +221,62 @@
 
   /* ---------- Pont réseau ---------- */
   const post = msg => { if (active && active.frame && active.frame.contentWindow) { try { active.frame.contentWindow.postMessage(msg, '*'); } catch (_) {} } };
+  // Événements reçus pendant le chargement du jeu : gardés puis livrés dès BG_READY (rien n'est perdu).
+  const postEv = msg => { if (!active) return; if (active.ready) post(msg); else if (active.queue.length < 200) active.queue.push(msg); };
   function partyPayload() {
-    if (typeof TURBO_TACOT !== 'undefined' && TURBO_TACOT.buildPartyPayload) return TURBO_TACOT.buildPartyPayload();
+    const C = CORE();
+    if (C && C.getGamePartyPayload) return C.getGamePartyPayload();
     const p = party() || { role: 'SOLO', players: [] };
     return { role: p.role || 'SOLO', players: p.players || [] };
   }
   function pushPartyState() { if (active) post({ type: 'BG_PARTY_STATE', party: partyPayload(), gameId: active.id }); }
+  function pushRecords() {
+    if (!active || !active.frame) return;
+    const C = CORE();
+    const lb = (C && C.getLeaderboardData) ? C.getLeaderboardData() : null;
+    const rec = (lb && lb.records) || {};
+    const acc = window.ACCOUNTS && window.ACCOUNTS.globalRecords;
+    const plug = (acc && acc.plugins && acc.plugins[active.id]) || {};
+    post({ type: 'BG_RECORDS', records: rec, plugin: plug, gameId: active.id });
+  }
   const mine = gid => active && gid === active.id;
 
   window.addEventListener('message', e => {
     const d = e && e.data;
     if (!active || !active.frame || e.source !== active.frame.contentWindow) return;
     if (!d || typeof d !== 'object' || typeof d.type !== 'string' || !d.type.startsWith('BG_')) return;
-    const id = active.id, B = window.CS_BRIDGE;
-    if (d.type === 'BG_READY') pushPartyState();
+    const id = active.id;
+    const C = CORE();
+    if (d.type === 'BG_READY') {
+      active.ready = true;
+      pushPartyState(); pushRecords();
+      const q = active.queue.splice(0); for (const m of q) post(m);
+    }
     else if (d.type === 'BG_RETURN_HUB') { if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true); }
-    else if (d.type === 'BG_STATE' && d.state != null && B && B.broadcastPluginState) B.broadcastPluginState({ _bg: id, d: d.state });
-    else if (d.type === 'BG_INPUT' && d.input != null && B && B.sendPluginInputToHost) B.sendPluginInputToHost({ _bg: id, d: d.input });
-    else if (d.type === 'BG_EVENT' && d.ev != null && B) {
-      const p = party();
-      if (p && p.role === 'HOST') B.broadcastHubEvent({ type: 'BG_EVENT', gid: id, ev: d.ev });
-      else if (p && p.role === 'CLIENT') B.sendToHostEvent({ type: 'BG_EVENT', gid: id, ev: d.ev });
-    } else if (d.type === 'BG_RESULT' && typeof d.score === 'number' && isFinite(d.score)) {
+    else if (d.type === 'BG_STATE' && d.state != null && C && C.broadcastGameState) C.broadcastGameState(id, d.state);
+    else if (d.type === 'BG_INPUT' && d.input != null && C && C.sendGameInput) C.sendGameInput(id, d.input);
+    else if (d.type === 'BG_EVENT' && d.ev != null && C && C.sendGameEvent) C.sendGameEvent(id, d.ev, d.to ? { to: String(d.to) } : (d.exclude ? { exclude: String(d.exclude) } : {}));
+    else if (d.type === 'BG_RESULT' && typeof d.score === 'number' && isFinite(d.score)) {
       const all = readJSON(STATS_KEY, {});
       const s = all[id] || { plays: 0, best: null };
       const hi = d.higherIsBetter !== false;
       s.plays++;
       if (s.best == null || (hi ? d.score > s.best : d.score < s.best)) { s.best = d.score; s.label = String(d.label || '').slice(0, 40); }
       all[id] = s; writeJSON(STATS_KEY, all);
+      if (C && C.submitPluginRecord && d.cloud !== false) C.submitPluginRecord(id, 'best', d.score, { higherIsBetter: hi, label: d.label });
+      if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats();
     }
+    else if (d.type === 'BG_CHALLENGE' && typeof d.id === 'string' && C && C.bumpChallenge) {
+      const defs = window.CHALLENGES ? window.CHALLENGES.getDefs() : [];
+      const cid = defs.some(x => x.id === d.id) ? d.id : (id + ':' + d.id);
+      C.bumpChallenge(cid, Math.max(0, Math.min(1000, Math.round(+d.n || 1))));
+    }
+    else if (d.type === 'BG_RECORD' && C && C.submitPluginRecord) C.submitPluginRecord(id, String(d.board || 'best'), +d.value, { higherIsBetter: d.higherIsBetter !== false, label: d.label });
+    else if (d.type === 'BG_SYNC_RECORDS' && C && C.syncGameRecords) { C.syncGameRecords(true); if (window.ARCADE_HUB) { window.ARCADE_HUB.refreshStats(); window.ARCADE_HUB.refreshLeaderboardUI(); } pushRecords(); }
+    else if (d.type === 'BG_PROGRESS' && C && C.addFgProgress) { C.addFgProgress(!!d.crown); if (d.crown && C.bumpChallenge) C.bumpChallenge('fg_crown', 1); if (window.ARCADE_HUB) { window.ARCADE_HUB.refreshStats(); window.ARCADE_HUB.refreshLeaderboardUI(); } }
+    else if (d.type === 'BG_TOAST' && d.msg) toast(String(d.msg).slice(0, 160), d.kind === 'err' ? 'err' : 'ok');
+    else if (d.type === 'BG_SET_SKIN' && C && C.setPreferredSkin) C.setPreferredSkin(d.skin);
+    else if (d.type === 'BG_REFRESH') { if (window.ARCADE_HUB) window.ARCADE_HUB.refreshStats(); if (window.HUB_AP && window.HUB_AP.renderAll) window.HUB_AP.renderAll(); }
   });
 
   window.BILIBA_PLUGINS = {
@@ -247,11 +290,16 @@
       if (!s || s.best == null) return '';
       return '🏆 Record : ' + Number(s.best).toLocaleString('fr-FR') + (s.label ? ' ' + s.label : '') + ' • ' + s.plays + ' partie' + (s.plays > 1 ? 's' : '');
     },
-    onHostInput(cid, w) { if (w && mine(w._bg)) post({ type: 'BG_HOST_INPUT', cid, input: w.d }); },
-    onHostEvent(cid, ev) { if (ev && mine(ev.gid)) post({ type: 'BG_HOST_EVENT', cid, ev: ev.ev }); },
-    onClientState(w) { if (w && mine(w._bg)) post({ type: 'BG_CLIENT_STATE', state: w.d }); },
-    onClientEvent(ev) { if (ev && mine(ev.gid)) post({ type: 'BG_CLIENT_EVENT', ev: ev.ev }); },
-    onPeerLeft(cid, name, reason, msg) { post({ type: 'BG_PEER_LEFT', cid, name, reason, msg }); },
+    onHostInput(cid, w) { if (!w) return; const L = legacy(w._bg); if (L) { L.onHostInput(cid, w.d); return; } if (mine(w._bg) && active.ready) post({ type: 'BG_HOST_INPUT', cid, input: w.d }); },
+    onHostEvent(cid, ev) { if (!ev) return; const L = legacy(ev.gid); if (L) { L.onHostEvent(cid, ev.ev); return; } if (mine(ev.gid)) postEv({ type: 'BG_HOST_EVENT', cid, ev: ev.ev }); },
+    onClientState(w) { if (!w) return; const L = legacy(w._bg); if (L) { L.onClientState(w.d); return; } if (mine(w._bg) && active.ready) post({ type: 'BG_CLIENT_STATE', state: w.d }); },
+    onClientEvent(ev) { if (!ev) return; const L = legacy(ev.gid); if (L) { L.onClientEvent(ev.ev); return; } if (mine(ev.gid)) postEv({ type: 'BG_CLIENT_EVENT', ev: ev.ev }); },
+    onPeerLeft(cid, name, reason, msg) {
+      for (const gid of Object.keys(LEGACY)) { const L = legacy(gid); if (L && L.onPeerLeft) { try { L.onPeerLeft(cid, name, reason, msg); } catch (_) {} } }
+      postEv({ type: 'BG_PEER_LEFT', cid, name, reason, msg });
+    },
+    pushRecords,
+    activeId: () => active ? active.id : null,
     discover,
     _manifests: manifests
   };

@@ -168,16 +168,7 @@ const BILIBA_CORE = {
     const el = document.getElementById('profAutoStatus');
     return el ? el.textContent : '';
   },
-  recordFgProgress(isCrown) {
-    const act = ACCOUNTS.getActive();
-    if (!act) return;
-    act.fgQuals = (act.fgQuals || 0) + 1;
-    if (isCrown) act.fgCrowns = (act.fgCrowns || 0) + 1;
-    act.updatedAt = Date.now();
-    ACCOUNTS.saveDB(true);
-    ACCOUNTS.renderAll();
-    if (ACCOUNTS.getCloudUrl()) ACCOUNTS.syncCloud(true);
-  },
+  recordFgProgress(isCrown) { ACCOUNTS.addFgProgress(!!isCrown); },
   syncGameRecords(pushGlobal = true) {
     if (typeof ACCOUNTS !== 'undefined' && ACCOUNTS.syncLocalGameRecordsToAccount) {
       ACCOUNTS.syncLocalGameRecordsToAccount(pushGlobal);
@@ -283,7 +274,7 @@ const BILIBA_CORE = {
       }
     } else if (NET.role === 'CLIENT') {
       players = (NET.clientLobbyPlayers || []).map((pl, idx) => ({
-        cid: pl.isHost ? 'HOST' : `p_${idx}`, name: pl.name, isHost: !!pl.isHost, connected: true,
+        cid: pl.cid || (pl.isHost ? 'HOST' : `p_${idx}`), name: pl.name, isHost: !!pl.isHost, connected: true,
         rttMs: pl.isHost ? NET.rttMs : 0,
         rank: pl.elo ? getRankInfo(pl.elo) : null, elo: pl.elo || null
       }));
@@ -302,6 +293,36 @@ const BILIBA_CORE = {
       players
     };
   },
+  // (v29) Salon vu par un jeu : vrais identifiants (cid) des joueurs + infos du compte.
+  getGamePartyPayload() {
+    const p = this.getPartyState();
+    const myNick = this.getNick();
+    const fmt = (nm) => { const isAdm = this.isAdminName && this.isAdminName(nm); return (isAdm && !/louis|👑/i.test(nm)) ? ('👑 ' + nm) : nm; };
+    const account = this.getPlayerInfo();
+    if (!p || p.role === 'SOLO') return { role: 'SOLO', roomCode: '', myCid: 'HOST', myNick, account, players: [{ cid: 'HOST', name: myNick, isHost: true }] };
+    return {
+      role: p.role,
+      roomCode: p.roomCode || '',
+      myCid: p.role === 'HOST' ? 'HOST' : (p.clientCid || ''),
+      myNick,
+      account,
+      players: (p.players || []).map(pl => ({ cid: pl.cid || (pl.isHost ? 'HOST' : ''), name: fmt(pl.name || 'Joueur'), isHost: !!pl.isHost }))
+    };
+  },
+  // (v29) Infos du joueur pour les jeux : pseudo, compte, rang, badge, skin préféré.
+  getPlayerInfo() {
+    const act = ACCOUNTS.getActive();
+    let skin = 'kofi';
+    try { skin = localStorage.getItem('biliba_skin_v1') || 'kofi'; } catch (_) {}
+    if (!act) return { name: this.getNick(), isGuest: true, isAdmin: false, elo: null, rank: null, badge: (window.CHALLENGES && CHALLENGES.getActiveBadge()) || '', skin };
+    const r = getRankInfo(act.elo || 920);
+    return { name: act.name, key: act.key, isGuest: false, isAdmin: ACCOUNTS.isAdmin(act), elo: Math.round(act.elo || 920), rank: { tag: r.tag, name: r.name }, badge: String(act.badge || '').slice(0, 24), skin };
+  },
+  setPreferredSkin(skin) { try { localStorage.setItem('biliba_skin_v1', String(skin || '').slice(0, 24)); } catch (_) {} },
+  // (v29) Défis, records & progression pour les jeux (SDK : BILIBA.challenge / submitRecord)
+  bumpChallenge(id, n = 1) { return window.CHALLENGES ? window.CHALLENGES.bump(String(id), n) : null; },
+  submitPluginRecord(gid, board, value, opts) { return ACCOUNTS.submitPluginRecord(gid, board, value, opts || {}); },
+  addFgProgress(isCrown) { ACCOUNTS.addFgProgress(!!isCrown); },
   createPartyRoom(isPublic = true) {
     NET.roomPass = '';
     NET.hostCreateShortRoom(!!isPublic);
@@ -383,47 +404,17 @@ const BILIBA_CORE = {
   sendToPeerEvent(cid, ev) {
     if (NET.role === 'HOST') NET.sendEventTo(cid, ev);
   },
-  broadcastFgState(obj) {
-    if (NET.role === 'HOST') NET.broadcastState(obj);
-  },
-  sendFgInputToHost(obj) {
-    if (NET.role === 'CLIENT') NET.sendState(obj);
-  },
-  broadcastTtState(obj) {
-    if (NET.role === 'HOST') NET.broadcastState(obj);
-  },
-  sendTtInputToHost(obj) {
-    if (NET.role === 'CLIENT') NET.sendState(obj);
-  },
-  broadcastBpState(obj) {
-    if (NET.role === 'HOST') NET.broadcastState(obj);
-  },
-  sendBpInputToHost(obj) {
-    if (NET.role === 'CLIENT') NET.sendState(obj);
-  },
-  broadcastRbState(obj) {
-    if (NET.role === 'HOST') NET.broadcastState(obj);
-  },
-  sendRbInputToHost(obj) {
-    if (NET.role === 'CLIENT') NET.sendState(obj);
-  },
-  broadcastGmState(obj) {
-    if (NET.role === 'HOST') NET.broadcastState(obj);
-  },
-  sendGmInputToHost(obj) {
-    if (NET.role === 'CLIENT') NET.sendState(obj);
-  },
-  broadcastPcState(obj) {
-    if (NET.role === 'HOST') NET.broadcastState(obj);
-  },
-  sendPcInputToHost(obj) {
-    if (NET.role === 'CLIENT') NET.sendState(obj);
-  },
-  broadcastKrState(obj) {
-    if (NET.role === 'HOST') NET.broadcastState(obj);
-  },
-  sendKrInputToHost(obj) {
-    if (NET.role === 'CLIENT') NET.sendState(obj);
+  /* ---- (v29) UN SEUL CANAL RÉSEAU pour tous les jeux (celui des plugins) ----
+     états / entrées : { _bg: <id du jeu>, d: <données> }
+     événements      : { type: 'BG_EVENT', gid: <id du jeu>, ev: <données> }
+     Les anciens noms (broadcastTtState, sendPcInputToHost…) restent en alias. */
+  broadcastGameState(gid, d) { if (NET.role === 'HOST') NET.broadcastState({ _bg: String(gid), d }); },
+  sendGameInput(gid, d) { if (NET.role === 'CLIENT') NET.sendState({ _bg: String(gid), d }); },
+  // opt : { to: cid } (hôte → un seul joueur) ou { exclude: cid } (hôte → tous sauf un)
+  sendGameEvent(gid, ev, opt = {}) {
+    const msg = { type: 'BG_EVENT', gid: String(gid), ev };
+    if (NET.role === 'HOST') { if (opt && opt.to) NET.sendEventTo(opt.to, msg); else NET.broadcastEvent(msg, (opt && opt.exclude) || null); }
+    else if (NET.role === 'CLIENT') NET.sendEvent(msg);
   },
   // Jeux plugins games/<id>/ (voir hub/game-plugins.js)
   broadcastPluginState(obj) {
@@ -461,6 +452,14 @@ const BILIBA_CORE = {
     if (typeof NET !== 'undefined' && NET.showGlobalToast) NET.showGlobalToast(msg, kind);
   }
 };
+
+// Anciens noms de transport (avant v29), gardés en alias : ils passent par le canal générique.
+const LEGACY_GID = { Fg: 'fall-guys', Tt: 'turbo-tacot', Bp: 'bouee-prout', Rb: 'roule-boule', Gm: 'guimauves', Pc: 'panique-cuisine', Kr: 'kofi-rythmique' };
+for (const [k, gid] of Object.entries(LEGACY_GID)) {
+  BILIBA_CORE['broadcast' + k + 'State'] = function (obj) { this.broadcastGameState(gid, obj); };
+  BILIBA_CORE['send' + k + 'InputToHost'] = function (obj) { this.sendGameInput(gid, obj); };
+}
+BILIBA_CORE.LEGACY_GID = LEGACY_GID;
 
 BILIBA_CORE._gameHooks = {};
 BILIBA_CORE.registerGameHooks = function (gameId, hooks) { this._gameHooks[gameId] = hooks || {}; };
