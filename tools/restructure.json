@@ -1,3 +1,39 @@
 {
-  "_doc": "Restructuration déclarée pour UNE PR (lue par tools/biliba-check.js). allowShrink : fichiers du cœur qui rétrécissent parce que du code a été DÉPLACÉ. movedMarkers : marqueurs protégés qui ont changé de fichier (toujours vérifiés, dans le nouveau fichier) ; une cible qui finit par « / » = le jeu est devenu un plugin games/<id>/ (son game.json doit exister). versionReset : nouvelle numérotation. Vide ce fichier ({}) une fois la PR fusionnée. movedFiles : fichiers déplacés tels quels (ancien chemin → nouveau)."
+  "_doc": "Restructuration déclarée pour UNE PR (lue par tools/biliba-check.js). allowShrink : fichiers du cœur qui rétrécissent parce que du code a été DÉPLACÉ. movedMarkers : marqueurs protégés qui ont changé de fichier (toujours vérifiés, dans le nouveau fichier) ; une cible qui finit par « / » = le jeu est devenu un plugin games/<id>/ (son game.json doit exister). versionReset : nouvelle numérotation. Vide ce fichier ({}) une fois la PR fusionnée. movedFiles : fichiers déplacés tels quels (ancien chemin → nouveau).",
+  "movedFiles": {
+    "roule-boule/hub.html": "games/roule-boule/index.html",
+    "roule-boule/index.html": "games/roule-boule/index.html",
+    "guimauves/hub.html": "games/guimauves/index.html",
+    "guimauves/index.html": "games/guimauves/index.html",
+    "turbo-tacot/index.html": "games/turbo-tacot/index.html",
+    "bouee-prout/index.html": "games/bouee-prout/index.html",
+    "panique-cuisine/index.html": "games/panique-cuisine/index.html",
+    "kofi-rythmique/index.html": "games/kofi-rythmique/index.html",
+    "breachline/README.md": "games/breachline/README.md",
+    "breachline/index.html": "games/breachline/index.html",
+    "breachline/js/audio.js": "games/breachline/js/audio.js",
+    "breachline/js/bots.js": "games/breachline/js/bots.js",
+    "breachline/js/combat.js": "games/breachline/js/combat.js",
+    "breachline/js/data.js": "games/breachline/js/data.js",
+    "breachline/js/fx.js": "games/breachline/js/fx.js",
+    "breachline/js/game.js": "games/breachline/js/game.js",
+    "breachline/js/main.js": "games/breachline/js/main.js",
+    "breachline/js/models.js": "games/breachline/js/models.js",
+    "breachline/js/net.js": "games/breachline/js/net.js",
+    "breachline/js/player.js": "games/breachline/js/player.js",
+    "breachline/js/store.js": "games/breachline/js/store.js",
+    "breachline/js/textures.js": "games/breachline/js/textures.js",
+    "breachline/js/ui.js": "games/breachline/js/ui.js",
+    "breachline/js/world.js": "games/breachline/js/world.js",
+    "breachline/server/.gitignore": "games/breachline/server/.gitignore",
+    "breachline/server/package.json": "games/breachline/server/package.json",
+    "breachline/server/server.js": "games/breachline/server/server.js",
+    "breachline/style.css": "games/breachline/style.css",
+    "breachline/vendor/three.min.js": "games/breachline/vendor/three.min.js"
+  },
+  "movedMarkers": {
+    "hub/hub-controller.js": {
+      "\"id\":\"bl\"": "games/breachline/"
+    }
+  }
 }

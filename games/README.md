@@ -38,6 +38,7 @@ leur jeu en même temps sans jamais se marcher dessus.
    - `multiplayer: false` → le jeu se lance en solo même quand on est en salon.
    - `order` (facultatif) : place dans le menu (CS 5, Roulé-Boulé 10… ; défaut 100).
    - `adminOnly: true` (facultatif) : jeu réservé aux administrateurs (ex. `fall-guys`).
+   - `direct: true` (facultatif) : jeu autonome qui a son propre réseau ; le menu ouvre simplement sa page au lieu de le charger dans le salon (ex. `breachline`).
    - `challenges` (facultatif) : défis du jour propres au jeu,
      `[{ "id": "5_etoiles", "title": "⭐ 5 étoiles", "desc": "…", "target": 5, "badge": "⭐ Étoilé" }]`
      (l'id devient `mon-jeu:5_etoiles` ; le jeu le fait avancer avec `BILIBA.challenge('5_etoiles', 1)`).

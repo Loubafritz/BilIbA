@@ -1,8 +1,8 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.0`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.1`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.0` (*Grande réorganisation : salon multi et comptes indépendants, tous les jeux dans games/*).
+- **Version actuelle** : `v1.1` (*Tous les jeux dans games/*).
 - **Site** : `https://loubafritz.github.io/biliba-game/`
 - **Dépôt GitHub** : `Loubafritz/biliba-game`
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
@@ -14,7 +14,7 @@
   - **Panique en Cuisine** (`games/panique-cuisine/`) — cuisine en coop ou en Versus 2v2.
   - **Kofi Rythmique** (`games/kofi-rythmique/`) — jeu de rythme.
   - **Fall Guys 3D (ancien)** (`games/fall-guys/`) — **réservé aux administrateurs** (`"adminOnly": true`).
-  - **Breachline** — lien direct (`./breachline/`).
+  - **Breachline** (`games/breachline/`) — FPS autonome avec son propre réseau, ouvert comme une page (`"direct": true` dans son `game.json`).
 
 ---
 
@@ -38,7 +38,7 @@ games/<id>/             un jeu = un dossier (game.json, index.html, art.svg, ses
 - **Un seul canal réseau** pour tous les jeux : états / entrées `{ _bg: <id>, d }`, événements `{ type: 'BG_EVENT', gid: <id>, ev }`, lancement `HUB_LAUNCH 'plugin:<id>'`. Le salon (`core/net.js`) ne connaît aucun jeu.
 - **CS:Source** tourne dans son iframe comme les autres jeux ; `games/cs-source/cs-core-bridge.js` lui donne le salon et les comptes du hub (ses messages de jeu passent par le canal commun) et le cœur affiche son menu (salon, profil, classement) via `BILIBA_UI`.
 - **Jeux historiques** (Turbo Tacot, Bouée Prout, Roulé-Boulé, Guimauves, Panique, Kofi) : leur code n'a pas été réécrit ; `games/_sdk/biliba-legacy.js` traduit leur ancien protocole `XX_…` vers le SDK. Mêmes clés `localStorage`, mêmes records cloud (`records/tt`, `records/bp`, `records/pc`), mêmes défis.
-- **Anciennes adresses** (`turbo-tacot/`, `bouee-prout/`, `panique-cuisine/`, `kofi-rythmique/`, `guimauves/hub.html`, `roule-boule/hub.html`) : pages de redirection vers `games/<id>/`. Les copies autonomes `guimauves/index.html` et `roule-boule/index.html` sont conservées.
+- **Aucun jeu à la racine** : tous les jeux, Breachline compris, sont dans `games/<id>/`. Chaque `games/<id>/index.html` s'ouvre aussi seul (mode SOLO).
 - **Base Firebase partagée** avec l'ancien site : chaque salon public porte `site: 'biliba-game'` et chaque site n'affiche que les siens.
 
 ### SDK des jeux (`games/_sdk/biliba-game.js`) — résumé
@@ -182,7 +182,7 @@ Détails : [`games/README.md`](games/README.md).
 - **5 arènes** : Le toit, Le chantier (poutres mobiles), Le ferry (tangue), La banquise (glace glissante), La fête foraine (grande roue dont on peut prendre les nacelles, tambours qui montent et descendent), plus le mode Tournante.
 - **Ambiance** : musique procédurale (tempo qui accélère au coup de vent), micro-arrêt sur les gros coups, ralenti sur l'éjection finale, fil des éjections et K.-O., statistiques de fin de partie (manches, éjections, K.-O., coups), parties gagnées enregistrées par niveau, pause avec `Échap`.
 - **Commandes** : `ZQSD`/`WASD` ou Flèches (bouger), `Espace` (sauter), `F` ou Clic G (coup, coup de pied sauté en l'air), `G` ou Clic D maintenu (agripper ; + `Espace` pour soulever, relâcher pour lancer), `E` (narguer), `M` (musique), `Échap` (pause). Manette et joystick tactile pris en charge.
-- Fichier autonome : il ne modifie pas le Hub BilIbA (`index.html` racine) ni `version.json`. Accès direct : `https://loubafritz.github.io/biliba-game/guimauves/`.
+- Fichier autonome : il ne modifie pas le Hub BilIbA (`index.html` racine) ni `version.json`. Accès direct : `https://loubafritz.github.io/biliba-game/games/guimauves/`.
 
 ---
 
@@ -199,6 +199,11 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.1 (18/12/2026)
+- **Tous les jeux dans games/** : plus aucun dossier de jeu à la racine du dépôt.
+- **Breachline** déplacé dans `games/breachline/`, avec son `game.json` et sa vignette. Il reste un jeu autonome (son propre réseau), ouvert comme une page grâce à la nouvelle option `"direct": true` du `game.json`.
+- **Anciennes pages supprimées** : les redirections `turbo-tacot/`, `bouee-prout/`, `panique-cuisine/`, `kofi-rythmique/`, `guimauves/hub.html`, `roule-boule/hub.html` et les anciennes copies autonomes `guimauves/index.html` et `roule-boule/index.html` (les versions à jour sont `games/guimauves/` et `games/roule-boule/`, qui s'ouvrent aussi seules).
 
 ### v1.0 (18/12/2026)
 - **Grande réorganisation : salon multi et comptes indépendants, tous les jeux dans games/** — première version du nouveau dépôt `biliba-game` (suite de Biliba `v28.19`, toutes ses fonctionnalités sont conservées).

@@ -1550,9 +1550,10 @@ const _bindClick = (id, fn) => { const el = document.getElementById(id); if (el)
 const HUB_AP = (() => {
   const THEME_KEY = 'biliba_arcade_theme';
   const SEL_KEY = 'biliba_arcade_selected_v1';
-  const GAMES = [{"id":"bl","short":"Breachline","name":"Breachline","genre":"FPS","desc":"FPS rapide en 5v5 ou 2v2.","categories":["fps"],"players":"5v5","accent":"#5B6CE2","accentSoft":"#EAEFFF","launchUrl":"./breachline/","isDirect":true,"isP2P":false,"adminOnly":false,"artSvg":"<svg viewBox=\"0 0 280 160\" preserveAspectRatio=\"xMidYMid slice\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\">\n        <rect width=\"280\" height=\"160\" fill=\"#E8EEFF\"/>\n        <rect x=\"28\" y=\"24\" width=\"224\" height=\"112\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M28 80 H112 M168 80 H252 M140 24 V56 M140 104 V136\" stroke=\"#C7D2FE\" stroke-width=\"2.5\"/>\n        <rect x=\"52\" y=\"42\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <rect x=\"174\" y=\"94\" width=\"54\" height=\"24\" rx=\"4\" fill=\"#5B6CE2\" opacity=\"0.22\" stroke=\"#5B6CE2\" stroke-width=\"2\"/>\n        <g class=\"svg-bl-shield\"><polygon points=\"140,42 174,60 174,98 140,118 106,98 106,60\" fill=\"#5B6CE2\" stroke=\"#181A1F\" stroke-width=\"2.5\"/>\n        <path d=\"M128 80 L137 89 L155 70\" stroke=\"#FFFFFF\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><\/g>\n      <\/svg>","order":40}];
+  // Tous les jeux (Breachline compris) viennent de games/<id>/game.json, ajoutés par hub/game-plugins.js.
+  const GAMES = [];
   // (v1) Anciens identifiants de cartes → jeux plugins games/<id>/ (sélection mémorisée, anciens liens)
-  const OLD_IDS = { fg: 'plugin:fall-guys', fallguys: 'plugin:fall-guys', cs: 'plugin:cs-source', rb: 'plugin:roule-boule', tt: 'plugin:turbo-tacot', bp: 'plugin:bouee-prout', gm: 'plugin:guimauves', pc: 'plugin:panique-cuisine', kr: 'plugin:kofi-rythmique', rouleboule: 'plugin:roule-boule', turbotacot: 'plugin:turbo-tacot', boueeprout: 'plugin:bouee-prout', paniquecuisine: 'plugin:panique-cuisine', kofirythmique: 'plugin:kofi-rythmique' };
+  const OLD_IDS = { bl: 'plugin:breachline', breachline: 'plugin:breachline', fg: 'plugin:fall-guys', fallguys: 'plugin:fall-guys', cs: 'plugin:cs-source', rb: 'plugin:roule-boule', tt: 'plugin:turbo-tacot', bp: 'plugin:bouee-prout', gm: 'plugin:guimauves', pc: 'plugin:panique-cuisine', kr: 'plugin:kofi-rythmique', rouleboule: 'plugin:roule-boule', turbotacot: 'plugin:turbo-tacot', boueeprout: 'plugin:bouee-prout', paniquecuisine: 'plugin:panique-cuisine', kofirythmique: 'plugin:kofi-rythmique' };
 
   let curView = 'games';
   let curFilter = 'all';
@@ -1619,6 +1620,7 @@ const HUB_AP = (() => {
 
   function renderSpotlight() {
     const g = getGame(selectedId);
+    if (!g) return; // menu encore vide : les jeux de games/ arrivent dans un instant
     const p = getParty();
     const adm = isAdmin();
     const isClient = p.role === 'CLIENT';
@@ -2186,13 +2188,13 @@ document.getElementById('hubCloudClearBtn').onclick = () => {
   ARCADE_HUB.refreshAdminUI();
 };
 
-/* -------------------- GITHUB AUTO-UPDATE CHECKER (v1.0) -------------------- */
+/* -------------------- GITHUB AUTO-UPDATE CHECKER (v1.1) -------------------- */
 const HUB_UPDATER = (() => {
   const REPO = 'Loubafritz/biliba-game';
   // (v1) version.json du site lui-même : marche aussi quand le dépôt GitHub est privé.
   const SITE_MANIFEST_URL = 'version.json';
   const SITE_PLAY_URL = 'https://loubafritz.github.io/biliba-game/';
-  const LOCAL_VER = (window.CS_BRIDGE && window.CS_BRIDGE.version) ? window.CS_BRIDGE.version : 'v1.0';
+  const LOCAL_VER = (window.CS_BRIDGE && window.CS_BRIDGE.version) ? window.CS_BRIDGE.version : 'v1.1';
   const RAW_MANIFEST_URL = 'https://raw.githubusercontent.com/' + REPO + '/main/version.json';
   const RELEASES_API_URL = 'https://api.github.com/repos/' + REPO + '/releases/latest';
   const RELEASES_WEB_URL = 'https://github.com/' + REPO + '/releases';
