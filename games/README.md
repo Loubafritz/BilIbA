@@ -86,6 +86,7 @@ leur jeu en même temps sans jamais se marcher dessus.
 | `BILIBA.challenge(id, n)` | Fait avancer un défi du jour (du hub, ex. `pc_serve`, ou du jeu) |
 | `BILIBA.addProgress({ crown })` | Qualification (+ couronne) sur le compte, comme Roulé-Boulé |
 | `BILIBA.storage.get/set/remove/getJSON/setJSON` | `localStorage` déjà préfixé par l'id du jeu |
+| `BILIBA.loadData()` / `BILIBA.saveData(obj)` | (v1.7) Progression du jeu rangée **dans le profil du joueur** (compte connecté = cloud, sur tous ses appareils ; invité = cet appareil). `loadData()` renvoie une promesse `{ ok, data, at, cloud, profile }` (`ok:false` sur un ancien hub : garder alors une copie locale). 250 Ko max, `saveData(null)` efface |
 | `BILIBA.account` | `{ name, isGuest, isAdmin, elo, rank, badge, skin }` (aussi dans `party.account`) |
 | `BILIBA.setSkin(nom)` | Skin préféré du joueur, partagé entre les jeux |
 | `BILIBA.toast(msg)` / `setSummary(texte)` | Message du hub / résumé affiché sous le jeu dans le menu |

@@ -14,6 +14,64 @@
 'use strict';
 const GAME_VERSION = window.BILIBA_VERSION;
 const BILIBA_ME = window.BILIBA_ME;
+// (v1.7) Sauvegardes de progression des jeux, rangées dans le profil du joueur.
+//  - toujours une copie locale par compte : localStorage « biliba_gsave_v1_<compte>_<jeu> » ;
+//  - compte connecté au cloud : copie dans la base, biliba_saves_v1/<compte>/<jeu> (lisible et modifiable
+//    seulement par le propriétaire du compte, voir tools/firebase/database.rules.json) ;
+//  - au chargement, la copie la plus récente gagne. Invité = sauvegarde locale « invite ».
+const GAME_SAVES = {
+  LS: 'biliba_gsave_v1_',
+  MAX: 250000,
+  pending: {},
+  key(gid) {
+    const act = (typeof ACCOUNTS !== 'undefined' && ACCOUNTS.getActive) ? ACCOUNTS.getActive() : null;
+    return { acc: act && act.key ? String(act.key) : 'invite', gid: String(gid || '').replace(/[^a-z0-9-]/gi, '').slice(0, 32) };
+  },
+  lsKey(k) { return this.LS + k.acc + '_' + k.gid; },
+  readLocal(k) { try { const r = JSON.parse(localStorage.getItem(this.lsKey(k)) || 'null'); return r && typeof r.d === 'string' ? r : null; } catch (_) { return null; } },
+  writeLocal(k, rec) { try { if (rec) localStorage.setItem(this.lsKey(k), JSON.stringify(rec)); else localStorage.removeItem(this.lsKey(k)); } catch (_) {} },
+  cloudUrl(k) {
+    const base = (typeof ACCOUNTS !== 'undefined' && ACCOUNTS.getCloudUrl) ? ACCOUNTS.getCloudUrl() : '';
+    const C = window.CLOUD_AUTH;
+    if (!base || !k.gid || k.acc === 'invite' || !C || !C.isFor(k.acc)) return null;
+    return base + '/biliba_saves_v1/' + encodeURIComponent(k.acc) + '/' + k.gid + '.json';
+  },
+  async load(gid) {
+    const k = this.key(gid);
+    let best = this.readLocal(k), cloud = false;
+    const url = this.cloudUrl(k);
+    if (url) {
+      try {
+        const t = await window.CLOUD_AUTH.token();
+        const r = await fetch(url + (t ? '?auth=' + encodeURIComponent(t) : ''), { cache: 'no-store' });
+        if (r.ok) {
+          cloud = true;
+          const rec = await r.json();
+          if (rec && typeof rec.d === 'string' && (!best || (Number(rec.at) || 0) > (Number(best.at) || 0))) { best = rec; this.writeLocal(k, rec); }
+          else if (best && (!rec || (Number(rec.at) || 0) < (Number(best.at) || 0))) this.push(k, best, 500);
+        }
+      } catch (_) {}
+    }
+    return { data: best ? best.d : null, at: best ? Number(best.at) || 0 : 0, cloud, profile: k.acc };
+  },
+  save(gid, json) {
+    const k = this.key(gid);
+    if (!k.gid || (json != null && (typeof json !== 'string' || json.length > this.MAX))) return false;
+    const rec = json == null ? null : { at: Date.now(), d: json };
+    this.writeLocal(k, rec);
+    this.push(k, rec, 3000);
+    return true;
+  },
+  // envoi au cloud groupé (une sauvegarde toutes les 3 s max par jeu)
+  push(k, rec, delay) {
+    const url = this.cloudUrl(k); if (!url) return;
+    const id = k.acc + '/' + k.gid;
+    if (this.pending[id]) clearTimeout(this.pending[id].t);
+    const run = () => { delete this.pending[id]; const body = rec ? JSON.stringify(rec) : null; fetch(url, { method: rec ? 'PUT' : 'DELETE', headers: { 'Content-Type': 'application/json' }, body, keepalive: !body || body.length < 60000 }).catch(() => {}); };
+    this.pending[id] = { t: setTimeout(run, delay), run };
+  },
+  flush() { for (const p of Object.values(this.pending)) { clearTimeout(p.t); try { p.run(); } catch (_) {} } }
+};
 const BILIBA_CORE = {
   version: GAME_VERSION,
   // --- Crochets du jeu CS:Source (enregistrés par le jeu via registerGameHooks('cs', …)) ---
@@ -338,6 +396,9 @@ const BILIBA_CORE = {
   // (v1) Défis, records & progression pour les jeux (SDK : BILIBA.challenge / submitRecord)
   bumpChallenge(id, n = 1) { return window.CHALLENGES ? window.CHALLENGES.bump(String(id), n) : null; },
   submitPluginRecord(gid, board, value, opts) { return ACCOUNTS.submitPluginRecord(gid, board, value, opts || {}); },
+  // (v1.7) Progression d'un jeu dans le profil du joueur (SDK : BILIBA.loadData / BILIBA.saveData)
+  loadGameSave(gid) { return GAME_SAVES.load(gid); },
+  saveGameSave(gid, json) { return GAME_SAVES.save(gid, json); },
   addFgProgress(isCrown) { ACCOUNTS.addFgProgress(!!isCrown); },
   createPartyRoom(isPublic = true, code = '') {
     NET.roomPass = '';
@@ -514,6 +575,7 @@ window.addEventListener('beforeunload', () => {
   try { if (typeof ACCOUNTS !== 'undefined' && ACCOUNTS.removePresence) ACCOUNTS.removePresence(true); } catch (_) {}
 });
 window.addEventListener('pagehide', () => {
+  try { GAME_SAVES.flush(); } catch (_) {}
   try { if (window.BILIBA_REJOIN) window.BILIBA_REJOIN.save(); } catch (_) {}
   try { NET.leaveGracefully(true); } catch (_) {}
   try { if (typeof ACCOUNTS !== 'undefined' && ACCOUNTS.removePresence) ACCOUNTS.removePresence(true); } catch (_) {}

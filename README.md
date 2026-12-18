@@ -1,8 +1,8 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.6`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.7`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.6` (*Œil admin visible à côté de l'étoile*).
+- **Version actuelle** : `v1.7` (*Sauvegarde de progression des jeux dans le profil*).
 - **Site** : `https://loubafritz.github.io/biliba-game/`
 - **Dépôt GitHub** : `Loubafritz/biliba-game`
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
@@ -211,6 +211,13 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.7 (18/12/2026)
+- **Sauvegarde de progression des jeux dans le profil**
+- Nouveau SDK : BILIBA.loadData() / BILIBA.saveData(obj) rangent la progression d'un jeu dans le profil du joueur (cloud si compte connecté, sinon cet appareil).
+- Le hub garde toujours une copie par compte sur l'appareil (`biliba_gsave_v1_<compte>_<jeu>`) et, si le compte est connecté au cloud, une copie dans la base (`biliba_saves_v1/<compte>/<jeu>`, hors de `arcade_hub_v26` pour ne pas alourdir la synchro des comptes). Au chargement, la copie la plus récente gagne.
+- ⚠️ **Règles de la base à publier** (console Firebase) : nouveau nœud `biliba_saves_v1` dans `tools/firebase/database.rules.json` (lecture et écriture réservées au propriétaire du compte). Sans ces règles, la sauvegarde reste sur l'appareil.
+- Premier jeu qui s'en sert : **Îlouf** (pêche et ferme en coop).
 
 ### v1.6 (18/12/2026)
 - **Œil admin visible à côté de l'étoile**
