@@ -40,6 +40,17 @@ function addRules(txt) {
 addRules(exists('tools/protected.json') ? rd('tools/protected.json') : null);
 if (BASE) addRules(gitShow(BASE, 'tools/protected.json'));
 const CORE = PROTECTED.coreFiles;
+// Restructuration déclarée (tools/restructure.json, à vider après la fusion) :
+//  - allowShrink : fichiers du cœur qui ont le droit de rétrécir (code DÉPLACÉ, pas effacé) ;
+//  - movedMarkers : { "ancien/fichier": { "marqueur": "nouveau/fichier" } } — le marqueur
+//    reste vérifié, mais dans son nouveau fichier ;
+//  - versionReset : nouvelle numérotation acceptée même si elle est « plus petite » que main.
+const RESTRUCT = (() => { try { return exists('tools/restructure.json') ? JSON.parse(rd('tools/restructure.json')) : {}; } catch (_) { return {}; } })();
+const movedTo = (f, mk) => (RESTRUCT.movedMarkers && RESTRUCT.movedMarkers[f] && RESTRUCT.movedMarkers[f][mk]) || null;
+const allowShrink = Array.isArray(RESTRUCT.allowShrink) ? RESTRUCT.allowShrink : [];
+// movedFiles : { "ancien/chemin": "nouveau/chemin" } — fichier DÉPLACÉ (pas effacé) : le nouveau doit exister,
+// ses marqueurs protégés sont vérifiés dans le nouveau fichier.
+const movedFiles = (RESTRUCT.movedFiles && typeof RESTRUCT.movedFiles === 'object') ? RESTRUCT.movedFiles : {};
 
 /* ---------- 1. Syntaxe JavaScript ---------- */
 function checkSyntax(label, code) {
@@ -76,7 +87,8 @@ for (const f of FILES) {
 function readVersions(get) {
   const v = {};
   const vj = get('version.json'); if (vj) { try { v['version.json'] = JSON.parse(vj).version; } catch (_) {} }
-  const ce = get('cs-source/cs-engine.js'); if (ce) { const m = /const GAME_VERSION = '(v[\d.]+)'/.exec(ce); if (m) v['cs-engine GAME_VERSION'] = m[1]; }
+  const cv = get('core/version.js'); if (cv) { const m = /BILIBA_VERSION = '(v[\d.]+)'/.exec(cv); if (m) v['core/version.js BILIBA_VERSION'] = m[1]; }
+  const ce = get('games/cs-source/cs-engine.js') || get('cs-source/cs-engine.js'); if (ce) { const m = /const GAME_VERSION = '(v[\d.]+)'/.exec(ce); if (m) v['cs-engine GAME_VERSION'] = m[1]; }
   const hc = get('hub/hub-controller.js'); if (hc) { const m = /LOCAL_VER = [^;]*'(v[\d.]+)'/.exec(hc); if (m) v['hub-controller LOCAL_VER'] = m[1]; }
   const ix = get('index.html');
   if (ix) {
@@ -100,10 +112,15 @@ if (staleQ.length) err(`index.html contient des ?v= périmés (${[...new Set(sta
 
 /* ---------- 3. Jeux et marqueurs protégés ---------- */
 function checkProtected(get, label) {
-  for (const f of PROTECTED.requiredFiles) if (get(f) == null) err(`${label}Fichier protégé manquant : ${f}`);
+  for (const f of PROTECTED.requiredFiles) if (get(f) == null && !(movedFiles[f] && get(movedFiles[f]) != null)) err(`${label}Fichier protégé manquant : ${f}${movedFiles[f] ? ' (ni à son nouvel emplacement ' + movedFiles[f] + ')' : ''}`);
   for (const [f, marks] of Object.entries(PROTECTED.requiredMarkers)) {
-    const c = get(f); if (c == null) continue;
-    for (const mk of marks) if (!c.includes(mk)) err(`${label}${f} ne contient plus « ${mk} » (un jeu ou un bloc a été effacé ?)`);
+    const c = get(f) != null ? get(f) : (movedFiles[f] ? get(movedFiles[f]) : null);
+    for (const mk of marks) {
+      const to = movedTo(f, mk);
+      if (to && to.endsWith('/')) { if (get(to + 'game.json') == null) err(`${label}« ${mk} » : le jeu devait devenir le plugin ${to}, mais ${to}game.json manque`); continue; }
+      if (to) { const c2 = get(to); if (c2 == null || !c2.includes(mk)) err(`${label}« ${mk} » devait être déplacé de ${f} vers ${to}, mais ${to} ne le contient pas`); continue; }
+      if (c != null && !c.includes(mk)) err(`${label}${f} ne contient plus « ${mk} » (un jeu ou un bloc a été effacé ?)`);
+    }
   }
 }
 checkProtected(f => exists(f) ? rd(f) : null, '');
@@ -148,12 +165,14 @@ if (BASE) {
     // compare l'ancêtre commun au DOSSIER DE TRAVAIL (inclut les modifs non commitées)
     const diff = git('diff', '--name-status', '--no-renames', mb).split('\n').filter(Boolean).map(l => l.split('\t'));
     const changed = diff.map(d => d[1]);
-    for (const [st, f] of diff) if (st === 'D' && !allowDel.includes(f)) err(`Fichier de main supprimé : ${f}. Si c'est voulu, ajoute-le dans tools/allowed-deletions.txt (et explique pourquoi dans la PR).`);
+    for (const [st, f] of diff) if (st === 'D' && !allowDel.includes(f) && !(movedFiles[f] && exists(movedFiles[f]))) err(`Fichier de main supprimé : ${f}. Si c'est voulu, ajoute-le dans tools/allowed-deletions.txt (et explique pourquoi dans la PR).`);
 
     for (const f of CORE) {
-      const a = gitShow(BASE, f); if (a == null || !exists(f)) continue;
-      const la = a.split('\n').length, lb = rd(f).split('\n').length;
-      if (lb < la * 0.9 && la - lb > 40) err(`${f} passe de ${la} à ${lb} lignes (−${la - lb}). Ça ressemble à une réécriture depuis une ancienne copie : repars de la version de main et fais des modifications ciblées.`);
+      const nf = exists(f) ? f : (movedFiles[f] && exists(movedFiles[f]) ? movedFiles[f] : null);
+      const a = gitShow(BASE, f); if (a == null || !nf) continue;
+      const la = a.split('\n').length, lb = rd(nf).split('\n').length;
+      if (lb < la * 0.9 && la - lb > 40 && allowShrink.includes(f)) warn(`${f} passe de ${la} à ${lb} lignes (−${la - lb}) : rétrécissement déclaré dans tools/restructure.json (code déplacé).`);
+      else if (lb < la * 0.9 && la - lb > 40) err(`${f} passe de ${la} à ${lb} lignes (−${la - lb}). Ça ressemble à une réécriture depuis une ancienne copie : repars de la version de main et fais des modifications ciblées.`);
     }
     const oldReadme = gitShow(BASE, 'README.md');
     if (oldReadme) {
@@ -161,16 +180,19 @@ if (BASE) {
       for (const h of oldReadme.match(/^### v[\d.]+.*$/gm) || []) if (!now.includes(h.trim())) err(`README : l'entrée de changelog « ${h.trim()} » de main a disparu (fichier écrasé par une ancienne version ?)`);
     }
     // tout ce qui était protégé ET présent sur main doit l'être encore
-    for (const f of PROTECTED.requiredFiles) if (gitShow(BASE, f) != null && !exists(f)) err(`Fichier protégé présent sur main mais supprimé ici : ${f}`);
+    for (const f of PROTECTED.requiredFiles) if (gitShow(BASE, f) != null && !exists(f) && !(movedFiles[f] && exists(movedFiles[f]))) err(`Fichier protégé présent sur main mais supprimé ici : ${f}`);
     for (const [f, marks] of Object.entries(PROTECTED.requiredMarkers)) {
-      const old = gitShow(BASE, f); if (old == null || !exists(f)) continue;
-      const now = rd(f);
-      for (const mk of marks) if (old.includes(mk) && !now.includes(mk)) err(`${f} : « ${mk} » existait sur main et a disparu`);
+      const nf = exists(f) ? f : (movedFiles[f] && exists(movedFiles[f]) ? movedFiles[f] : null);
+      const old = gitShow(BASE, f); if (old == null || !nf) continue;
+      const now = rd(nf);
+      for (const mk of marks) if (old.includes(mk) && !now.includes(mk) && !movedTo(f, mk)) err(`${f} : « ${mk} » existait sur main et a disparu`);
     }
 
     const coreTouched = changed.filter(f => !f.startsWith('games/') && !f.startsWith('.github/') && !f.startsWith('tools/') && !['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', 'CONTRIBUTING.md', '.cursorrules'].includes(f));
     const baseV = readVersions(f => gitShow(BASE, f))['version.json'];
-    if (coreTouched.length && baseV && curV && cmpVer(curV, baseV) <= 0) err(`Des fichiers du cœur ont changé (${coreTouched.slice(0, 4).join(', ')}${coreTouched.length > 4 ? '…' : ''}) mais la version reste ${curV} (main : ${baseV}). Lance : node tools/bump-version.js <version suivante> "<titre>"`);
+    const reset = RESTRUCT.versionReset && curV === RESTRUCT.versionReset && baseV !== curV;
+    if (reset) warn(`Nouvelle numérotation déclarée dans tools/restructure.json : ${baseV} → ${curV}.`);
+    if (coreTouched.length && baseV && curV && cmpVer(curV, baseV) <= 0 && !reset) err(`Des fichiers du cœur ont changé (${coreTouched.slice(0, 4).join(', ')}${coreTouched.length > 4 ? '…' : ''}) mais la version reste ${curV} (main : ${baseV}). Lance : node tools/bump-version.js <version suivante> "<titre>"`);
     if (!coreTouched.length && changed.some(f => f.startsWith('games/'))) console.log('ℹ️  PR « jeu plugin » uniquement : pas besoin de changer la version du hub.');
   }
 }
