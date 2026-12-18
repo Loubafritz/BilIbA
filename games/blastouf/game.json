@@ -1,0 +1,21 @@
+{
+  "id": "blastouf",
+  "name": "Blastouf",
+  "short": "Blastouf",
+  "genre": "FPS cartoon",
+  "desc": "FPS cartoon en 3D : blasters à mousse, tomates et bombes à eau, 8 modes, bots et jusqu'à 10 joueurs en salon.",
+  "emoji": "🍅",
+  "players": "1–10",
+  "multiplayer": true,
+  "categories": ["p2p", "fun"],
+  "accent": "#FF5FA2",
+  "accentSoft": "#FFE6F1",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 15,
+  "author": "Mattheo",
+  "challenges": [
+    { "id": "victoire", "title": "🍅 Victoire Blastouf", "desc": "Gagne une partie de Blastouf.", "target": 1, "badge": "🍅 Blasteur" }
+  ]
+}
