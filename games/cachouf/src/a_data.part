@@ -1,0 +1,249 @@
+// =====================================================================
+//  DONNÉES : outils, stockage, objets-déguisements, skins, cartes, modes
+// =====================================================================
+const $=id=>document.getElementById(id);
+const cl=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), rint=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[Math.floor(Math.random()*a.length)];
+const wrapA=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
+const fmtT=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const TEST=/[?&]test/.test(location.search);
+// générateur pseudo-aléatoire à graine : la carte est identique chez l'hôte et chez les clients
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// ---------- SDK Biliba (si le fichier est ouvert seul sans le dossier _sdk, on crée un SDK « solo » minimal) ----------
+if(!window.BILIBA){const h={party:[],state:[],input:[],event:[],peerLeft:[],records:[]};const SOLO={role:'SOLO',myCid:'solo',myNick:'Joueur',players:[{cid:'solo',name:'Joueur',isHost:true}]};
+  const st={get(k){try{return localStorage.getItem('cachouf_'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('cachouf_'+k,String(v))}catch(e){}},remove(k){try{localStorage.removeItem('cachouf_'+k)}catch(e){}},getJSON(k,d=null){try{const v=JSON.parse(localStorage.getItem('cachouf_'+k)||'null');return v==null?d:v}catch(e){return d}},setJSON(k,v){try{localStorage.setItem('cachouf_'+k,JSON.stringify(v))}catch(e){}}};
+  window.BILIBA={inHub:false,gameId:'cachouf',party:SOLO,account:{name:'Joueur',isGuest:true,skin:'kofi'},worldRecords:{},storage:st,on(k,f){if(h[k])h[k].push(f);return this},off(){return this},onParty(f){f(SOLO);return this},
+    isHost:()=>false,isClient:()=>false,isSolo:()=>true,sendState(){},sendInput(){},sendEvent(){},sendEventTo(){},result(){},submitRecord(){},challenge(){},addProgress(){},setSkin(){},toast(){},refreshHub(){},setSummary(){},returnToHub(){history.back()},onLeave(){return this}}}
+const B=window.BILIBA;
+const store=B.storage;
+
+// ---------- Objets-déguisements ----------
+// r = rayon (m), h = hauteur (m) à l'échelle 1. cols = variantes de couleur. Les modèles 3D sont dans c_render.js (PROPB).
+const PROPS={
+  carton:   {name:'Carton',        r:.42,h:.78, cols:[['#d9a066','#b9824a'],['#e8c07a','#c79a52'],['#c98d5a','#a56a3a']]},
+  caisse:   {name:'Caisse',        r:.55,h:1.05,cols:[['#c8894d','#8f5a2e'],['#a8c64d','#6f8f2e'],['#5cb8c6','#2e7f8f']]},
+  tonneau:  {name:'Tonneau',       r:.44,h:1.0, cols:[['#b06a35','#5a5a6a'],['#7aa83a','#4a4a55'],['#d04a3a','#4a4a55']]},
+  chaise:   {name:'Chaise',        r:.36,h:1.0, cols:[['#e8a25a','#c97a3a'],['#ff7ab0','#d8508a'],['#6ac0ff','#3a8ad8']]},
+  tabouret: {name:'Tabouret',      r:.28,h:.62, cols:[['#ffd23f','#c9a020'],['#ff6b6b','#c93a3a'],['#9be564','#5fae32']]},
+  plante:   {name:'Plante verte',  r:.36,h:1.25,cols:[['#e8724a','#3fae4f'],['#ffffff','#2f9e47'],['#5cb8ff','#4cc35a']]},
+  lampe:    {name:'Lampadaire',    r:.3, h:1.75,cols:[['#ffe48a','#5a4a6a'],['#ffb0d0','#5a4a6a'],['#bfefff','#5a4a6a']]},
+  ballon:   {name:'Ballon',        r:.32,h:.64, cols:[['#ff5a5a','#ffffff'],['#5cc6ff','#ffd23f'],['#9be564','#ffffff']]},
+  poubelle: {name:'Poubelle',      r:.34,h:.92, cols:[['#8fa1b3','#6b7c8f'],['#5fbf6a','#3a8f45'],['#ffb43f','#d88a20']]},
+  cone:     {name:'Cône',          r:.3, h:.75, cols:[['#ff7a2a','#ffffff'],['#ffd23f','#2b1d4f'],['#ff5fa2','#ffffff']]},
+  seau:     {name:'Seau',          r:.26,h:.46, cols:[['#5cc6ff','#2b7fd8'],['#ff6b6b','#c93a3a'],['#ffd23f','#c9a020']]},
+  livres:   {name:'Pile de livres',r:.3, h:.5,  cols:[['#ff6b6b','#5cc6ff','#ffd23f'],['#9be564','#b07aff','#ff9a3d'],['#2f4a9e','#e8e0d0','#c93a3a']]},
+  tasse:    {name:'Tasse',         r:.18,h:.27, cols:[['#ffffff','#ff5fa2'],['#ffd23f','#ffffff'],['#5cc6ff','#ffffff']]},
+  horloge:  {name:'Horloge',       r:.4, h:2.0, cols:[['#8a5229','#ffd23f'],['#5a3418','#e8e0d0'],['#2f6a5a','#ffd23f']]},
+  nounours: {name:'Nounours',      r:.36,h:.72, cols:[['#c07a45','#f2c9a0'],['#ff9ac8','#ffe0ef'],['#8fd0ff','#e0f4ff']]},
+  coussin:  {name:'Coussin',       r:.42,h:.3,  cols:[['#ff5fa2','#ffd23f'],['#5cc6ff','#ffffff'],['#9be564','#ff7a2a']]},
+  pasteque: {name:'Pastèque',      r:.36,h:.56, cols:[['#3f9e47','#9be564'],['#2f7e3a','#bfe88a'],['#4cae4f','#e8f5c0']]},
+  conserve: {name:'Conserve',      r:.15,h:.3,  cols:[['#ff5a5a','#c9c9d8'],['#ffd23f','#c9c9d8'],['#5cc6ff','#c9c9d8']]},
+  bouteille:{name:'Bouteille',     r:.14,h:.52, cols:[['#5fbf6a','#ffffff'],['#5cc6ff','#ff5a5a'],['#ff9a3d','#ffffff']]},
+  caddie:   {name:'Caddie',        r:.5, h:1.0, cols:[['#c9c9d8','#ff5a5a'],['#c9c9d8','#5cc6ff'],['#ffd23f','#2b1d4f']]},
+  citrouille:{name:'Citrouille',   r:.46,h:.62, cols:[['#ff8a1a','#3f8f2f'],['#ffb43f','#3f8f2f'],['#e8e0c8','#3f8f2f']]},
+  arrosoir: {name:'Arrosoir',      r:.32,h:.5,  cols:[['#5cc6ff','#2b7fd8'],['#9be564','#5fae32'],['#ff5a5a','#c93a3a']]},
+  nain:     {name:'Nain de jardin',r:.25,h:.74, cols:[['#e8322e','#2f6ad8'],['#2f9e47','#e8322e'],['#ffd23f','#7a3ad8']]},
+  rocher:   {name:'Rocher',        r:.5, h:.62, cols:[['#a8a8b8','#8a8a9a'],['#c8b89a','#a8987a'],['#9aa8b0','#7a8890']]},
+  buisson:  {name:'Buisson',       r:.6, h:.9,  cols:[['#4cae4f','#ff5fa2'],['#3f9e47','#ffffff'],['#5fbf6a','#ffd23f']]},
+  bouee:    {name:'Bouée',         r:.46,h:.22, cols:[['#ff5a5a','#ffffff'],['#ffd23f','#ff5fa2'],['#5cc6ff','#ffffff']]},
+  pneu:     {name:'Pneu',          r:.42,h:.34, cols:[['#3a3a46','#8a8a9a'],['#2b2b33','#ffd23f'],['#4a4a55','#ff5a5a']]},
+  quille:   {name:'Quille',        r:.18,h:.72, cols:[['#ffffff','#ff5a5a'],['#ffffff','#5cc6ff'],['#ffffff','#2f9e47']]},
+  cube:     {name:'Cube jouet',    r:.32,h:.62, cols:[['#ff5a5a','#ffffff'],['#5cc6ff','#ffffff'],['#ffd23f','#ffffff']]},
+  toupie:   {name:'Toupie',        r:.3, h:.52, cols:[['#ff5fa2','#ffd23f'],['#5cc6ff','#9be564'],['#ff9a3d','#7a5aff']]},
+  voiture:  {name:'Petite voiture',r:.36,h:.42, cols:[['#ff5a5a','#2b2b33'],['#5cc6ff','#2b2b33'],['#ffd23f','#2b2b33']]},
+  robot:    {name:'Robot jouet',   r:.3, h:.82, cols:[['#b9c3cf','#ff5a5a'],['#ffd23f','#5cc6ff'],['#9be564','#ff5fa2']]},
+  barbe:    {name:'Barbe à papa',  r:.26,h:1.0, cols:[['#ffb0d8','#ffffff'],['#a8e0ff','#ffffff'],['#d8b0ff','#ffffff']]},
+  extincteur:{name:'Extincteur',   r:.18,h:.66, cols:[['#e8322e','#2b2b33'],['#e8322e','#ffd23f'],['#e8322e','#c9c9d8']]},
+  tele:     {name:'Télé',          r:.44,h:.72, cols:[['#8a5229','#5cc6ff'],['#e8e0d0','#9be564'],['#ff5fa2','#5cc6ff']]},
+  valise:   {name:'Valise',        r:.4, h:.62, cols:[['#ff7a2a','#5a3418'],['#5cc6ff','#2b2b33'],['#ff5fa2','#ffd23f']]},
+  panier:   {name:'Panier',        r:.3, h:.42, cols:[['#d9a066','#ff5a5a'],['#e8c07a','#5cc6ff'],['#c98d5a','#9be564']]},
+  vase:     {name:'Vase',          r:.22,h:.6,  cols:[['#5cc6ff','#ff5fa2'],['#ffd23f','#ff5a5a'],['#ffffff','#2f4a9e']]},
+};
+const PROP_IDS=Object.keys(PROPS);
+// solidité et points de vie d'un objet selon sa taille (petit = fragile mais rapide et dur à toucher)
+function propHp(k,s){const P=PROPS[k];const r=P.r*s,h=P.h*s;return Math.round(cl(35+r*r*h*330,35,150))}
+function propSpeed(k,s){const r=PROPS[k].r*s;return 5.6*(1.18-cl(r,.15,.7)*.5)}
+
+// ---------- Skins ----------
+const SKINS=[
+ {id:'kofi',    name:'Kofi',               skin:'#3b2416',top:'#22a447',bot:'#1b8a3b',shoe:'#167a33',look:'kofi',   desc:'Locks noires, tout en vert, sac à dos rouge. Le boss du cache-cache.'},
+ {id:'pepette', name:'Pépette',            skin:'#ffd2b0',top:'#ffd23f',bot:'#ff5fa2',shoe:'#2b1d4f',look:'pepette',desc:'Couettes roses, rire impossible à retenir.'},
+ {id:'capitaine',name:'Capitaine Moustache',skin:'#f2b48c',top:'#2f4a9e',bot:'#1e2f66',shoe:'#111',   look:'capitaine',desc:'Une moustache qui a vu des tempêtes.'},
+ {id:'nounours',name:'Gros Nounours',      skin:'#a8673a',top:'#a8673a',bot:'#8a5229',shoe:'#5a3418',look:'nounours',desc:'Costume d’ours tout doux.'},
+ {id:'citron',  name:'Ninja Citron',       skin:'#ffe14d',top:'#ffe14d',bot:'#2b1d4f',shoe:'#2b1d4f',look:'citron',  desc:'Acide, rapide et silencieux.'},
+ {id:'astro',   name:'Astro Pipo',         skin:'#ffd2b0',top:'#f4f4ff',bot:'#c9c9e0',shoe:'#ff8a3d',look:'astro',   desc:'A perdu sa fusée, garde son casque.'},
+ {id:'mamie',   name:'Mamie Turbo',        skin:'#f6c9a8',top:'#9b59d0',bot:'#5b3a8a',shoe:'#7a4a2a',look:'mamie',   desc:'Lunettes, chignon et flair légendaire.'},
+ {id:'biscuit', name:'Biscuit-3000',       skin:'#b9c3cf',top:'#8fa1b3',bot:'#6b7c8f',shoe:'#3c4656',look:'robot',   desc:'Robot pâtissier reconverti.'},
+ {id:'patate',  name:'Pirate Patate',      skin:'#e7b98a',top:'#e8e0d0',bot:'#5a3a1a',shoe:'#2b1d1d',look:'pirate',  desc:'Bandana rouge et cache-œil.'},
+ {id:'glacon',  name:'Glaçon le Yéti',     skin:'#e8f6ff',top:'#e8f6ff',bot:'#cfe9fb',shoe:'#8fc6ea',look:'yeti',    desc:'Poilu, glacé, jamais enrhumé.'},
+ {id:'minou',   name:'Minou Pixel',        skin:'#ffb067',top:'#ff8a3d',bot:'#2b1d4f',shoe:'#fff',   look:'chat',    desc:'Oreilles de chat, pas de bruit.'},
+ {id:'dino',    name:'Dino Fred',          skin:'#ffd2b0',top:'#8f6bff',bot:'#6a48d6',shoe:'#ffd23f',look:'dino',    desc:'Capuche de dino à pics.'},
+ {id:'detective',name:'Inspecteur Loupe',  skin:'#f2c49c',top:'#c9a46a',bot:'#7a5a3a',shoe:'#3a2a1a',look:'detective',desc:'Chapeau, imper et grosse loupe.'},
+ {id:'fantome', name:'Boubou le Fantôme',  skin:'#ffffff',top:'#ffffff',bot:'#f0f0ff',shoe:'#e0e0f0',look:'fantome', desc:'Un drap, deux trous, zéro peur.'},
+];
+const BOT_NAMES=['Pistache','Gribouille','Zébulon','Praline','Moustique','Biscotte','Cornichon','Paillette','Bidule','Chouquette','Frimousse','Tartine','Pompon','Grelot','Caramel','Noisette','Bigoudi','Patapouf'];
+
+// ---------- Cartes ----------
+// Grille ASCII, 1 case = 2 m.  # mur   . sol   , sol 2 (carrelage/herbe)   T table   K comptoir   S étagère haute
+// B canapé/lit (bas)   F armoire/frigo   X gros bloc   W muret   C départ des Chercheurs   H départ des Planqués
+const MAPS=[
+ {id:'maison',name:'Chez Mamie Biscotte',desc:'Une maison douillette : cuisine, salon, chambres et jardin.',ic:'🏠',
+  sky:['#8fd8ff','#e8f8ff'],ground:'#f2d9b0',g2:'#cfe9a8',wall:['#ffd6e7','#fff1c4','#d6ecff','#e3f7d0'],furn:{T:'#c98d5a',K:'#ffffff',S:'#a8673a',B:'#ff8fb8',F:'#e8f4ff',X:'#d9a066',W:'#ffe6a8'},
+  pool:{chaise:3,tabouret:2,plante:3,lampe:2,poubelle:1,livres:3,tasse:3,horloge:1,nounours:2,coussin:3,carton:2,tele:1,ballon:1,vase:2,valise:1,panier:1,bouteille:1},
+  grid:[
+  '##############################',
+  '#,,,,,,,,,#........#,,,,,,,,,#',
+  '#,KKKKKK,F#..BBB...#,,,,,,,,,#',
+  '#,,,,,,,,,#........#,,TTT,,,,#',
+  '#,,,TT,,,,.........,,,TTT,,,,#',
+  '#,,,TT,,,,#...TT...#,,,,,,,,,#',
+  '#,,,,,,,,,#S......S#,,,,,,,,F#',
+  '####,,#####...CC...####,,#####',
+  '#.........#........#.........#',
+  '#.BB......#........#......SS.#',
+  '#.BB...........................',
+  '#.........#..TTTT..#.........#',
+  '#F.......S#........#S.......F#',
+  '#####..########..#######..####',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,,H,,,,,,,,,,,,,,,,,,,,,,H,,#',
+  '#,,,,,,,X,,,,,WWW,,,,,X,,,,,,#',
+  '#,,,TT,,,,,,,,,,,,,,,,,,,TT,,#',
+  '#,,,,,,,,,,,,,,H,,,,,,,,,,,,,#',
+  '##############################']},
+ {id:'supermarche',name:'Super Pépito',desc:'Un supermarché aux rayons interminables. Attention aux caddies !',ic:'🛒',
+  sky:['#bfe8ff','#ffffff'],ground:'#eef2f6',g2:'#dfe6ee',wall:['#ffffff','#e8f4ff','#fff3c4'],furn:{T:'#ffd23f',K:'#ff5a5a',S:'#5cc6ff',B:'#ff9a3d',F:'#e8f4ff',X:'#c9c9d8',W:'#ffd23f'},
+  pool:{carton:4,conserve:3,bouteille:3,pasteque:2,caddie:2,cone:1,poubelle:1,caisse:2,seau:1,citrouille:1,extincteur:1,panier:2,ballon:1},
+  grid:[
+  '##############################',
+  '#..........................F.#',
+  '#.SSSSSS..SSSSSS..SSSSSS...F.#',
+  '#............................#',
+  '#.SSSSSS..SSSSSS..SSSSSS..XX.#',
+  '#.........................XX.#',
+  '#.SSSSSS..SSSSSS..SSSSSS.....#',
+  '#............................#',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,,KK,,KK,,KK,,,,,,,,,,,,,,,,#',
+  '#,,,,,,,,,,,,,,,,,,,TTT,,TT,,#',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,TT,,#',
+  '#.......W.......W............#',
+  '#.XX.........................#',
+  '#.XX......H.........H....CC..#',
+  '#........................CC..#',
+  '##############################']},
+ {id:'foraine',name:'Fête foraine de nuit',desc:'Stands, lampions et barbes à papa sous les étoiles.',ic:'🎡',night:1,
+  sky:['#1b1a4a','#5a3a8a'],ground:'#6a5a8a',g2:'#5a7a5a',wall:['#ff5fa2','#ffd23f','#5cc6ff','#9be564'],furn:{T:'#ff9a3d',K:'#ffffff',S:'#ff5fa2',B:'#5cc6ff',F:'#ffd23f',X:'#b07aff',W:'#ffffff'},
+  pool:{tonneau:2,ballon:3,cone:2,poubelle:1,barbe:3,nounours:3,quille:2,caisse:2,lampe:2,pneu:1,bouee:2,cube:1,seau:1},
+  grid:[
+  '################################',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,XXX,,,,KKKK,,,,,,,KKKK,,,XXX,#',
+  '#,XXX,,,,,,,,,,,,,,,,,,,,,,XXX,#',
+  '#,,,,,,,,,,,,,..,,,,,,,,,,,,,,,#',
+  '#,,,,,,,FF,,,,....,,,,FF,,,,,,,#',
+  '#,KK,,,,,,,,,..TT..,,,,,,,,,KK,#',
+  '#,KK,,,,,,,,,..TT..,,,,,,,,,KK,#',
+  '#,,,,,,,FF,,,,....,,,,FF,,,,,,,#',
+  '#,,,,,,,,,,,,,..,,,,,,,,,,,,,,,#',
+  '#,,H,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,XXX,,,,WWWW,,,,,,,WWWW,,,XXX,#',
+  '#,XXX,,,,,,,,,,,CC,,,,,,,,,XXX,#',
+  '#,,,,,,,,,,,,,,CC,,,,,,,,,,,,H,#',
+  '################################']},
+ {id:'potager',name:'Potager du Géant',desc:'Citrouilles, haies et nains de jardin… un vrai labyrinthe vert.',ic:'🎃',
+  sky:['#9fe0ff','#fff4d0'],ground:'#8fd06a',g2:'#c8a070',wall:['#3f9e47','#4cae4f','#2f8e3f'],furn:{T:'#c98d5a',K:'#a8673a',S:'#3f9e47',B:'#c8a070',F:'#a8673a',X:'#a8a8b8',W:'#4cae4f'},
+  pool:{citrouille:3,pasteque:2,arrosoir:2,nain:3,rocher:2,buisson:3,seau:1,tonneau:1,caisse:1,plante:1,panier:1,chaise:1},
+  grid:[
+  '##############################',
+  '#............................#',
+  '#.,,,,,,.##.,,,,,,.##.,,,,,,.#',
+  '#.,,,,,,.##.,,,,,,.##.,,,,,,.#',
+  '#........##........##........#',
+  '#.##..........XX..........##.#',
+  '#.##..WWW..........WWW....##.#',
+  '#............TTTT............#',
+  '#..H.........TTTT.........H..#',
+  '#.##..WWW..........WWW....##.#',
+  '#.##..........XX..........##.#',
+  '#........##........##........#',
+  '#.,,,,,,.##.,,,,,,.##.,,,,,,.#',
+  '#.,,,,,,.##.,,,CC,.##.,,,,,,.#',
+  '#............................#',
+  '##############################']},
+ {id:'port',name:'Port des Mouettes',desc:'Conteneurs, caisses et bouées sur les quais.',ic:'⚓',
+  sky:['#7fcfff','#e0f6ff'],ground:'#c9c2b0',g2:'#a89a80',wall:['#ff5a5a','#5cc6ff','#ffd23f','#9be564','#ff9a3d'],furn:{T:'#a8673a',K:'#8a5229',S:'#5cc6ff',B:'#ff9a3d',F:'#e8e0d0',X:'#ff5a5a',W:'#8a8a9a'},
+  pool:{caisse:4,tonneau:3,bouee:2,pneu:2,cone:2,carton:2,seau:1,poubelle:1,valise:1,extincteur:1,lampe:1},
+  grid:[
+  '##############################',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,,XXXX,,,XXXX,,,,XXXX,,XXXX,#',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#............................#',
+  '#.####....####....####..CC...#',
+  '#.####....####....####..CC...#',
+  '#............................#',
+  '#...KK.........TT.......KK...#',
+  '#............................#',
+  '#.####....####....####.......#',
+  '#.####....####....####...H...#',
+  '#............................#',
+  '#,,XXXX,,,,,,,,,,,,,,,XXXX,,,#',
+  '#,,,,,,,,,H,,,,,,,,,,,,,,,,,,#',
+  '##############################']},
+ {id:'jouets',name:'Coffre à jouets',desc:'Une chambre d’enfant où tout est géant… sauf toi.',ic:'🧸',
+  sky:['#ffe0f0','#fff8e0'],ground:'#ffd9a8',g2:'#c8e8ff',wall:['#ff5a5a','#5cc6ff','#ffd23f','#9be564','#ff9ae0'],furn:{T:'#ff9ae0',K:'#5cc6ff',S:'#ffd23f',B:'#9be564',F:'#ff5a5a',X:'#b07aff',W:'#ffffff'},
+  pool:{cube:3,toupie:2,voiture:2,robot:2,quille:3,ballon:2,nounours:2,livres:1,coussin:1,lampe:1,tasse:1,barbe:1},
+  grid:[
+  '############################',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,BBBB,,,,,,XX,,,,,,,,SSSS,#',
+  '#,BBBB,,,,,,XX,,,,,,,,,,,,,#',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,,,,,.........,,,,,,TT,,,,#',
+  '#,,,,,.........,,,,,,TT,,,,#',
+  '#,,XX,...WWW...,,H,,,,,,,,,#',
+  '#,,XX,.........,,,,,,,,XX,,#',
+  '#,,,,,.........,,,,,,,,XX,,#',
+  '#,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,FF,,,,,,TTT,,,,,,,,,,CC,,#',
+  '#,FF,,,H,,,,,,,,,,,,,,,CC,,#',
+  '############################']},
+];
+const FURN_H={'#':3.4,T:.86,K:1.05,S:2.3,B:.62,F:2.1,X:1.7,W:1.15};
+
+// ---------- Modes ----------
+const MODES=[
+ {id:'classic',name:'Classique',ic:'🙈',desc:'Chacun pour soi. Les Chercheurs changent à chaque manche : tout le monde cherche et se cache.',fmts:['p4','p6','p8','p10']},
+ {id:'teams',  name:'Équipes',  ic:'🤝',desc:'Deux équipes : l’une se cache, l’autre cherche, puis on échange. L’équipe avec le plus de points gagne.',fmts:['1v1','2v2','3v3','5v5']},
+ {id:'infect', name:'Infection',ic:'🧟',desc:'Un seul Chercheur au départ. Chaque Planqué trouvé rejoint les Chercheurs. Le dernier caché gagne gros.',fmts:['p4','p6','p8','p10']},
+ {id:'survie', name:'Défi Survie',ic:'⏱️',desc:'Solo : cache-toi le plus longtemps possible. Un Chercheur de plus arrive toutes les 40 s.',solo:1,fmts:['solo']},
+ {id:'traque', name:'Défi Traque',ic:'🔍',desc:'Solo : trouve les 6 Planqués le plus vite possible. Chaque tir raté coûte des points de vie.',solo:1,fmts:['solo']},
+];
+const FMT_N={p4:4,p6:6,p8:8,p10:10,'1v1':2,'2v2':4,'3v3':6,'5v5':10,solo:1};
+const FMT_NAME={p4:'4 joueurs',p6:'6 joueurs',p8:'8 joueurs',p10:'10 joueurs','1v1':'1 contre 1','2v2':'2 contre 2','3v3':'3 contre 3','5v5':'5 contre 5',solo:'Solo'};
+const MODS=[
+ {id:'none',  name:'Aucun',          ic:'—', desc:'Partie normale.'},
+ {id:'objet', name:'Objet du jour',  ic:'⭐',desc:'Un objet tiré au sort rapporte deux fois plus de points aux Planqués déguisés en lui.'},
+ {id:'nuit',  name:'Nuit noire',     ic:'🔦',desc:'Il fait tout noir : les Chercheurs ont une lampe torche.'},
+ {id:'lune',  name:'Gravité lune',   ic:'🌙',desc:'Sauts géants pour tout le monde.'},
+ {id:'turbo', name:'Turbo',          ic:'⚡',desc:'Tout le monde va 35 % plus vite.'},
+ {id:'mini',  name:'Mini-Planqués',  ic:'🐜',desc:'Les Planqués prennent la forme d’objets rétrécis.'},
+ {id:'geant', name:'Déco géante',    ic:'🦕',desc:'Tous les objets de la carte sont plus gros.'},
+];
+
+// ---------- Sauvegarde (BILIBA.storage, préfixé « cachouf_ ») ----------
+const DEF_SEL={mode:'classic',fmt:'p6',map:'maison',skin:'kofi',first:'rand',
+  cust:{hide:30,seek:180,rounds:4,pen:5,seekers:0,bots:true,diff:1,taunt:30,decoys:3,flour:2,sniff:true,final:true,hp:1,mod:'none',lock:false},
+  set:{name:'',sens:1,inv:false,vol:.8,mus:.5,fs:false,fov:80,hints:true}};
+const sel=JSON.parse(JSON.stringify(DEF_SEL));
+try{const s=store.getJSON('sel',null);if(s){for(const k of ['mode','fmt','map','skin','first'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}
+if(!SKINS.some(s=>s.id===sel.skin))sel.skin='kofi';if(!MAPS.some(m=>m.id===sel.map))sel.map='maison';if(!MODES.some(m=>m.id===sel.mode))sel.mode='classic';
+if(!MODES.find(m=>m.id===sel.mode).fmts.includes(sel.fmt))sel.fmt=MODES.find(m=>m.id===sel.mode).fmts[0];
+const saveSel=()=>store.setJSON('sel',sel);
+const STATS={games:0,wins:0,finds:0,survived:0,taunts:0,xp:0,bestSurvie:0,bestTraque:0};
+try{Object.assign(STATS,store.getJSON('stats',{})||{})}catch(e){}
+const saveStats=()=>store.setJSON('stats',STATS);
+const level=()=>1+Math.floor(Math.sqrt(STATS.xp/120));

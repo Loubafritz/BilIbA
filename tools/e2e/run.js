@@ -143,6 +143,7 @@ SOLO_DRIVERS['plugin:fall-guys'] = async (page) => {
 const DRIVERS = {
   'plugin:cs-source': clickSteps('#hostLaunchBtn'),
   'plugin:blastouf': clickSteps('#play'),
+  'plugin:cachouf': clickSteps('#play'),
   'plugin:roule-boule': clickSteps('?#tok', '#play', '?#tok', '#go'),
   'plugin:turbo-tacot': clickSteps('[data-action="play"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]', '[data-action="next"]'),
   'plugin:bouee-prout': clickIn('#bGo'),

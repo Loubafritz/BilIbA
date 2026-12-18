@@ -1,0 +1,23 @@
+{
+  "id": "cachouf",
+  "name": "Cachouf",
+  "short": "Cachouf",
+  "genre": "Cache-cache",
+  "desc": "Cache-cache déguisé en 3D : transforme-toi en chaise, citrouille ou tasse… et ne bouge plus ! 5 modes, 6 cartes, bots, jusqu'à 10 en salon.",
+  "emoji": "🙈",
+  "players": "1–10",
+  "multiplayer": true,
+  "categories": ["p2p", "fun"],
+  "accent": "#9BE564",
+  "accentSoft": "#EEFBE3",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 16,
+  "author": "Mattheo",
+  "challenges": [
+    { "id": "victoire", "title": "🙈 Victoire Cachouf", "desc": "Gagne une partie de Cachouf.", "target": 1, "badge": "🙈 Caméléon" },
+    { "id": "trouveur", "title": "🔍 Fin limier", "desc": "Trouve 5 Planqués dans Cachouf.", "target": 5, "badge": "🔍 Limier" },
+    { "id": "planque", "title": "🪑 Roi de la planque", "desc": "Survis à 3 manches en Planqué.", "target": 3, "badge": "🪑 Invisible" }
+  ]
+}

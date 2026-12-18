@@ -1,0 +1,260 @@
+// =====================================================================
+//  INTERFACE : menu (style Blastouf), HUD, effets d'événements, résultats
+// =====================================================================
+const scr=$('screen'),menu=$('menu');
+let menuTab='jouer';
+function setScreen(html,side){if(html==null){scr.hidden=true;return}scr.hidden=false;scr.className=side?'side':'';menu.innerHTML=html}
+function showHUD(on){$('hud').hidden=!on;$('touch').hidden=!(on&&isTouch);if(!on){$('vign').style.opacity=0;$('blind').classList.remove('on');$('stars').classList.remove('on')}}
+let bannerT=null;function banner(t,s,ms){const b=$('banner');b.innerHTML=esc(t)+(s?'<small>'+esc(s)+'</small>':'');b.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>b.classList.remove('on'),ms||1500)}
+const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window&&navigator.maxTouchPoints>0);
+function seg(name,opts,cur){return '<div class="seg" data-g="'+name+'">'+opts.map(o=>'<button data-v="'+o[0]+'" aria-pressed="'+(String(o[0])===String(cur))+'">'+esc(o[1])+'</button>').join('')+'</div>'}
+function tog(name,on){return '<button class="tog" data-tog="'+name+'" aria-pressed="'+!!on+'" aria-label="'+name+'"></button>'}
+const inHubUI=()=>!!(B.inHub);
+
+function buildMenu(){
+  const c=B.isClient(),mp=!B.isSolo(),S=SKINS.find(s=>s.id===sel.skin)||SKINS[0];
+  if(mp&&MODES.find(m=>m.id===sel.mode).solo){sel.mode='classic';sel.fmt='p6'}
+  const md=MODES.find(m=>m.id===sel.mode)||MODES[0];
+  let h='<div class="logo">CACH<span>OUF</span></div><div class="sub">Le cache-cache où tu deviens une chaise, une citrouille ou une tasse !</div>';
+  h+='<div class="prof"><span>⭐ Niveau '+level()+'</span><span>🏆 '+STATS.wins+' victoires</span><span>🔍 '+STATS.finds+' trouvés</span><span>🙈 '+STATS.survived+' planques réussies</span></div>';
+  h+='<div class="tabs" role="tablist">'+[['jouer','🎮 Partie'],['skin','🧢 Skin'],['perso','⚙️ Personnaliser'],['regl','🎚️ Réglages'],['aide','❓ Aide']].map(t=>'<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(menuTab===t[0])+'">'+t[1]+'</button>').join('')+'</div>';
+  h+='<div class="tabc">';
+  if(menuTab==='jouer'){
+    h+='<div class="'+(c?'mp-off':'')+'"><h3>Mode de jeu</h3><div class="grid">'+MODES.filter(m=>!(mp&&m.solo)).map(m=>'<button class="tile" data-mode="'+m.id+'" aria-pressed="'+(m.id===sel.mode)+'"><span class="ic">'+m.ic+'</span><b>'+esc(m.name)+'</b>'+esc(m.desc)+(m.id==='survie'&&STATS.bestSurvie?'<em>Record : '+fmtT(STATS.bestSurvie)+'</em>':m.id==='traque'&&STATS.bestTraque?'<em>Record : '+fmtT(STATS.bestTraque)+'</em>':'')+'</button>').join('')+'</div>';
+    if(!md.solo){h+='<h3>Format</h3>'+seg('fmt',md.fmts.map(f=>[f,FMT_NAME[f]]),sel.fmt);
+      h+='<h3>Premier rôle</h3>'+seg('first',[['rand','🎲 Au hasard'],['H','🙈 Planqué'],['S','🔍 Chercheur']],sel.first)}
+    h+='<h3>Carte</h3><div class="grid">'+MAPS.map(m=>'<button class="tile" data-map="'+m.id+'" aria-pressed="'+(m.id===sel.map)+'"><span class="ic">'+m.ic+'</span><b>'+esc(m.name)+'</b>'+esc(m.desc)+'<em><i class="sw" style="background:'+m.wall[0]+'"></i><i class="sw" style="background:'+m.ground+'"></i> '+Object.keys(m.pool).length+' sortes d’objets</em></button>').join('')+'</div></div>';
+  }else if(menuTab==='skin'){
+    h+='<div class="skinname">'+esc(S.name)+'</div><p style="margin:2px 0 8px">'+esc(S.desc)+'</p>';
+    h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(118px,1fr))">'+SKINS.map(s=>'<button class="tile" data-skin="'+s.id+'" aria-pressed="'+(s.id===sel.skin)+'"><b>'+esc(s.name)+'</b><i class="sw" style="background:'+s.skin+'"></i><i class="sw" style="background:'+s.top+'"></i><i class="sw" style="background:'+s.bot+'"></i></button>').join('')+'</div>';
+    h+='<p class="keys">Ton skin se voit quand tu cherches, et quand tu te caches avant de te transformer. Une fois déguisé, tu es un objet comme les autres… sauf si tu bouges !</p>';
+  }else if(menuTab==='perso'){
+    const C=sel.cust;h+='<div class="'+(c?'mp-off':'')+'">';
+    const o=(l,s,ctrl)=>'<div class="opt"><span class="l">'+l+(s?'<small>'+s+'</small>':'')+'</span>'+ctrl+'</div>';
+    h+=o('Bots','Désactive pour jouer sans IA, seulement entre humains.',tog('bots',C.bots));
+    h+=o('Difficulté des bots','',seg('diff',[[0,'Facile'],[1,'Normal'],[2,'Expert']],C.diff));
+    h+=o('Temps pour se cacher','Les Chercheurs ont les yeux bandés pendant ce temps.',seg('hide',[[20,'20 s'],[30,'30 s'],[45,'45 s'],[60,'60 s']],C.hide));
+    h+=o('Temps pour chercher','',seg('seek',[[90,'1:30'],[120,'2:00'],[180,'3:00'],[240,'4:00'],[300,'5:00']],C.seek));
+    h+=o('Nombre de manches','En Équipes, chaque équipe cherche autant de fois.',seg('rounds',[[2,'2'],[4,'4'],[6,'6'],[8,'8']],C.rounds));
+    h+=o('Chercheurs par manche','Classique seulement. Auto = 1 pour 4 joueurs.',seg('seekers',[[0,'Auto'],[1,'1'],[2,'2'],[3,'3']],C.seekers));
+    h+=o('Pénalité de tir raté','Points de vie perdus par le Chercheur qui tire sur un vrai objet.',seg('pen',[[0,'0'],[5,'5'],[10,'10'],[20,'20']],C.pen));
+    h+=o('Solidité des Planqués','',seg('hp',[[.6,'Fragiles'],[1,'Normale'],[1.5,'Costauds']],C.hp));
+    h+=o('Provocation forcée','Tous les Planqués font un bruit toutes les X secondes.',seg('taunt',[[0,'Jamais'],[20,'20 s'],[30,'30 s'],[45,'45 s']],C.taunt));
+    h+=o('Leurres par Planqué','',seg('decoys',[[0,'0'],[1,'1'],[3,'3'],[5,'5']],C.decoys));
+    h+=o('Bombes de farine par Chercheur','Révèlent les Planqués touchés pendant 7 s.',seg('flour',[[0,'0'],[1,'1'],[2,'2'],[4,'4']],C.flour));
+    h+=o('Flairomètre des Chercheurs','Compte les Planqués proches (touche F).',tog('sniff',C.sniff));
+    h+=o('Planque finale','Dans les 30 dernières secondes, les Planqués bipent.',tog('final',C.final));
+    h+=o('Modificateur','',seg('mod',MODS.map(m=>[m.id,m.ic+' '+m.name]),C.mod));
+    h+='<p class="keys" style="text-align:left">'+esc(MODS.find(m=>m.id===C.mod).desc)+'</p>';
+    h+='<div class="row2"><button class="btn ghost" data-act="resetc">Réglages par défaut</button></div></div>';
+  }else if(menuTab==='regl'){
+    const T=sel.set;const o=(l,ctrl)=>'<div class="opt"><span class="l">'+l+'</span>'+ctrl+'</div>';
+    if(!mp)h+=o('Pseudo','<input id="nick" maxlength="16" value="'+esc(T.name||'')+'" placeholder="Toi" style="font:900 15px Nunito;border:3px solid var(--ink);border-radius:10px;padding:4px 8px;width:160px">');
+    h+=o('Sensibilité souris','<input type="range" min=".2" max="3" step=".05" data-rng="sens" value="'+T.sens+'">');
+    h+=o('Champ de vision','<input type="range" min="65" max="105" step="1" data-rng="fov" value="'+T.fov+'">');
+    h+=o('Volume des effets','<input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+T.vol+'">');
+    h+=o('Volume de la musique','<input type="range" min="0" max="1" step=".05" data-rng="mus" value="'+T.mus+'">');
+    h+=o('Inverser la souris (haut/bas)',tog('inv',T.inv));h+=o('Plein écran en jeu (bloque les raccourcis du navigateur)',tog('fs',T.fs));h+=o('Aides à l’écran',tog('hints',T.hints));
+  }else{
+    h+='<div class="rolecard"><div><b>🙈 Planqué</b>Vise un objet du décor et appuie sur <kbd>E</kbd> (ou clic) pour devenir cet objet. Ne bouge plus ! <kbd>R</kbd> bloque ou libère ton orientation, <kbd>C</kbd> lâche un leurre qui court, <kbd>F</kbd> provoque (+3 points), <kbd>Maj</kbd> fait un sprint. Plus l’objet est petit, plus tu es rapide… mais fragile.</div>';
+    h+='<div><b>🔍 Chercheur</b>Les yeux bandés au début, puis trouve les Planqués avec ton <b>Pouêt-Blaster</b> (clic). Attention : tirer sur un vrai objet te coûte des points de vie. <kbd>F</kbd> Flairomètre, <kbd>G</kbd> bombe de farine, clic droit pour zoomer. Écoute les provocations et les bips !</div></div>';
+    h+='<ul style="text-align:left;font-weight:700;padding-left:20px;margin:6px 0"><li>Un objet qui <b>bouge</b>, qui est <b>seul de son espèce</b> ou <b>mal tourné</b> est suspect.</li><li>Points : Planqué +1 toutes les 5 s, +3 par provocation, +15 s’il survit. Chercheur +12 par trouvaille, +4 par aide.</li><li>En <b>Infection</b>, chaque Planqué trouvé devient Chercheur. En <b>Équipes</b>, les rôles s’échangent à chaque manche.</li><li>Défis solo : <b>Survie</b> (tiens le plus longtemps) et <b>Traque</b> (trouve tout le monde au plus vite).</li></ul>';
+    h+='<p class="keys"><kbd>ZQSD</kbd>/<kbd>WASD</kbd> bouger · <kbd>Espace</kbd> sauter · <kbd>Tab</kbd> scores · <kbd>V</kbd> danser · <kbd>Échap</kbd> pause · <kbd>Clic</kbd> changer de joueur suivi quand tu es éliminé</p>';
+  }
+  h+='</div>';
+  if(mp){const P=B.party;h+='<div class="netinfo">'+(B.isHost()?'Tu es l’hôte · salon ':'Salon ')+esc(P.roomCode||'')+' · '+P.players.map(p=>esc(p.name)).join(', ')+(c?' · l’hôte choisit le mode et la carte.':'')+'</div>'}
+  h+='<div class="sumline">'+md.ic+' '+esc(md.name)+(md.solo?'':' · '+FMT_NAME[sel.fmt])+' · '+esc((MAPS.find(m=>m.id===sel.map)||MAPS[0]).name)+(sel.cust.bots||md.solo?'':' · sans bots')+(sel.cust.mod!=='none'?' · '+MODS.find(m=>m.id===sel.cust.mod).name:'')+'</div>';
+  h+='<div class="row2"><button class="btn big" id="play" '+(c?'disabled':'')+'>'+(c?'En attente de l’hôte…':B.isHost()?'Lancer pour le salon !':'JOUER !')+'</button></div>';
+  setScreen(h,true);$('hubb').hidden=!inHubUI();
+  const nk=$('nick');if(nk)nk.oninput=()=>{sel.set.name=nk.value.slice(0,16);saveSel()};
+  for(const r of menu.querySelectorAll('[data-rng]'))r.oninput=()=>{sel.set[r.dataset.rng]=+r.value;saveSel();music.vol()};
+  menuPreview();
+}
+menu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;audioInit();
+  if(b.dataset.tab){menuTab=b.dataset.tab;sfx('click',null,true);buildMenu();return}
+  if(b.dataset.mode){sel.mode=b.dataset.mode;const md=MODES.find(m=>m.id===sel.mode);if(!md.fmts.includes(sel.fmt))sel.fmt=md.fmts[Math.min(1,md.fmts.length-1)]}
+  else if(b.dataset.map){sel.map=b.dataset.map}
+  else if(b.dataset.skin){sel.skin=b.dataset.skin;try{B.setSkin(sel.skin)}catch(e){}NET.sendSel()}
+  else if(b.dataset.tog){const k=b.dataset.tog;if(k in sel.cust)sel.cust[k]=!sel.cust[k];else sel.set[k]=!sel.set[k]}
+  else if(b.closest('.seg')){const g=b.closest('.seg').dataset.g,v=b.dataset.v;if(g==='fmt')sel.fmt=v;else if(g==='first')sel.first=v;else sel.cust[g]=isNaN(+v)?v:+v}
+  else if(b.dataset.act==='resetc'){sel.cust=JSON.parse(JSON.stringify(DEF_SEL.cust))}
+  else if(b.id==='play'){sfx('click',null,true);NET.start();return}
+  else if(b.dataset.act==='resume'){resume();return}
+  else if(b.dataset.act==='quit'){quitToMenu();return}
+  else if(b.dataset.act==='again'){NET.start();return}
+  else if(b.dataset.act==='menu'){quitToMenu();return}
+  else if(b.dataset.act==='hub'){B.returnToHub();return}
+  else return;
+  sfx('click',null,true);saveSel();buildMenu();
+});
+$('hubb').onclick=()=>B.returnToHub();
+// ---------- aperçu 3D du menu : le skin se transforme en objets ----------
+let preview=null,previewMap=null;
+function menuPreview(){
+  if(G)return;
+  if(previewMap!==sel.map){previewMap=sel.map;W=makeWorld(sel.map,777,'none');buildMapMeshes(W,false)}
+  if(!preview||preview.skin!==sel.skin){if(preview){scene.remove(preview.root)}
+    const P=buildChar(sel.skin),root=new THREE.Group();root.add(P.root);scene.add(root);
+    const s=W.spH[0]||[0,0];root.position.set(s[0],0,s[1]);preview={P,root,skin:sel.skin,t:0,x:s[0],z:s[1],prop:null,ph:0}}
+}
+function updPreview(dt){if(!preview||G)return;const pv=preview,P=pv.P;pv.t+=dt;
+  // toutes les 2,5 s : humain → objet → humain…
+  const ph=Math.floor(pv.t/2.5);if(ph!==pv.ph){pv.ph=ph;if(pv.prop){pv.root.remove(pv.prop);pv.prop=null}
+    if(ph%2===1){const ks=Object.keys(W.def.pool);const k=ks[ph%ks.length];pv.prop=propMesh(k,ph%3);pv.prop.scale.setScalar(1.3);pv.root.add(pv.prop);puff(pv.x,.3,pv.z,1.3,'#ffffff',8);if(AC)sfx('morph',null,true)}
+    else if(ph>0){puff(pv.x,.3,pv.z,1.1,'#ffffff',6)}}
+  P.root.visible=!pv.prop;
+  if(pv.prop){const inn=pv.prop.userData.inner;inn.position.y=Math.abs(Math.sin(pv.t*6))*.1;pv.prop.rotation.y=pv.t*.8}
+  else animChar(P,{alive:true,vx:0,vz:0,onGround:true,pitch:0,role:'H',dance:Math.floor(pv.t/5)%2===0,stun:0},dt);
+  P.root.rotation.y=Math.sin(pv.t*.5)*.5+.3;
+  if(TEST&&window.__camO){const o=window.__camO;cam.position.set(o[0],o[1],o[2]);cam.lookAt(0,0,0);cam.fov=60;cam.updateProjectionMatrix();return}
+  const a=pv.t*.12,R=4.4,x=pv.x,z=pv.z;const narrow=innerWidth<820;
+  cam.position.set(x+Math.sin(a)*R,1.8,z+Math.cos(a)*R);const rx=Math.cos(a),rz=-Math.sin(a);
+  cam.lookAt(x+(narrow?0:rx*1.4),narrow?.3:.9,z+(narrow?0:rz*1.4));cam.fov=60;cam.updateProjectionMatrix();
+}
+
+// ---------- HUD ----------
+const ui={hitT:0,shakeA:0,feedN:0,sniffT:0,deadShown:false,
+  gameStart(){setScreen(null);showHUD(true);$('feed').innerHTML='';$('dead').hidden=true;this.lastRole=null;if(preview){scene.remove(preview.root);preview=null}previewMap=null},
+  toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(this.tT);this.tT=setTimeout(()=>e.classList.remove('on'),2400)},
+  feed(html,me){const f=$('feed');const d=document.createElement('div');d.innerHTML=html;if(me)d.className='me';f.prepend(d);while(f.children.length>5)f.lastChild.remove();setTimeout(()=>d.remove(),6000)},
+  streak(t,s){const e=$('streak');e.innerHTML=esc(t)+(s?'<small>'+esc(s)+'</small>':'');e.classList.add('on');clearTimeout(this.sT);this.sT=setTimeout(()=>e.classList.remove('on'),1600)},
+  hitmark(k){const e=$('hitm');e.className='on '+(k==='miss'?'miss':k==='k'?'k':'');clearTimeout(this.hT);this.hT=setTimeout(()=>e.className='',140)},
+  hurt(){$('vign').style.opacity=.8;setTimeout(()=>$('vign').style.opacity=0,250);this.shakeA=.6},
+  roleCard(){const me=G.me;const md=modeDef();const isS=me.role==='S';
+    const others=G.players.filter(p=>p.role===me.role&&p!==me).map(p=>p.name);
+    banner(isS?'TU CHERCHES !':'TU TE CACHES !',(md.solo?md.name:'Manche '+(G.round+1)+' / '+G.rounds)+(others.length?' · avec '+others.slice(0,3).join(', '):''),3000);
+    sfx(isS?'roleS':'roleH',null,true)},
+  sniffResult(r){const e=$('sniff');let dir='';if(r.d>=0){const me=G.me;const a=wrapA(Math.atan2(-r.dx,-r.dz)-me.yaw);dir=Math.abs(a)<.6?'devant toi':Math.abs(a)>2.5?'derrière toi':a>0?'à ta gauche':'à ta droite'}
+    e.innerHTML='🐽 '+(r.n?r.n+' Planqué'+(r.n>1?'s':'')+' à moins de 16 m':'Rien qui sente le Planqué ici…')+(r.d>=0?' · le plus proche : '+r.d+' m, '+dir:'');e.classList.add('on');this.sniffT=4.5;sfx('sniffr',null,true)},
+  hud(dt){
+    const me=G.me;if(!me)return;const c=G.cfg.cust;
+    // haut : phase + chrono + Planqués restants
+    const ph=$('ph'),tm=$('tm');const st=G.state;
+    ph.textContent=st==='intro'?'Prêts ?':st==='hide'?'🙈 Planque':st==='seek'?'🔍 Recherche':st==='post'?'Fin de manche':'Fin';ph.className='ph'+(st==='seek'?' seek':'');
+    const solo=G.cfg.mode==='survie'||G.cfg.mode==='traque';
+    tm.textContent=st==='seek'&&solo?fmtT(G.elapsed):fmtT(G.stT);tm.className='tm'+(st==='seek'&&!solo&&G.stT<30?' hurry':'');
+    const H=G.players.filter(p=>p.role==='H'||p.role==='G'),alive=H.filter(p=>p.alive&&p.role==='H');$('hc').textContent='🙈 '+alive.length+' / '+H.length;
+    // rôle
+    const ro=$('role');const r=!me.alive?(me.infectT>0?'🧟 Tu vas chercher…':'👻 Fantôme'):me.role==='S'?'🔍 Chercheur':me.form?'🙈 '+PROPS[me.form.k].name:'🙈 Planqué';ro.textContent=r;ro.className='pill '+(!me.alive?'g':me.role==='S'?'s':'h');
+    // vie
+    $('hpn').textContent=Math.max(0,Math.ceil(me.hp));const hb=$('hpbar');hb.firstChild.style.width=cl(me.hp/me.maxhp*100,0,100)+'%';hb.classList.toggle('low',me.hp/me.maxhp<.35);$('hpic').textContent=me.role==='S'?'💚':me.form?'📦':'💚';
+    $('hpbox').style.visibility=me.alive?'visible':'hidden';
+    // capacités
+    const ab=[];const A=(ic,l,k,n,cd,cdM,on,off)=>ab.push('<div class="ab'+(on?' on':'')+(off?' off':'')+'"><kbd>'+k+'</kbd>'+(n!=null?'<span class="n">'+n+'</span>':'')+'<span class="ic">'+ic+'</span><small>'+l+'</small>'+(cd>0?'<div class="cd" style="height:'+cl(cd/cdM*100,0,100)+'%"></div>':'')+'</div>');
+    if(me.alive&&me.role==='H'){A('🪄','Devenir','E',null,me.morphCD,1.2,!!this.aimP);A(me.lock?'🔒':'🔓',me.lock?'Bloqué':'Libre','R',null,0,1,me.lock,!me.form);A('🏃','Leurre','C',me.decoys,0,1,false,me.decoys<=0||!(st==='seek'||st==='hide'));A('📢','Provoquer','F',null,me.tauntCD,8,false,st!=='seek');A('💨','Sprint','⇧',null,me.dashCD,5)}
+    else if(me.alive&&me.role==='S'){A('📯','Pouêt','Clic',null,0,1);if(c.sniff)A('🐽','Flair','F',null,me.sniffCD,16,false,st!=='seek');A('🥡','Farine','G',me.flour,0,1,false,me.flour<=0||st!=='seek');A('🔎','Zoom','Clic D',null,0,1,!!this.zoom)}
+    const abh=ab.join('');if(abh!==this.abh){$('abil').innerHTML=abh;this.abh=abh}
+    // viseur et aide
+    const cr=$('cross');cr.className=me.role==='H'&&me.alive?'prop':'';cr.dataset.k=this.aimP?'ok':'';cr.style.display=me.alive&&st!=='end'?'':'none';
+    const hint=$('hint');let ht='';
+    if(sel.set.hints&&me.alive&&me.role==='H'&&(st==='hide'||st==='seek')){if(this.aimP)ht='E / clic : devenir '+PROPS[this.aimP.k].name;else if(!me.form)ht='Vise un objet du décor (moins de 7 m) et appuie sur E';else if(me.moving>.6&&st==='seek')ht='Attention, tu bouges : ça se voit !';
+      if(st==='seek'&&!ht||st==='seek'&&me.form&&me.moving<=.6){for(const s of G.players)if(s.role==='S'&&s.alive){const dx=me.x-s.x,dz=me.z-s.z,d=Math.hypot(dx,dz);if(d<11&&Math.abs(wrapA(Math.atan2(-dx,-dz)-s.yaw))<.4){ht='👀 Un Chercheur regarde par ici… ne bouge plus !';break}}}}
+    hint.hidden=!ht;if(ht)hint.textContent=ht;
+    // objet du jour
+    const ob=$('obj');ob.hidden=!G.objet;if(G.objet)ob.textContent='⭐ Objet du jour : '+PROPS[G.objet].name+' (points ×2)';
+    // équipes
+    let th='';if(G.cfg.mode==='teams'){const s=[0,1].map(t=>G.players.filter(p=>p.team===t).reduce((a,p)=>a+p.score,0));th='<div class="t0">🔴 Équipe Fraise · '+s[0]+'</div><div class="t1">🔵 Équipe Myrtille · '+s[1]+'</div>'}
+    else th='<div>⭐ '+me.score+' pts</div>';
+    if(th!==this.th){$('teams').innerHTML=th;this.th=th}
+    // yeux bandés
+    const bl=$('blind');const blind=me.role==='S'&&me.alive&&(st==='hide'||st==='intro'&&G.stT<1.5);bl.classList.toggle('on',blind);if(blind){$('blindn').textContent=Math.ceil(st==='hide'?G.stT:G.cfg.cust.hide);$('blinds').textContent='Astuce : écoute les bruits de pas… et les provocations !'}
+    $('stars').classList.toggle('on',me.stun>0);
+    this.sniffT-=dt;if(this.sniffT<=0)$('sniff').classList.remove('on');
+    // éliminé
+    const dead=!me.alive&&st!=='end'&&st!=='post';$('dead').hidden=!dead;
+    if(dead){const f=G.spec;$('deadt').textContent=me.infectT>0?'Trouvé ! Tu deviens Chercheur…':'Trouvé !';$('deads').textContent=f?'Tu regardes '+f.name+' · clic pour changer':''}
+    // tableau des scores
+    $('tab').hidden=!(keys.Tab&&scr.hidden);if(keys.Tab)$('tab').innerHTML=scoreTable(buildResults(),true);
+    updTags();
+  }
+};
+// étiquettes de nom (seulement ce que mon camp a le droit de voir)
+const tagEls=new Map();
+function updTags(){const me=G.me;const seen=new Set();
+  for(const p of G.players){if(p===me||!p.alive)continue;
+    let show=false,cls='';
+    if(p.role==='S'){show=true;cls='s'}
+    else if(p.role==='H'&&(me.role==='H'||me.role==='G'||!me.alive)){show=true;cls='h'}
+    else if(p.role==='H'&&!p.form&&me.role==='S'){show=G.state!=='hide';cls='h'}
+    if(G.state==='post'&&p.role==='H'){show=true;cls='h'}
+    if(!show)continue;const D=dims(p);const s=toScreen(p.x,p.y+D.h+.35,p.z);if(!s)continue;
+    if(Math.hypot(p.x-cam.position.x,p.z-cam.position.z)>40)continue;
+    let e=tagEls.get(p.id);if(!e){e=document.createElement('div');tagBox.appendChild(e);tagEls.set(p.id,e)}
+    const txt=(p.role==='H'&&me.role!=='S'?'▼ ':'')+p.name+(p.form&&me.role!=='S'?' · '+PROPS[p.form.k].name:'');
+    if(e.dataset.t!==txt){e.textContent=txt;e.dataset.t=txt}e.className='ntag '+cls;e.style.left=s[0]+'px';e.style.top=s[1]+'px';seen.add(p.id)}
+  for(const [id,e] of tagEls)if(!seen.has(id)){e.remove();tagEls.delete(id)}}
+function clearTags(){for(const [,e] of tagEls)e.remove();tagEls.clear()}
+
+// ---------- effets des événements (communs hôte / clients) ----------
+function fxApply(ev){if(!G)return;const P=G.players;
+  switch(ev.f){
+  case 'shot':{const p=P[ev.o];if(!p)return;if(!G.auth&&p===G.me&&!ev.local)return;tracer(ev.a,ev.b,'#ff5fa2');
+    if(p.mesh)p.mesh.P.anim.shoot=1;if(p===G.me){VM.kick=1;const bl=VM.gun&&VM.gun.userData.bulb;if(bl)bl.scale.set(.06,.08,.1)}
+    sfx('pouet',p);if(ev.h==='x'||ev.h==='w')burst(ev.b[0],ev.b[1],ev.b[2],CONF,6,3,.07,8);break}
+  case 'hit':{const h=P[ev.i];if(!h)return;h.hitT=.25;const D=dims(h);confetti(h.x,h.y+D.h*.6,h.z,18);sfx('boing',h);popText(h.x,h.y+D.h+.3,h.z,'-'+ev.a,'h');if(h===G.me){ui.hurt();sfx('ouch',null,true)}break}
+  case 'miss':{const s=P[ev.o],pr=W.props[ev.w];if(pr){pr.wob=.6;popText(pr.x,pr.y+pr.h+.3,pr.z,'Raté !','r')}sfx('rate',s);if(s===G.me&&ev.a>0){ui.hurt();popText(cam.position.x,cam.position.y-.3,cam.position.z,'-'+ev.a,'r')}break}
+  case 'found':{const h=P[ev.i],by=P[ev.o];if(!h)return;const D=dims(h);confetti(h.x,h.y+D.h*.5,h.z,70);puff(h.x,h.y+.2,h.z,1.4,'#ffffff',10);ring(h.x,h.y+.05,h.z,'#ffd23f',4,.6);sfx('found',h);
+    h.alive=false;h.found=1.8;
+    ui.feed('🔍 <b>'+esc(by?by.name:'?')+'</b> a trouvé <b>'+esc(h.name)+'</b>'+(ev.k?' ('+esc(PROPS[ev.k].name)+')':''),h===G.me||by===G.me);
+    if(by===G.me){ui.streak('TROUVÉ !',h.name+(ev.k?' était '+PROPS[ev.k].name.toLowerCase():''));sfx('fanfare',null,true)}
+    if(h===G.me){sfx('lose',null,true);G.spec=null}break}
+  case 'morph':{const p=P[ev.i];if(!p)return;if(!G.auth&&p===G.me){if(G.t-(p.mfx||-9)<1.5)return;p.mfx=G.t}if(!G.auth&&p!==G.me)p.form={k:ev.k,v:ev.v,s:ev.s};const D=dims(p);puff(p.x,p.y+.1,p.z,Math.max(.9,D.r*2.4),'#ffffff',8);sfx('morph',p);break}
+  case 'taunt':{const p=P[ev.i];if(!p)return;p.taunt=1.3;const D=dims(p);notes(p.x,p.y+D.h+.2,p.z,5);tauntSfx(ev.n,p);if(p===G.me)ui.toast(p.taunts?'📢 +3 points !':'📢 Provocation !');break}
+  case 'decoy':{const p=P[ev.i];puff(ev.x,.2,ev.z,1,'#ffffff',6);sfx('decoy',{x:ev.x,y:.5,z:ev.z});break}
+  case 'pop':{confetti(ev.x,ev.y+.4,ev.z,30);puff(ev.x,ev.y,ev.z,1,'#ffd6ec',6);popText(ev.x,ev.y+1.2,ev.z,'Leurre !','h');sfx('pop',{x:ev.x,y:ev.y,z:ev.z});if(!G.auth){const i=G.decoys.findIndex(d=>d.id===ev.id);if(i>=0){scene.remove(G.decoys[i].mesh);G.decoys.splice(i,1)}}if(ev.o===G.me.id)ui.toast('C’était un leurre !');break}
+  case 'flour':{puff(ev.x,ev.y,ev.z,3.6,'#ffffff',16);ring(ev.x,.06,ev.z,'#ffffff',3.6,.5);burst(ev.x,ev.y,ev.z,'#ffffff',30,6,.12,6);sfx('flour',{x:ev.x,y:ev.y,z:ev.z});break}
+  case 'throw':{if(ev.o!==G.me.id)spawnProj(ev.o,ev.a,ev.v,false);break}
+  case 'beep':{const p=P[ev.i];if(!p)return;const D=dims(p);burst(p.x,p.y+D.h,p.z,['#ffd23f','#ffffff'],6,2.5,.08,4);sfx('beep',p);break}
+  case 'last':{const p=P[ev.i];if(!p)return;ui.feed('⭐ <b>'+esc(p.name)+'</b> est le dernier Planqué ! +10 points',p===G.me);if(p===G.me)ui.streak('DERNIER PLANQUÉ !','+10 points, tiens bon !');break}
+  case 'stun':{const p=P[ev.i];if(!p)return;p.stun=5;notes(p.x,p.y+2.1,p.z,4,'#ffd23f');sfx('stun',p);if(p===G.me)ui.toast('💫 Trop de tirs ratés ! Étourdi 5 s');break}
+  case 'sniff':{ring(ev.x,.08,ev.z,'#9be564',16,1.2);sfx('sniff',{x:ev.x,y:1,z:ev.z});break}
+  case 'roundEnd':{banner(ev.hw?'LES PLANQUÉS GAGNENT !':'TOUS TROUVÉS !',ev.msg,3500);const myS=G.me.role==='S';sfx((ev.hw?!myS:myS)?'win':'lose',null,true);
+    for(const [id,k] of ev.rv||[]){const p=P[id];if(p){G.beams.push(beam(p.x,p.z,'#ffd23f'));confetti(p.x,p.y+1,p.z,25)}}
+    G.state='post';G.stT=6;break}
+  }}
+
+// ---------- résultats ----------
+function buildResults(){const mode=G.cfg.mode;
+  const rows=G.players.map(p=>({id:p.id,name:p.name,skin:p.skin,team:p.team,score:p.score,finds:p.finds,surv:p.surv,taunts:p.taunts,bot:p.bot,fav:Object.entries(p.forms||{}).sort((a,b)=>b[1]-a[1])[0]?.[0]||null}));
+  rows.sort((a,b)=>b.score-a.score);
+  const r={mode,rows,me:G.me.id,teams:null,winner:null,time:null};
+  if(mode==='teams'){r.teams=[0,1].map(t=>rows.filter(x=>x.team===t).reduce((a,x)=>a+x.score,0));r.winner=r.teams[0]===r.teams[1]?-1:r.teams[0]>r.teams[1]?0:1}
+  else if(mode==='survie'||mode==='traque'){r.time=Math.round(G.elapsed);r.winner=G.me.id}
+  else r.winner=rows[0]?rows[0].id:-1;
+  return r}
+function scoreTable(r,live){
+  const row=x=>'<tr class="'+(x.id===r.me?'me':'')+'"><td>'+esc(x.name)+(x.bot?' 🤖':'')+'</td><td class="n">'+x.score+'</td><td class="n">'+x.finds+'</td><td class="n">'+x.surv+'</td><td class="n">'+x.taunts+'</td></tr>';
+  const head='<tr><th>Joueur</th><th class="n">Points</th><th class="n">🔍</th><th class="n">🙈</th><th class="n">📢</th></tr>';
+  if(r.teams){return '<div class="teams">'+[0,1].map(t=>'<div><div class="tcap t'+t+'">'+(t?'🔵 Myrtille':'🔴 Fraise')+' · '+r.teams[t]+'</div><table class="tbl">'+head+r.rows.filter(x=>x.team===t).map(row).join('')+'</table></div>').join('')+'</div>'}
+  return '<table class="tbl">'+head+r.rows.map(row).join('')+'</table>'}
+function showResults(r){
+  if(!G)return;G.state='end';showHUD(false);unlockPointer();clearTags();
+  const me=r.rows.find(x=>x.id===r.me)||r.rows[0];let won=false,title='',sub='';
+  if(r.mode==='teams'){const myT=me.team;won=r.winner===myT;title=r.winner<0?'ÉGALITÉ !':won?'VICTOIRE !':'DÉFAITE…';sub=r.winner<0?'Les deux équipes à '+r.teams[0]+' points':'L’équipe '+(r.winner?'Myrtille':'Fraise')+' gagne '+r.teams[r.winner]+' à '+r.teams[1-r.winner]}
+  else if(r.mode==='survie'){won=true;title=fmtT(r.time);sub='de survie face aux Chercheurs';if(r.time>STATS.bestSurvie){STATS.bestSurvie=r.time;sub+=' · nouveau record !'}B.submitRecord('survie',r.time,{label:'s'})}
+  else if(r.mode==='traque'){won=true;title=fmtT(r.time);sub='pour trouver les 6 Planqués';if(!STATS.bestTraque||r.time<STATS.bestTraque){STATS.bestTraque=r.time;sub+=' · nouveau record !'}B.submitRecord('traque',r.time,{label:'s',higherIsBetter:false})}
+  else{won=r.winner===me.id;const w=r.rows[0];title=won?'VICTOIRE !':'BIEN JOUÉ !';sub=w.name+' gagne avec '+w.score+' points'}
+  // stats + XP
+  STATS.games++;if(won&&!/survie|traque/.test(r.mode))STATS.wins++;STATS.finds+=me.finds;STATS.survived+=me.surv;STATS.taunts+=me.taunts;const xp=me.finds*15+me.surv*25+(won?50:10)+me.taunts*2;STATS.xp+=xp;saveStats();
+  try{B.result(me.score,{label:'pts'});if(won&&!/survie|traque/.test(r.mode))B.challenge('victoire',1);if(me.finds)B.challenge('trouveur',me.finds);if(me.surv)B.challenge('planque',me.surv)}catch(e){}
+  // récompenses
+  const aw=[];const best=(f)=>r.rows.slice().sort((a,b)=>b[f]-a[f])[0];
+  const f1=best('finds');if(f1&&f1.finds)aw.push(['🔍 Fin limier',f1.name+' · '+f1.finds]);const s1=best('surv');if(s1&&s1.surv)aw.push(['🙈 Roi de la planque',s1.name+' · '+s1.surv]);const t1=best('taunts');if(t1&&t1.taunts)aw.push(['📢 Grande gueule',t1.name+' · '+t1.taunts]);
+  if(me.fav)aw.push(['🪄 Ton objet préféré',PROPS[me.fav].name]);
+  let h='<h2>'+esc(title)+'</h2><p>'+esc(sub)+'</p>';
+  h+='<div class="awards">'+aw.map(a=>'<div><b>'+esc(a[0])+'</b>'+esc(a[1])+'</div>').join('')+'</div>';
+  if(!/survie|traque/.test(r.mode))h+=scoreTable(r);
+  h+='<p class="keys">+'+xp+' XP · Niveau '+level()+'</p>';
+  const c=B.isClient();
+  h+='<div class="row2">'+(c?'<button class="btn ghost" disabled>L’hôte relance…</button>':'<button class="btn big" data-act="again">Rejouer</button>')+'<button class="btn ghost" data-act="menu">Menu</button>'+(inHubUI()?'<button class="btn ghost" data-act="hub">🕹️ Biliba</button>':'')+'</div>';
+  setScreen(h,false);sfx(won?'win':'lose',null,true);
+  // petite danse des gagnants
+  for(const p of G.players)p.dance=!!(r.teams?p.team===r.winner:p.id===r.winner);
+  G.specCam=true;
+}
+function pauseMenu(){if(!G||G.state==='end')return;G.paused=B.isSolo();
+  setScreen('<h2>Pause</h2>'+(!B.isSolo()?'<p>La partie continue en ligne !</p>':'')+scoreTable(buildResults(),true)+'<div class="row2"><button class="btn big" data-act="resume">Reprendre</button><button class="btn ghost" data-act="quit">Quitter la partie</button></div>'+'<div class="opt"><span class="l">Sensibilité</span><input type="range" min=".2" max="3" step=".05" data-rng="sens" value="'+sel.set.sens+'"></div><div class="opt"><span class="l">Volume</span><input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+sel.set.vol+'"></div>');
+  for(const r of menu.querySelectorAll('[data-rng]'))r.oninput=()=>{sel.set[r.dataset.rng]=+r.value;saveSel()}}
+function resume(){if(!G)return;G.paused=false;setScreen(null);lockPointer()}
+function quitToMenu(){const host=B.isHost();endMatch();clearTags();showHUD(false);unlockPointer();buildMenu();if(host)NET.event({e:'lobby'})}
+$('pauseb').onclick=()=>{pauseMenu();unlockPointer()};

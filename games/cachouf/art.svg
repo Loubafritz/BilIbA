@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd8ff"/><stop offset="1" stop-color="#e8f8ff"/></linearGradient>
+  </defs>
+  <rect width="280" height="160" fill="url(#sky)"/>
+  <rect y="112" width="280" height="48" fill="#cfe9a8"/>
+  <rect x="0" y="40" width="280" height="74" fill="#fff1c4" stroke="#2b1d4f" stroke-width="3"/>
+  <g stroke="#2b1d4f" stroke-width="3" stroke-linejoin="round">
+    <!-- chaises : l'une d'elles a des yeux ! -->
+    <rect x="30" y="86" width="34" height="6" rx="2" fill="#e8a25a"/>
+    <rect x="30" y="62" width="34" height="24" rx="3" fill="#e8a25a"/>
+    <line x1="33" y1="92" x2="33" y2="122"/><line x1="61" y1="92" x2="61" y2="122"/>
+    <rect x="84" y="86" width="34" height="6" rx="2" fill="#e8a25a"/>
+    <rect x="84" y="62" width="34" height="24" rx="3" fill="#e8a25a"/>
+    <line x1="87" y1="92" x2="87" y2="122"/><line x1="115" y1="92" x2="115" y2="122"/>
+    <!-- citrouille -->
+    <ellipse cx="160" cy="110" rx="24" ry="17" fill="#ff8a1a"/>
+    <path d="M160 93 q2 -10 8 -12" fill="none"/>
+    <!-- plante -->
+    <rect x="212" y="98" width="26" height="24" rx="3" fill="#e8724a"/>
+    <path d="M225 98 q-16 -22 -10 -34 q6 14 10 34 q4 -20 14 -30 q2 16 -14 30" fill="#3fae4f"/>
+  </g>
+  <!-- les yeux qui trahissent le Planqué -->
+  <g stroke="#2b1d4f" stroke-width="2">
+    <ellipse cx="96" cy="73" rx="5" ry="6" fill="#fff"/><ellipse cx="108" cy="73" rx="5" ry="6" fill="#fff"/>
+  </g>
+  <circle cx="97" cy="74" r="2.4" fill="#2b1d4f"/><circle cx="109" cy="74" r="2.4" fill="#2b1d4f"/>
+  <text x="140" y="32" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="30" fill="#ffd23f" stroke="#2b1d4f" stroke-width="3" paint-order="stroke">CACH<tspan fill="#ff5fa2">OUF</tspan></text>
+</svg>

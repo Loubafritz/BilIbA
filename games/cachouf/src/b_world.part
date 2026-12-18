@@ -1,0 +1,126 @@
+// =====================================================================
+//  MONDE : grille, objets du décor (placement à graine), collisions, rayons, chemins
+// =====================================================================
+let W=null;
+const CELL=2;
+function makeWorld(mapId,seed,mod){
+  const def=MAPS.find(m=>m.id===mapId)||MAPS[0];
+  const R=mulberry((seed|0)||12345);
+  const GW=Math.max(...def.grid.map(r=>r.length)),GH=def.grid.length;
+  const g=def.grid.map((r,z)=>{let s=r.padEnd(GW,'.').slice(0,GW).split('');if(z===0||z===GH-1)s=s.map(()=>'#');s[0]='#';s[GW-1]='#';return s});
+  const w={def,GW,GH,g,half:[GW*CELL/2,GH*CELL/2],boxes:[],boxAt:[],props:[],propsIn:[],spC:[],spH:[],floor:[],seed,mod};
+  const cx2x=cx=>(cx-GW/2+.5)*CELL, cz2z=cz=>(cz-GH/2+.5)*CELL;w.cx2x=cx2x;w.cz2z=cz2z;
+  for(let z=0;z<GH;z++){w.boxAt.push(new Array(GW).fill(null));w.propsIn.push([...Array(GW)].map(()=>[]))}
+  for(let z=0;z<GH;z++)for(let x=0;x<GW;x++){const c=g[z][x];
+    if(FURN_H[c]){const pad=c==='#'?0:.06;const b={x0:cx2x(x)-1+pad,x1:cx2x(x)+1-pad,z0:cz2z(z)-1+pad,z1:cz2z(z)+1-pad,h:FURN_H[c],c,cx:x,cz:z};w.boxes.push(b);w.boxAt[z][x]=b}
+    else{w.floor.push([x,z]);if(c==='C')w.spC.push([cx2x(x),cz2z(z)]);if(c==='H')w.spH.push([cx2x(x),cz2z(z)])}}
+  if(!w.spC.length)w.spC.push([cx2x(w.floor[0][0]),cz2z(w.floor[0][1])]);
+  if(!w.spH.length){const f=w.floor[w.floor.length-1];w.spH.push([cx2x(f[0]),cz2z(f[1])])}
+  // --- objets du décor ---
+  const pool=[];for(const k in def.pool)for(let i=0;i<def.pool[k];i++)pool.push(k);
+  const small=pool.filter(k=>PROPS[k].r<=.32);
+  const solid=(x,z)=>x<0||z<0||x>=GW||z>=GH||!!FURN_H[g[z][x]];
+  const scaleBase=mod==='geant'?1.35:1;
+  const tryPlace=(k,x,y,z,yaw,s)=>{const P=PROPS[k],r=P.r*s;const cx=Math.floor(x/CELL+GW/2),cz=Math.floor(z/CELL+GH/2);
+    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){const L=w.propsIn[cz+dz]&&w.propsIn[cz+dz][cx+dx];if(!L)continue;for(const o of L)if(Math.abs(o.y-y)<.5&&Math.hypot(o.x-x,o.z-z)<o.r+r+.12)return null}
+    if(y<.01){// ne pas mordre dans un mur/meuble
+      for(const b of nearBoxes(w,x,z,r+.1))if(x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1)return null}
+    const o={i:w.props.length,k,v:Math.floor(R()*P.cols.length),s,x,y,z,yaw,r,h:P.h*s};w.props.push(o);w.propsIn[cz][cx].push(o);return o};
+  let lastK=pick2(pool,R);
+  for(const [x,z] of w.floor){const c=g[z][x];if(c==='C'||c==='H')continue;
+    const nWall=(solid(x-1,z)?1:0)+(solid(x+1,z)?1:0)+(solid(x,z-1)?1:0)+(solid(x,z+1)?1:0);
+    const corridor=(solid(x-1,z)&&solid(x+1,z))||(solid(x,z-1)&&solid(x,z+1));
+    if(corridor)continue;
+    const n=R()<(nWall?.62:.2)?(R()<.35?2:1):0;
+    for(let i=0;i<n;i++){
+      const k=R()<.45?lastK:pick2(pool,R);lastK=k;
+      // vers le mur le plus proche si possible
+      let ox=(R()-.5)*1.2,oz=(R()-.5)*1.2;
+      if(solid(x-1,z))ox=-.45-R()*.3;else if(solid(x+1,z))ox=.45+R()*.3;
+      if(solid(x,z-1))oz=-.45-R()*.3;else if(solid(x,z+1))oz=.45+R()*.3;
+      const yaw=PROPS[k].r>.3||R()<.6?Math.floor(R()*4)*Math.PI/2+(R()-.5)*.25:R()*6.28;
+      tryPlace(k,cx2x(x)+ox,0,cz2z(z)+oz,yaw,scaleBase*(.92+R()*.16));
+    }}
+  // petits objets posés sur les tables, comptoirs et lits
+  for(const b of w.boxes)if('TKB'.includes(b.c)&&small.length&&R()<.6){const k=pick2(small,R);tryPlace(k,(b.x0+b.x1)/2+(R()-.5)*.8,b.h,(b.z0+b.z1)/2+(R()-.5)*.8,R()*6.28,scaleBase*(.92+R()*.16))}
+  // nav : cases praticables
+  w.walk=g.map(r=>r.map(c=>!FURN_H[c]));
+  return w;
+}
+function pick2(a,R){return a[Math.floor(R()*a.length)]}
+function cellOf(w,x,z){return [Math.floor(x/CELL+w.GW/2),Math.floor(z/CELL+w.GH/2)]}
+function nearBoxes(w,x,z,r){const out=[];const [cx,cz]=cellOf(w,x,z);const n=Math.ceil((r+1)/CELL);
+  for(let dz=-n;dz<=n;dz++)for(let dx=-n;dx<=n;dx++){const row=w.boxAt[cz+dz];const b=row&&row[cx+dx];if(b)out.push(b)}
+  return out}
+function nearProps(w,x,z,n){const out=[];const [cx,cz]=cellOf(w,x,z);n=n||1;
+  for(let dz=-n;dz<=n;dz++)for(let dx=-n;dx<=n;dx++){const row=w.propsIn[cz+dz];const L=row&&row[cx+dx];if(L)for(const o of L)out.push(o)}
+  return out}
+// hauteur du sol sous un cercle (sol, dessus des meubles, dessus des objets)
+function groundAt(w,x,z,r,y,dyn){let gy=0;
+  for(const b of nearBoxes(w,x,z,r))if(x+r*.7>b.x0&&x-r*.7<b.x1&&z+r*.7>b.z0&&z-r*.7<b.z1&&b.h<=y+.5)gy=Math.max(gy,b.h);
+  for(const o of nearProps(w,x,z,1)){const t=o.y+o.h;if(t<=y+.45&&Math.hypot(o.x-x,o.z-z)<o.r*.85+r*.3)gy=Math.max(gy,t)}
+  if(dyn)for(const o of dyn){const t=o.y+o.h;if(t<=y+.45&&Math.hypot(o.x-x,o.z-z)<o.r*.85+r*.3)gy=Math.max(gy,t)}
+  return gy}
+// repousse un cercle hors des murs, meubles, objets (et obstacles dynamiques : Planqués déguisés, leurres)
+function pushOut(w,p,r,h,dyn){
+  for(const b of nearBoxes(w,p.x,p.z,r)){if(b.h<=p.y+.05)continue;
+    const nx=cl(p.x,b.x0,b.x1),nz=cl(p.z,b.z0,b.z1),dx=p.x-nx,dz=p.z-nz,d=Math.hypot(dx,dz);
+    if(d<r){if(d>1e-4){p.x=nx+dx/d*r;p.z=nz+dz/d*r}else{const l=p.x-b.x0,rr=b.x1-p.x,t=p.z-b.z0,bo=b.z1-p.z,m=Math.min(l,rr,t,bo);if(m===l)p.x=b.x0-r;else if(m===rr)p.x=b.x1+r;else if(m===t)p.z=b.z0-r;else p.z=b.z1+r}}}
+  const col=o=>{if(o.y+o.h<=p.y+.05||o.y>=p.y+h)return;const dx=p.x-o.x,dz=p.z-o.z,d=Math.hypot(dx,dz),m=o.r*.85+r;if(d<m){if(d<1e-4){p.x+=m;return}p.x=o.x+dx/d*m;p.z=o.z+dz/d*m}};
+  for(const o of nearProps(w,p.x,p.z,1))col(o);
+  if(dyn)for(const o of dyn)col(o);
+  const [hx,hz]=w.half;p.x=cl(p.x,-hx+r,hx-r);p.z=cl(p.z,-hz+r,hz-r);
+}
+// ---------- rayons ----------
+function rayBox(o,d,b,maxT){let t0=0,t1=maxT;const mn=[b.x0,0,b.z0],mx=[b.x1,b.h,b.z1];
+  for(let a=0;a<3;a++){if(Math.abs(d[a])<1e-9){if(o[a]<mn[a]||o[a]>mx[a])return -1;continue}
+    let ta=(mn[a]-o[a])/d[a],tb=(mx[a]-o[a])/d[a];if(ta>tb){const t=ta;ta=tb;tb=t}t0=Math.max(t0,ta);t1=Math.min(t1,tb);if(t0>t1)return -1}
+  return t0}
+// rayon contre murs/meubles/sol : distance du premier obstacle (DDA sur la grille)
+function rayWorld(w,o,d,maxT){let best=maxT;
+  if(d[1]<-1e-6){const t=-o[1]/d[1];if(t<best)best=t}
+  const dl=Math.hypot(d[0],d[2]);if(dl<1e-6)return best;
+  // parcours des cases traversées
+  let [cx,cz]=cellOf(w,o[0],o[2]);const sx=d[0]>0?1:-1,sz=d[2]>0?1:-1;
+  const bx=x=>(x-w.GW/2)*CELL,bz=z=>(z-w.GH/2)*CELL;
+  let tMaxX=Math.abs(d[0])<1e-9?1e9:((bx(cx+(sx>0?1:0))-o[0])/d[0]),tMaxZ=Math.abs(d[2])<1e-9?1e9:((bz(cz+(sz>0?1:0))-o[2])/d[2]);
+  const tdx=Math.abs(d[0])<1e-9?1e9:CELL/Math.abs(d[0]),tdz=Math.abs(d[2])<1e-9?1e9:CELL/Math.abs(d[2]);
+  let t=0;
+  for(let i=0;i<80&&t<best;i++){
+    const row=w.boxAt[cz];if(!row){break}const b=row[cx];
+    if(b){const tb=rayBox(o,d,b,best);if(tb>=0&&tb<best)best=tb}
+    if(cx<0||cz<0||cx>=w.GW||cz>=w.GH)break;
+    if(tMaxX<tMaxZ){t=tMaxX;tMaxX+=tdx;cx+=sx}else{t=tMaxZ;tMaxZ+=tdz;cz+=sz}
+  }
+  return best}
+function rayCyl(o,d,cx,cz,r,y0,y1,maxT){
+  const ox=o[0]-cx,oz=o[2]-cz,a=d[0]*d[0]+d[2]*d[2];let best=-1;
+  if(a>1e-9){const b=2*(ox*d[0]+oz*d[2]),c=ox*ox+oz*oz-r*r,disc=b*b-4*a*c;
+    if(disc>=0){const s=Math.sqrt(disc);for(const t of [(-b-s)/(2*a),(-b+s)/(2*a)]){if(t<0||t>maxT)continue;const y=o[1]+d[1]*t;if(y>=y0&&y<=y1){best=t;break}}}}
+  if(Math.abs(d[1])>1e-9)for(const yy of [y1,y0]){const t=(yy-o[1])/d[1];if(t<0||t>maxT||(best>=0&&t>=best))continue;const x=ox+d[0]*t,z=oz+d[2]*t;if(x*x+z*z<=r*r)best=t}
+  return best}
+// premier objet du décor touché par un rayon (avant maxT)
+function rayProps(w,o,d,maxT){let best=maxT,hit=null;
+  for(const p of w.props){if(p.gone)continue;const t=rayCyl(o,d,p.x,p.z,p.r*.9,p.y,p.y+p.h,best);if(t>=0&&t<best){best=t;hit=p}}
+  return hit?{p:hit,t:best}:null}
+function losClear(w,a,b){const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...d);if(L<1e-4)return true;d[0]/=L;d[1]/=L;d[2]/=L;return rayWorld(w,a,d,L)>=L-.05}
+// ---------- chemins (A* sur la grille) ----------
+function pathTo(w,x,z,tx,tz){
+  const GW=w.GW,GH=w.GH;let [sx,sz]=cellOf(w,x,z),[ex,ez]=cellOf(w,tx,tz);
+  const ok=(cx,cz)=>cx>=0&&cz>=0&&cx<GW&&cz<GH&&w.walk[cz][cx];
+  if(!ok(ex,ez)){let bd=1e9,bx=ex,bz=ez;for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)if(ok(ex+dx,ez+dz)&&Math.abs(dx)+Math.abs(dz)<bd){bd=Math.abs(dx)+Math.abs(dz);bx=ex+dx;bz=ez+dz}ex=bx;ez=bz}
+  if(!ok(sx,sz)){for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]])if(ok(sx+dx,sz+dz)){sx+=dx;sz+=dz;break}}
+  const key=(a,b)=>b*GW+a;const gS=new Float32Array(GW*GH).fill(1e9),from=new Int32Array(GW*GH).fill(-1),closed=new Uint8Array(GW*GH);
+  const open=[[0,sx,sz]];gS[key(sx,sz)]=0;let found=false,it=0;
+  while(open.length&&it++<3000){let bi=0;for(let i=1;i<open.length;i++)if(open[i][0]<open[bi][0])bi=i;const [,cx,cz]=open.splice(bi,1)[0];const k=key(cx,cz);if(closed[k])continue;closed[k]=1;
+    if(cx===ex&&cz===ez){found=true;break}
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){const nx=cx+dx,nz=cz+dz;if(!ok(nx,nz))continue;if(dx&&dz&&(!ok(cx+dx,cz)||!ok(cx,cz+dz)))continue;
+      const nk=key(nx,nz),ng=gS[k]+(dx&&dz?1.414:1);if(ng<gS[nk]){gS[nk]=ng;from[nk]=k;open.push([ng+Math.hypot(ex-nx,ez-nz),nx,nz])}}}
+  if(!found)return null;
+  const cells=[];let k=key(ex,ez);while(k>=0){cells.push([k%GW,Math.floor(k/GW)]);k=from[k]}cells.reverse();
+  const pts=cells.map(([a,b])=>[w.cx2x(a),w.cz2z(b)]);pts[pts.length-1]=[tx,tz];
+  // lissage : saute les points visibles
+  const out=[];let i=0;const from3=[x,1,z];
+  while(i<pts.length-1){let j=pts.length-1;const a=i===0?from3:[pts[i][0],1,pts[i][1]];for(;j>i+1;j--)if(losClear(w,a,[pts[j][0],1,pts[j][1]])&&losClear(w,[a[0],.3,a[2]],[pts[j][0],.3,pts[j][1]]))break;out.push(pts[j]);i=j}
+  return out.length?out:[[tx,tz]]}
+function randFloor(w,R){const f=w.floor[Math.floor((R||Math.random)()*w.floor.length)];return [w.cx2x(f[0])+rnd(-.6,.6),w.cz2z(f[1])+rnd(-.6,.6)]}
