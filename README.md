@@ -1,8 +1,8 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.1`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.2`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.1` (*Tous les jeux dans games/*).
+- **Version actuelle** : `v1.2` (*Outils admin : journal et dépannage*).
 - **Site** : `https://loubafritz.github.io/biliba-game/`
 - **Dépôt GitHub** : `Loubafritz/biliba-game`
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
@@ -25,9 +25,11 @@ index.html              structure du hub seulement (menu, salon, comptes, portai
 core/version.js         version, identité du joueur (BILIBA_ME), site (BILIBA_SITE), BILIBA_UI
 core/accounts.js        comptes, records, classement, défis du jour & badges (window.ACCOUNTS, window.CHALLENGES)
 core/net.js             salon multijoueur P2P / relais cloud, indépendant de tout jeu (window.NET)
+core/rejoin.js          retour automatique dans le salon après un rechargement
 core/api.js             API unique window.BILIBA_CORE (alias de compatibilité : window.CS_BRIDGE) + démarrage du cœur
 hub/hub-controller.js   le menu (grille, salon, compte, classement, admin, mises à jour)
 hub/game-plugins.js     découverte et lancement des jeux games/<id>/, pont réseau jeu ↔ salon
+hub/admin-tools.js      outils admin : journal (window.BILIBA_LOG) et dépannage (salons / présences fantômes)
 hub/style.css           styles du hub
 games/index.json        liste officielle des jeux du site (marche aussi avec un dépôt privé)
 games/_sdk/             biliba-game.js (SDK de tous les jeux) + biliba-legacy.js (adaptateur des jeux historiques)
@@ -199,6 +201,13 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.2 (18/12/2026)
+- **Outils admin : journal et dépannage**
+- **📜 Journal** (Panel Admin) : journal de l'onglet (erreurs JS, salon, jeux ouverts, compte, actions admin ; 300 lignes, filtrable, copiable) et journal cloud des actions des admins (`arcade_hub_v26/adminLog/` : rôle, bannissement, suppression, création de compte, réglages du site, nettoyages).
+- **🧰 Dépannage** (Panel Admin) : état réseau de l'onglet et diagnostic copiable ; salons publics fantômes (hôte muet depuis 75 s) à supprimer un par un ou d'un coup ; présences « en ligne » fantômes ; invitations périmées et canaux de signalisation / relais cloud inactifs depuis 30 min ; recharger sans cache ; republier ou quitter son salon.
+- Nouveau fichier `hub/admin-tools.js` (`window.BILIBA_LOG`), chargé avant le cœur pour capter les erreurs dès l'ouverture.
+- **🔁 Retour automatique dans le salon** (`core/rejoin.js`, `window.BILIBA_REJOIN`) : après un rechargement de page (F5, téléphone qui coupe, appli en veille), l'onglet revient tout seul dans son salon pendant 3 min (hôte : même code, public ou privé ; client : il rejoint). Quand l'hôte recharge, ses clients reçoivent `HOST_LEFT { mayReturn }` et réessaient le même code pendant ~75 s. Quitter avec le bouton annule tout retour. `NET.hostCreateShortRoom(isPublic, forcedCode)`, `BILIBA_CORE.createPartyRoom(isPublic, code)`.
 
 ### v1.1 (18/12/2026)
 - **Tous les jeux dans games/** : plus aucun dossier de jeu à la racine du dépôt.

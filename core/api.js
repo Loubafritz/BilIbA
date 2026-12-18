@@ -323,9 +323,9 @@ const BILIBA_CORE = {
   bumpChallenge(id, n = 1) { return window.CHALLENGES ? window.CHALLENGES.bump(String(id), n) : null; },
   submitPluginRecord(gid, board, value, opts) { return ACCOUNTS.submitPluginRecord(gid, board, value, opts || {}); },
   addFgProgress(isCrown) { ACCOUNTS.addFgProgress(!!isCrown); },
-  createPartyRoom(isPublic = true) {
+  createPartyRoom(isPublic = true, code = '') {
     NET.roomPass = '';
-    NET.hostCreateShortRoom(!!isPublic);
+    NET.hostCreateShortRoom(!!isPublic, code);
     return NET.roomCode;
   },
   setPartyPublic(isPublic) {
@@ -383,6 +383,7 @@ const BILIBA_CORE = {
     NET.joinShortRoom(code, '');
   },
   leaveParty() {
+    if (window.BILIBA_REJOIN) window.BILIBA_REJOIN.forget(); // départ voulu : pas de retour automatique
     NET.leaveGracefully();
     setTimeout(() => {
       NET.reset();
@@ -477,11 +478,13 @@ try { if (typeof PROFILE_AUTO_SYNC !== 'undefined') PROFILE_AUTO_SYNC.init(); } 
 /* ---------- Cycle de vie de la page (départ propre du salon, présence) ---------- */
 
 window.addEventListener('beforeunload', () => {
-  try { NET.leaveGracefully(); } catch (_) {}
+  try { if (window.BILIBA_REJOIN) window.BILIBA_REJOIN.save(); } catch (_) {}
+  try { NET.leaveGracefully(true); } catch (_) {}
   try { if (typeof ACCOUNTS !== 'undefined' && ACCOUNTS.removePresence) ACCOUNTS.removePresence(true); } catch (_) {}
 });
 window.addEventListener('pagehide', () => {
-  try { NET.leaveGracefully(); } catch (_) {}
+  try { if (window.BILIBA_REJOIN) window.BILIBA_REJOIN.save(); } catch (_) {}
+  try { NET.leaveGracefully(true); } catch (_) {}
   try { if (typeof ACCOUNTS !== 'undefined' && ACCOUNTS.removePresence) ACCOUNTS.removePresence(true); } catch (_) {}
 });
 let _hiddenStreamTimer = null;
