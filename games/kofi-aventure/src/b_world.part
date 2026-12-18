@@ -1,0 +1,188 @@
+// =====================================================================
+//  MONDE : construction des niveaux (morceaux de parcours) + collisions
+//  Tout est en données pures (pas de Three.js ici) : c_render.js dessine.
+//  Repère d'un morceau : s = côté (droite), f = devant, u = hauteur, par
+//  rapport au « curseur » cur (bord de la dernière plateforme posée).
+// =====================================================================
+const GRAV=30, JUMP_V=11.5, DJUMP_V=10, RUN=8.2, STEP=.42;
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+
+// ---------- Collisions (boîtes tournées autour de Y, et cylindres) ----------
+// c.y = HAUT du solide, c.h = épaisseur (le solide va de c.y-c.h à c.y)
+function cLocal(c,x,z){const dx=x-c.x,dz=z-c.z;return [dx*c.cs-dz*c.sn,dx*c.sn+dz*c.cs]}// repère local (rotation -rot)
+function footOver(c,x,z,r){
+  if(c.kind==='cyl'){return Math.hypot(x-c.x,z-c.z)<c.r+r}
+  const l=cLocal(c,x,z);return Math.abs(l[0])<c.hx+r&&Math.abs(l[1])<c.hz+r}
+// pousse un cercle (x,z,r) hors du solide : renvoie [px,pz] ou null
+function pushCircle(c,x,z,r){
+  if(c.kind==='cyl'){const dx=x-c.x,dz=z-c.z,d=Math.hypot(dx,dz),R=c.r+r;if(d>=R)return null;if(d<1e-4)return [R,0];return [dx/d*(R-d),dz/d*(R-d)]}
+  const l=cLocal(c,x,z);const qx=cl(l[0],-c.hx,c.hx),qz=cl(l[1],-c.hz,c.hz);let ex=l[0]-qx,ez=l[1]-qz;const d=Math.hypot(ex,ez);let lx,lz;
+  if(d>=r)return null;
+  if(d<1e-4){const ox=c.hx-Math.abs(l[0]),oz=c.hz-Math.abs(l[1]);if(ox<oz){lx=(ox+r)*Math.sign(l[0]||1);lz=0}else{lx=0;lz=(oz+r)*Math.sign(l[1]||1)}}
+  else{lx=ex/d*(r-d);lz=ez/d*(r-d)}
+  // retour au repère du monde (rotation +rot)
+  return [lx*c.cs+lz*c.sn,-lx*c.sn+lz*c.cs]}
+// rayon (caméra, ombre) contre un solide : distance t ou Infinity
+function rayCol(c,o,d,maxT){
+  const y0=c.y-c.h,y1=c.y;
+  if(c.kind==='cyl'){// cylindre traité comme un prisme carré : suffisant pour la caméra
+    return rayBoxLocal(o[0]-c.x,o[1],o[2]-c.z,d[0],d[1],d[2],c.r*.9,c.r*.9,y0,y1,maxT)}
+  const lo=cLocal(c,o[0],o[2]);const ldx=d[0]*c.cs-d[2]*c.sn,ldz=d[0]*c.sn+d[2]*c.cs;
+  return rayBoxLocal(lo[0],o[1],lo[1],ldx,d[1],ldz,c.hx,c.hz,y0,y1,maxT)}
+function rayBoxLocal(ox,oy,oz,dx,dy,dz,hx,hz,y0,y1,maxT){let t0=0,t1=maxT;
+  const ax=[[ox,dx,-hx,hx],[oy,dy,y0,y1],[oz,dz,-hz,hz]];
+  for(const [o,d,a,b] of ax){if(Math.abs(d)<1e-8){if(o<a||o>b)return Infinity;continue}let ta=(a-o)/d,tb=(b-o)/d;if(ta>tb){const t=ta;ta=tb;tb=t}t0=Math.max(t0,ta);t1=Math.min(t1,tb);if(t0>t1)return Infinity}
+  return t0}
+function solidNow(c){return c.on!==false}
+
+// premier niveau où apparaît chaque sorte de morceau : on y met le panneau d'aide
+const FIRST_SEG={};for(const l of LEVELS)for(const k of l.seq)if(!FIRST_SEG[k])FIRST_SEG[k]=l.id;
+// ---------- Construction d'un niveau ----------
+function buildLevel(lv,mod){
+  const W=WORLDS[lv.w],rng=mulberry(hashStr(lv.id+'kofi')),df=lv.df||0;
+  const R=(a,b)=>a+rng()*(b-a),RI=(a,b)=>Math.floor(R(a,b+1)),RP=a=>a[Math.floor(rng()*a.length)],sgn=()=>rng()<.5?-1:1;
+  const L={lv,W,cols:[],ens:[],coins:[],spots:[],mangoes:[],checks:[],signs:[],crates:[],springs:[],fans:[],sweeps:[],jets:[],cannons:[],switches:[],deco:[],path:[],hidden:[],par:0,goal:null,spawn:null,killY:-12,boss:null};
+  const cur={x:0,y:0,z:0,a:0};
+  const P=(s,f,u)=>[cur.x+s*Math.cos(cur.a)+f*Math.sin(cur.a),cur.y+(u||0),cur.z-s*Math.sin(cur.a)+f*Math.cos(cur.a)];
+  const adv=(f,du)=>{const p=P(0,f,du||0);cur.x=p[0];cur.y=p[1];cur.z=p[2]};
+  const turn=k=>{cur.a=cl(cur.a+R(-.5,.5)*(k==null?1:k),-.75,.75)};
+  const mkBox=(p,w,d,h,rot,o)=>{const c=Object.assign({kind:'box',x:p[0],y:p[1],z:p[2],hx:w/2,hz:d/2,h:h||1,rot:rot||0,mat:'top'},o||{});c.cs=Math.cos(c.rot);c.sn=Math.sin(c.rot);c.bx=c.x;c.by=c.y;c.bz=c.z;c.dx=c.dy=c.dz=c.da=0;L.cols.push(c);return c};
+  const mkCyl=(p,r,h,o)=>{const c=Object.assign({kind:'cyl',x:p[0],y:p[1],z:p[2],r,h:h||1,rot:0,mat:'top'},o||{});c.cs=1;c.sn=0;c.bx=c.x;c.by=c.y;c.bz=c.z;c.dx=c.dy=c.dz=c.da=0;L.cols.push(c);return c};
+  // plateforme dans le repère du morceau : (s,f) = centre, u = hauteur du dessus
+  const box=(s,f,u,w,d,h,o)=>{const c=mkBox(P(s,f,u),w,d,h,cur.a,o);return c};
+  const node=(c)=>{c.seg=L._seg;L.path.push(c);return c};
+  const coin=(s,f,u)=>{L.coins.push({p:P(s,f,u)})};
+  const coinLine=(s0,f0,u0,s1,f1,u1,n,arc)=>{for(let i=0;i<n;i++){const t=n===1?.5:i/(n-1);coin(lerp(s0,s1,t),lerp(f0,f1,t),lerp(u0,u1,t)+(arc?Math.sin(t*Math.PI)*arc:0))}};
+  const spot=(s,f,u,pri)=>L.spots.push({p:P(s,f,u),pri,i:L.spots.length});
+  const sign=(s,f,u,text)=>{if(lv.tut||FIRST_SEG[L._type]===lv.id)L.signs.push({p:P(s,f,u),a:cur.a,text})};
+  const crate=(s,f,u,kind)=>{const c=mkBox(P(s,f,u+1),1,1,1,cur.a,{mat:'crate',crate:kind||'pep'});L.crates.push(c);return c};
+  const enemy=(type,s,f,u,o)=>{const p=P(s,f,u);L.ens.push(Object.assign({type,x:p[0],y:p[1],z:p[2],hx:p[0],hy:p[1],hz:p[2],a:cur.a,range:2.5,ax:[Math.cos(cur.a),-Math.sin(cur.a)]},o||{}))};
+  const deco=(s,f,u,w,d,n,clear)=>{for(let i=0;i<n;i++){const ss=R(-w/2+.6,w/2-.6),ff=R(-d/2+.6,d/2-.6);if(Math.abs(ss)<1.6&&rng()<.85)continue;if(clear&&Math.hypot(ss,ff)<clear)continue;const p=P(s+ss,f+ff,u);L.deco.push({k:RP(W.deco),p,s:R(.8,1.25),a:R(0,6.28)})}};
+  const pad=(f,u,w,d,h,o)=>node(box(0,f+d/2,u,w,d,h||2.5,o));
+  const isIce=W.id==='banquise';
+  const ens=()=>W.en;
+  const time=t=>{L.par+=t};
+
+  // ======= morceaux de parcours =======
+  const SEG={
+    start(){const c=box(0,5,0,10,12,4);node(c);L.spawn={x:cur.x,y:cur.y,z:cur.z+1.5,a:cur.a};deco(0,.9,0,10,1.8,4);
+      sign(-2.6,6.5,0,'Bienvenue ! Bouge avec ZQSD / WASD / flèches, la souris tourne la caméra.');coinLine(0,4,.8,0,10,.8,4);adv(11);time(2)},
+    path(){const len=R(12,17);const c=box(0,len/2,0,5,len,3,{ice:isIce});node(c);deco(0,len/2,0,5,len,4);coinLine(0,2,.8,0,len-2,.8,5);
+      sign(-1.8,2.5,0,'Espace pour sauter. Appuie encore en l’air : double saut avec le sac !');
+      if(!lv.tut&&df>.15)enemy(RP(ens()),0,len*.6,0,{range:1.8});if(rng()<.6)crate(R(-1.5,1.5),len*.4,0);adv(len);time(3)},
+    steps(){let f=0,u=0;const n=RI(4,5),sz=lerp(3.4,2.6,df);let side=sgn();
+      for(let i=0;i<n;i++){const g=lerp(1.6,2.5,df)+R(0,.5);f+=g+sz/2;u+=R(1,1.3);const s=side*R(.8,1.8);side=-side;node(box(s,f,u,sz,sz,1.2));coin(s,f,u+.9);f+=sz/2}
+      sign(-1.5,1,0,'Les marches : saute de plateforme en plateforme.');
+      const lp=pad(f+1.6,u,5,5);coinLine(0,f+2.4,u+.8,0,f+5.6,u+.8,3);if(rng()<.5)spot(0,f+4,u+.9,1);adv(f+6.6,u);time(6)},
+    gaps(){let f=0,u=0;const n=4,sz=lerp(3.2,2.6,df);
+      for(let i=0;i<n;i++){const g=lerp(2.6,4.1,df)+R(0,.5);const fu=u;u+=R(-.6,.8);coinLine(0,f+.2,fu+1,0,f+g,u+1,3,1.6);f+=g+sz/2;const s=R(-1.2,1.2);node(box(s,f,u,sz,sz,1.2));f+=sz/2}
+      if(df>.3&&rng()<.5){const s=sgn()*R(4,6);box(s,f-1.5,u+2.2,2.2,2.2,.8);spot(s,f-1.5,u+3.1,1)}
+      pad(f+2.5,u,5,5);adv(f+7.5,u);time(6)},
+    movers(){const span=R(14,17);sign(-2,.8,0,'Plateformes mobiles : saute quand elle arrive vers toi.');const per=lerp(4.2,2.8,df);const k=sgn();
+      node(box(0,span*.33,0,3.2,3.2,.8,{mv:{ax:3*k,ay:0,az:0,per,ph:0}}));
+      node(box(0,span*.66,R(-.5,.8),3.2,3.2,.8,{mv:{ax:-3*k,ay:0,az:0,per,ph:df>.5?.25:0}}));
+      coinLine(0,span*.2,1.2,0,span*.8,1.2,5);
+      pad(span,0,5,5);adv(span+5);time(9)},
+    elev(){node(box(0,3.6,2.5,3,3,.8,{mv:{ax:0,ay:2.6,az:0,per:lerp(5,3.6,df),ph:.75}}));coinLine(0,3.6,1,0,3.6,5,4);
+      sign(-1.8,1,0,'Monte sur l’ascenseur !');const c=box(0,9.5,5.2,6,6,6.5);node(c);deco(0,9.5,5.2,6,6,2);if(df>.4)enemy(RP(ens()),0,10,5.2,{range:1.5});adv(12.5,5.2);time(7)},
+    spinner(){const r=5.2,spd=lerp(.6,1.15,df)*sgn();const disc=mkCyl(P(0,1.4+r,0),r,1.2,{mv:{rot:spd},mat:'disc'});node(disc);
+      L.sweeps.push({par:disc,len:r-.3,y:.55,off:0,spd:spd*lerp(1.2,1.8,df),both:df>.5});
+      for(let i=0;i<8;i++){const a=i/8*Math.PI*2;coin(Math.cos(a)*3,1.4+r+Math.sin(a)*3,.8)}
+      sign(-2,0,0,'Saute par-dessus la barre qui tourne !');
+      pad(2*r+2.8,0,5,5);adv(2*r+7.8);time(7)},
+    crumble(){let f=0;const n=5,sz=2.7;sign(-1.6,.5,0,'Ces plateformes s’effondrent : ne traîne pas !');
+      for(let i=0;i<n;i++){const g=lerp(1.3,2.2,df)+R(0,.4);f+=g+sz/2;const s=Math.sin(i*1.3)*1.5;node(box(s,f,0,sz,sz,.7,{crumble:1,mat:'crumble'}));coin(s,f,.9);f+=sz/2}
+      pad(f+1.8,0,5,5);adv(f+6.8);time(6)},
+    blink(){let f=0;const n=RI(5,6),sz=3,per=lerp(3.2,2.2,df);sign(-1.6,.5,0,'Les plateformes apparaissent en rythme : écoute les bips !');
+      for(let i=0;i<n;i++){const g=R(1.8,2.8);f+=g+sz/2;const s=(i%2?1:-1)*R(.5,1.6);node(box(s,f,R(-.2,.4),sz,sz,.7,{blink:{g:i%2,per},mat:'blink'}));coin(s,f,1);f+=sz/2}
+      pad(f+2,0,5,5);adv(f+7);time(9)},
+    springs(){pad(0,0,7,8);
+      const sp={p:P(0,5,0),v:19.5};L.springs.push(sp);deco(0,4,0,7,8,2);
+      sign(-2.4,3,0,'Saute sur le tremplin pour monter très haut !');
+      coinLine(0,5,2,0,5,6,4);
+      const c=box(0,12,5.5,6,6,2.2);node(c);
+      // petit tremplin caché vers l'îlot à mangue
+      const side=sgn();const sp2={p:P(side*2,12.8,5.5),v:21};L.springs.push(sp2);
+      const isl=box(side*7.5,13,11.5,3,3,1.4);spot(side*7.5,13,12.4,2);coinLine(side*2,12.8,7,side*6,13,12.5,4,1);
+      adv(15,5.5);time(6)},
+    arena(){const S=12;const c=box(0,S/2+1.2,0,S,S,3,{ice:false});node(c);deco(0,S/2+1.2,0,S,S,5);
+      const n=lv.tut?1:2+Math.round(df*3);
+      sign(-4,2.5,0,'Un sbire ! Saute-lui sur la tête ou fais la toupie (E ou clic).');
+      for(let i=0;i<n;i++){const t=RP(ens());enemy(t,R(-3.5,3.5),R(3,S-1.5),0,{range:R(1.5,3)})}
+      for(let i=0;i<3;i++)crate(R(-4.5,4.5),R(2.5,S-1),0,i===0&&df>.3?'heart':'pep');
+      if(lv.tut)crate(3,4,0,'pep');
+      coinLine(-3,2.5,.8,3,2.5,.8,4);coinLine(-3,S-1,.8,3,S-1,.8,4);adv(S+1.2);time(8)},
+    secret(){const len=8;const c=box(0,len/2,0,5,len,3);sign(-2,1,0,'Psst… des pépites partent sur le côté. Un passage secret ?');node(c);deco(0,len/2,0,5,len,2);
+      const side=sgn();let s=side*3.5,u=0;
+      // pépites qui montrent le chemin caché
+      coinLine(side*1.5,len/2,.8,side*2.4,len/2,.8,2);
+      let ff=len/2;for(let i=0;i<3;i++){s+=side*R(3.4,4.2);u+=R(.5,1.1);ff=len/2+R(-1,1);const h=box(s,ff,u,2.4,2.4,.7,{hidden:1,mat:'secret'});L.hidden.push(h);if(i<2)coin(s,ff,u+.9)}
+      spot(s,ff,u+1,3);
+      adv(len);time(5)},
+    beam(){const len=15;node(box(0,len/2+1.5,0,1.7,len,.8,{mat:isIce?'ice':'top'}));const spd=lerp(1.7,2.6,df);
+      for(const [f,k] of [[len*.33+1.5,1],[len*.7+1.5,-1]]){L.sweeps.push({pos:P(0,f,0),len:2.4,y:.55,spd:spd*k,off:rng()*6,post:true})}
+      coinLine(0,2.5,.8,0,len,.8,6);sign(-1.4,0,0,'Poutre étroite : saute au-dessus des bras qui tournent.');
+      pad(len+3,0,5,5);adv(len+8);time(6)},
+    pillars(){let f=0,u=0;const n=5;let side=sgn();
+      for(let i=0;i<n;i++){const r=R(1.05,1.35)-df*.08;f+=R(2,2.8)+r;u+=R(-.8,.9);const s=side*R(.3,1.2);side=-side;node(mkCyl(P(s,f,u),r,u-L.killY+40,{mat:'pillar'}));coin(s,f,u+.9);f+=r}
+      pad(f+2,u,5,5);adv(f+7,u);time(6)},
+    switch(){const c=pad(0,0,6,6);const swp=P(0,3,0);const grp=L.switches.length;
+      sign(-2.4,1,0,'Pilonne le gros bouton : saute puis C (ou clic droit) en l’air !');
+      const dur=lerp(10,7,df);L.switches.push({p:swp,grp,dur,t:0,on:false});
+      let f=6;for(let i=0;i<3;i++){f+=2.2+1.6;node(box(Math.sin(i*1.7)*1.2,f,i*.4,3.2,3.2,.7,{ghost:grp,mat:'ghost'}));coin(Math.sin(i*1.7)*1.2,f,i*.4+.9);f+=1.6}
+      pad(f+2.4,1.2,5,5);adv(f+7.4,1.2);time(8)},
+    bounce(){let f=0,u=0;const n=4;sign(-1.6,.5,0,'Les champignons font rebondir. Garde Espace appuyé pour aller plus haut !');
+      for(let i=0;i<n;i++){f+=R(3.4,4.6)+1.5;u+=R(-.4,1);const s=R(-1.5,1.5);const c=mkCyl(P(s,f,u),1.5,.9,{mat:'shroom',bounce:15});node(c);coinLine(s,f,u+2.5,s,f,u+5,3)}
+      pad(f+3,u+.6,5,5);adv(f+8,u+.6);time(7)},
+    ice(){const len=16,w=8;node(box(0,len/2+1.2,0,w,len,2.5,{ice:true,mat:'ice'}));
+      sign(-3,1,0,'Glace ! Kofi glisse : freine en avance. Les pingouins se battent à la toupie ou en sautant dessus.');const n=1+Math.round(df*2);for(let i=0;i<n;i++)enemy('pingouin',0,3+i*(len-4)/Math.max(1,n),0,{range:w/2-1,slide:true,spd:lerp(4,6.5,df)});
+      coinLine(-2.5,3,.8,2.5,len-2,.8,6);crate(R(-3,3),len*.5,0,'pep');deco(0,len/2+1.2,0,w,len,2);adv(len+1.2);time(6)},
+    fire(){const len=16;node(box(0,len/2,0,5.6,len,3,{mat:'stone'}));sign(-2.3,1,0,'Jets de feu ! Ils fument juste avant de s’allumer.');
+      for(let r=0;r<3;r++){const f=4+r*4;for(const s of [-1.2,1.2])L.jets.push({p:P(s,f,0),per:lerp(3,2.4,df),ph:(r%2?.5:0)+(s>0?.25:0),on:false})}
+      coinLine(0,2,.8,0,len-2,.8,6);adv(len);time(7)},
+    cannon(){const len=17;node(box(0,len/2,0,5,len,3,{mat:'stone'}));sign(-2,1,0,'Boulets ! Saute par-dessus… ou rebondis dessus.');
+      const top=box(0,len+3,1.3,6,6,4.3);node(top);
+      for(const s of [-1.6,1.6])L.cannons.push({p:P(s,len+1,1.3),a:cur.a+Math.PI,per:lerp(3,2,df),t:s>0?1.2:0});
+      coinLine(0,2,.8,0,len-2,.8,6);crate(-2,len*.5,0,'pep');adv(len+6,1.3);time(8)},
+    fans(){node(box(0,2,0,5,4,2.5));sign(-2,1.5,0,'Les ventilateurs soufflent vers le haut : laisse-toi porter puis avance.');
+      let f=4,u=0;for(let i=0;i<2;i++){f+=3;const fp=box(0,f,u,2.6,2.6,.8,{mat:'stone'});node(fp);L.fans.push({p:P(0,f,u),r:1.3,H:7.5,pow:1});coinLine(0,f,u+2,0,f,u+6,3);f+=5.4;u+=3.6;node(box(R(-1,1),f,u,3.6,3.6,1));f+=1.8}
+      pad(f+1.5,u,5,5);adv(f+6.5,u);time(9)},
+    check(){const c=pad(0,0,6,6);L.checks.push({p:P(0,3,0),a:cur.a,i:L.checks.length,on:false});adv(6);time(1)},
+    goal(){const c=pad(0,0,10,10,4);L.goal={p:P(0,6,0),a:cur.a};for(let i=0;i<10;i++){const a=i/10*Math.PI*2;coin(Math.cos(a)*3.2,6+Math.sin(a)*3.2,.8)}deco(0,5,0,10,10,4,4.2);adv(10);time(2)},
+    boss(){const c=mkCyl([0,0,0],15,6,{mat:'arena'});node(c);L.spawn={x:0,y:0,z:-11,a:0};
+      for(let i=0;i<8;i++){const a=i/8*Math.PI*2+.4;L.deco.push({k:i%2?'banniere':'colonne',p:[Math.cos(a)*14,0,Math.sin(a)*14],s:1.5,a:-a})}
+      L.boss={x:0,y:5,z:8,hp:3};L.par=90;
+      for(let i=0;i<12;i++){const a=i/12*Math.PI*2;L.coins.push({p:[Math.cos(a)*11,.8,Math.sin(a)*11]})}}
+  };
+  for(let i=0;i<lv.seq.length;i++){const k=lv.seq[i];L._seg=k+'#'+i;L._type=k;SEG[k]();if(k!=='start'&&k!=='goal'&&k!=='check'&&k!=='boss')turn();}
+  // ---- mangues : on prend les 3 meilleures cachettes (priorité puis répartition) ----
+  const sp=L.spots.slice().sort((a,b)=>b.pri-a.pri||a.i-b.i);const chosen=[];
+  for(const s of sp){if(chosen.length>=3)break;if(chosen.every(c=>Math.hypot(c.p[0]-s.p[0],c.p[2]-s.p[2])>6))chosen.push(s)}
+  // pas assez de cachettes : mangue au bout d'un détour au-dessus d'une plateforme du chemin
+  let k=3;while(chosen.length<3&&!lv.boss){const c=L.path[Math.floor(L.path.length*(k/7))%L.path.length];k+=1;
+    const p=[c.x,c.y+(c.kind==='cyl'?2.6:2.6),c.z];if(chosen.every(o=>Math.hypot(o.p[0]-p[0],o.p[2]-p[2])>5))chosen.push({p,pri:0})}
+  chosen.sort((a,b)=>(a.i||0)-(b.i||0));
+  L.mangoes=lv.boss?[]:chosen.slice(0,3).map((s,i)=>({p:s.p,i,got:false}));
+  // ---- miroir ----
+  if(mod==='miroir'){const mx=o=>{o[0]=-o[0]};
+    for(const c of L.cols){c.x=-c.x;c.bx=-c.bx;c.rot=-c.rot;c.cs=Math.cos(c.rot);c.sn=Math.sin(c.rot);if(c.mv){if(c.mv.ax)c.mv.ax=-c.mv.ax;if(c.mv.rot)c.mv.rot=-c.mv.rot}}
+    for(const e of L.ens){e.x=-e.x;e.hx=-e.hx;e.a=-e.a;e.ax=[-e.ax[0],e.ax[1]]}
+    for(const arr of [L.coins,L.mangoes,L.checks,L.signs,L.springs,L.fans,L.jets,L.cannons,L.switches,L.deco])for(const o of arr){mx(o.p);if(o.a!=null)o.a=-o.a}
+    for(const s of L.sweeps){if(s.pos)mx(s.pos);s.spd=-s.spd}
+    if(L.goal){mx(L.goal.p);L.goal.a=-L.goal.a}if(L.spawn){L.spawn.x=-L.spawn.x;L.spawn.a=-L.spawn.a}if(L.boss)L.boss.x=-L.boss.x}
+  // ---- plancher de la mort (sous la plateforme la plus basse) ----
+  let minY=0;for(const c of L.cols)if(!c.crate&&c.mat!=='pillar')minY=Math.min(minY,c.y);if(lv.boss)minY=-2;
+  L.killY=minY-9;
+  for(const c of L.cols)if(c.mat==='pillar'&&!lv.boss)c.h=c.y-L.killY+4;
+  L.par=Math.round(L.par*(1.05-df*.15)+L.path.length*.3);
+  return L;
+}
+
+// ---------- Vérification : chaque saut du chemin principal est faisable ----------
+// (sert aux tests : écart horizontal bord à bord et dénivelé entre plateformes successives)
+function ptDist(c,x,z){if(c.kind==='cyl')return Math.max(0,Math.hypot(x-c.bx,z-c.bz)-c.r);const dx=x-c.bx,dz=z-c.bz,lx=dx*c.cs-dz*c.sn,lz=dx*c.sn+dz*c.cs;return Math.hypot(Math.max(0,Math.abs(lx)-c.hx),Math.max(0,Math.abs(lz)-c.hz))}
+function perim(c){const o=[];for(let i=0;i<32;i++){const t=i/32*Math.PI*2;if(c.kind==='cyl')o.push([c.bx+Math.cos(t)*c.r,c.bz+Math.sin(t)*c.r]);else{const k=Math.max(Math.abs(Math.cos(t))/c.hx,Math.abs(Math.sin(t))/c.hz);const lx=Math.cos(t)/k,lz=Math.sin(t)/k;o.push([c.bx+lx*c.cs+lz*c.sn,c.bz-lx*c.sn+lz*c.cs])}}return o}
+function edgeGap(a,b){const ba=a.mv?Math.hypot(a.mv.ax||0,a.mv.az||0):0,bb=b.mv?Math.hypot(b.mv.ax||0,b.mv.az||0):0;let m=1e9;for(const p of perim(b))m=Math.min(m,ptDist(a,p[0],p[1]));return Math.max(0,m-ba-bb)}
+function checkLevel(L){const bad=[];for(let i=1;i<L.path.length;i++){const a=L.path[i-1],b=L.path[i];const g=edgeGap(a,b),du=(b.by-(b.mv?Math.abs(b.mv.ay||0):0))-(a.by+(a.mv?Math.abs(a.mv.ay||0):0));
+  // avec double saut : ~4,2 m de haut ; distance max confortable ~7 m à plat
+  if(du>4.3&&!L.springs.length&&!L.fans.length)bad.push([i,'trop haut',du.toFixed(1)]);if(g>7.2)bad.push([i,'trop loin',g.toFixed(1)])}return bad}

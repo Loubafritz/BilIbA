@@ -1,0 +1,127 @@
+// =====================================================================
+//  MONDE : grille, objets du casse (placement à graine), collisions, rayons, chemins
+// =====================================================================
+let W=null;
+const CELL=2;
+function makeWorld(mapId,seed,cust){
+  cust=cust||DEF_SEL.cust;
+  const def=MAPS.find(m=>m.id===mapId)||MAPS[0];
+  const R=mulberry((seed|0)||12345);
+  const GW=Math.max(...def.grid.map(r=>r.length)),GH=def.grid.length;
+  const g=def.grid.map((r,z)=>{let s=r.padEnd(GW,'#').slice(0,GW).split('');if(z===0||z===GH-1)s=s.map(()=>'#');s[0]='#';s[GW-1]='#';return s});
+  const w={def,GW,GH,g,half:[GW*CELL/2,GH*CELL/2],boxes:[],boxAt:[],doors:[],props:[],floor:[],seed,
+    socks:[],badges:[],golds:[],gold:null,hides:[],terms:[],lasers:[],cams:[],van:null,spawn:[],wp:{},robots:[]};
+  const cx2x=cx=>(cx-GW/2+.5)*CELL, cz2z=cz=>(cz-GH/2+.5)*CELL;w.cx2x=cx2x;w.cz2z=cz2z;
+  for(let z=0;z<GH;z++)w.boxAt.push(new Array(GW).fill(null));
+  const solidCh=c=>!!FURN_H[c];
+  const at=(x,z)=>(g[z]&&g[z][x])||'#';
+  const pos={};
+  for(let z=0;z<GH;z++)for(let x=0;x<GW;x++){const c=g[z][x];(pos[c]=pos[c]||[]).push([x,z]);
+    if(solidCh(c)){const pad=c==='#'||'RUV'.includes(c)?0:.06;const b={x0:cx2x(x)-1+pad,x1:cx2x(x)+1-pad,z0:cz2z(z)-1+pad,z1:cz2z(z)+1-pad,h:FURN_H[c],c,cx:x,cz:z};w.boxes.push(b);w.boxAt[z][x]=b;
+      if('RUV'.includes(c)){const horiz=solidCh(at(x-1,z))&&solidCh(at(x+1,z));b.door={c,open:false,i:w.doors.length,horiz,t:0};w.doors.push(b)}}
+    else w.floor.push([x,z])}
+  // petit bloc solide au centre d'une case (socle, terminal, panier)
+  const block=(x,z,s,h,kind)=>{const X=cx2x(x),Z=cz2z(z);const b={x0:X-s/2,x1:X+s/2,z0:Z-s/2,z1:Z+s/2,h,c:kind,cx:x,cz:z,small:1};w.boxes.push(b);w.boxAt[z][x]=b;return b};
+  const C=(p)=>[cx2x(p[0]),cz2z(p[1])];
+  // départ, camionnette
+  w.spawn=(pos.P||[[1,1]]).map(C);
+  {const E=pos.E||[[1,1]];const xs=E.map(e=>e[0]),zs=E.map(e=>e[1]);const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+    w.van={x:(cx2x(x0)+cx2x(x1))/2,z:(cz2z(z0)+cz2z(z1))/2,hx:(x1-x0+1)*CELL/2,hz:(z1-z0+1)*CELL/2,cells:E}}
+  // socles : un seul porte la vraie Chaussette dorée (tirée par la graine)
+  const gc=pos.g||[];const gi=Math.floor(R()*gc.length);
+  gc.forEach((p,i)=>{const [x,z]=C(p);const o={i,x,z,real:i===gi,cx:p[0],cz:p[1],seen:false};w.golds.push(o);block(p[0],p[1],.9,1.0,'p')});
+  const gr=w.golds[gi]||{x:0,z:0};w.gold={x:gr.x,y:1.25,z:gr.z,ped:gi,state:'ped',by:-1,seen:false};
+  // chaussettes à ramasser
+  if(cust.socks!==false)for(const p of pos.c||[]){const [x,z]=C(p);w.socks.push({i:w.socks.length,x:x+(R()-.5)*.6,z:z+(R()-.5)*.6,taken:false,col:Math.floor(R()*6)})}
+  // badges (un emplacement tiré au sort parmi les cases r / u)
+  for(const k of ['r','u']){const L=pos[k]||[];if(!L.length)continue;const p=L[Math.floor(R()*L.length)];const [x,z]=C(p);w.badges.push({k,x,z,taken:false})}
+  // cachettes (paniers à linge)
+  for(const p of pos.h||[]){const [x,z]=C(p);w.hides.push({i:w.hides.length,x,z,by:-1});block(p[0],p[1],.95,.95,'h')}
+  // terminaux
+  for(const k of ['m','n'])for(const p of pos[k]||[]){const [x,z]=C(p);w.terms.push({i:w.terms.length,k,x,z,cd:0,done:0});block(p[0],p[1],.8,1.05,'t')}
+  // lasers (en travers du passage)
+  if(cust.lasers!==false)for(const p of pos.l||[]){const [x,z]=C(p);const ax=solidCh(at(p[0]-1,p[1]))&&solidCh(at(p[0]+1,p[1]))?'x':'z';w.lasers.push({i:w.lasers.length,x,z,ax,ph:R()*4,on:true})}
+  // caméras (accrochées au mur voisin, regardent vers la pièce)
+  if(cust.cams!==false)for(const p of pos.o||[]){let dir=null;for(const [dx,dz] of [[0,-1],[0,1],[-1,0],[1,0]])if(at(p[0]+dx,p[1]+dz)==='#'){dir=[dx,dz];break}if(!dir)continue;
+    const [x,z]=C(p);const cx=x+dir[0]*.85,cz=z+dir[1]*.85;const yaw=Math.atan2(dir[0],dir[1]);// regarde à l'opposé du mur
+    w.cams.push({i:w.cams.length,x:cx,y:2.75,z:cz,base:yaw,yaw,amp:.85,per:7+R()*3,ph:R()*7,aw:0,tgt:-1,cd:0})}
+  // points de passage et robots
+  for(const ch of WP_CH)if(pos[ch])w.wp[ch]=C(pos[ch][0]);
+  const routes=def.robots.map(s=>{const [t,r]=s.split(':');return {type:t,route:r.split('').map(ch=>w.wp[ch]).filter(Boolean)}}).filter(r=>r.route.length);
+  // plus ou moins de robots selon les réglages
+  let list=routes.slice();const mult=cust.robots||1;
+  if(mult<1)list=routes.filter((r,i)=>i===0||r.type==='P'||R()<mult);
+  if(mult>1){const extra=Math.round(routes.length*(mult-1));for(let i=0;i<extra;i++){const r=routes[i%routes.length];if(r.type==='P'&&r.route.length<2){list.push({type:'B',route:r.route.slice()});continue}list.push({type:r.type,route:r.route.slice().reverse(),off:1})}}
+  w.robots=list;
+  // grille de marche (portes fermées = murs ; socles, terminaux et paniers = bloqués)
+  w.walk=g.map((r,z)=>r.map((c,x)=>!solidCh(c)&&!w.boxAt[z][x]));
+  w.danger=new Float32Array(GW*GH);
+  return w;
+}
+function openDoor(w,d){if(d.door.open)return;d.door.open=true;w.boxAt[d.cz][d.cx]=null;w.walk[d.cz][d.cx]=true}
+function cellOf(w,x,z){return [Math.floor(x/CELL+w.GW/2),Math.floor(z/CELL+w.GH/2)]}
+function nearBoxes(w,x,z,r){const out=[];const [cx,cz]=cellOf(w,x,z);const n=Math.ceil((r+1)/CELL);
+  for(let dz=-n;dz<=n;dz++)for(let dx=-n;dx<=n;dx++){const row=w.boxAt[cz+dz];const b=row&&row[cx+dx];if(b)out.push(b)}
+  return out}
+// hauteur du sol sous un cercle (sol, dessus des meubles bas)
+function groundAt(w,x,z,r,y){let gy=0;
+  for(const b of nearBoxes(w,x,z,r))if(x+r*.7>b.x0&&x-r*.7<b.x1&&z+r*.7>b.z0&&z-r*.7<b.z1&&b.h<=y+.5)gy=Math.max(gy,b.h);
+  return gy}
+// repousse un cercle hors des murs et meubles
+function pushOut(w,p,r){
+  for(const b of nearBoxes(w,p.x,p.z,r)){if(b.h<=p.y+.05)continue;
+    const nx=cl(p.x,b.x0,b.x1),nz=cl(p.z,b.z0,b.z1),dx=p.x-nx,dz=p.z-nz,d=Math.hypot(dx,dz);
+    if(d<r){if(d>1e-4){p.x=nx+dx/d*r;p.z=nz+dz/d*r}else{const l=p.x-b.x0,rr=b.x1-p.x,t=p.z-b.z0,bo=b.z1-p.z,m=Math.min(l,rr,t,bo);if(m===l)p.x=b.x0-r;else if(m===rr)p.x=b.x1+r;else if(m===t)p.z=b.z0-r;else p.z=b.z1+r}}}
+  const [hx,hz]=w.half;p.x=cl(p.x,-hx+r,hx-r);p.z=cl(p.z,-hz+r,hz-r);
+}
+// ---------- rayons ----------
+function rayBox(o,d,b,maxT){let t0=0,t1=maxT;const mn=[b.x0,0,b.z0],mx=[b.x1,b.h,b.z1];
+  for(let a=0;a<3;a++){if(Math.abs(d[a])<1e-9){if(o[a]<mn[a]||o[a]>mx[a])return -1;continue}
+    let ta=(mn[a]-o[a])/d[a],tb=(mx[a]-o[a])/d[a];if(ta>tb){const t=ta;ta=tb;tb=t}t0=Math.max(t0,ta);t1=Math.min(t1,tb);if(t0>t1)return -1}
+  return t0}
+// rayon contre murs/meubles/sol : distance du premier obstacle (DDA sur la grille)
+function rayWorld(w,o,d,maxT,tallOnly){let best=maxT;
+  if(d[1]<-1e-6){const t=-o[1]/d[1];if(t<best)best=t}
+  const dl=Math.hypot(d[0],d[2]);if(dl<1e-6)return best;
+  let [cx,cz]=cellOf(w,o[0],o[2]);const sx=d[0]>0?1:-1,sz=d[2]>0?1:-1;
+  const bx=x=>(x-w.GW/2)*CELL,bz=z=>(z-w.GH/2)*CELL;
+  let tMaxX=Math.abs(d[0])<1e-9?1e9:((bx(cx+(sx>0?1:0))-o[0])/d[0]),tMaxZ=Math.abs(d[2])<1e-9?1e9:((bz(cz+(sz>0?1:0))-o[2])/d[2]);
+  const tdx=Math.abs(d[0])<1e-9?1e9:CELL/Math.abs(d[0]),tdz=Math.abs(d[2])<1e-9?1e9:CELL/Math.abs(d[2]);
+  let t=0;
+  for(let i=0;i<90&&t<best;i++){
+    const row=w.boxAt[cz];if(!row)break;const b=row[cx];
+    if(b&&(!tallOnly||b.h>2)){const tb=rayBox(o,d,b,best);if(tb>=0&&tb<best)best=tb}
+    if(cx<0||cz<0||cx>=w.GW||cz>=w.GH)break;
+    if(tMaxX<tMaxZ){t=tMaxX;tMaxX+=tdx;cx+=sx}else{t=tMaxZ;tMaxZ+=tdz;cz+=sz}
+  }
+  return best}
+function losClear(w,a,b){const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...d);if(L<1e-4)return true;d[0]/=L;d[1]/=L;d[2]/=L;return rayWorld(w,a,d,L)>=L-.05}
+// ---------- chemins (A* sur la grille, avec un coût de danger facultatif) ----------
+function pathTo(w,x,z,tx,tz,useDanger){
+  const GW=w.GW,GH=w.GH;let [sx,sz]=cellOf(w,x,z),[ex,ez]=cellOf(w,tx,tz);
+  const ok=(cx,cz)=>cx>=0&&cz>=0&&cx<GW&&cz<GH&&w.walk[cz][cx];
+  if(!ok(ex,ez)){let bd=1e9,bx=ex,bz=ez;for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)if(ok(ex+dx,ez+dz)&&Math.abs(dx)+Math.abs(dz)<bd){bd=Math.abs(dx)+Math.abs(dz);bx=ex+dx;bz=ez+dz}ex=bx;ez=bz}
+  if(!ok(sx,sz)){for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]])if(ok(sx+dx,sz+dz)){sx+=dx;sz+=dz;break}}
+  const key=(a,b)=>b*GW+a;const gS=new Float32Array(GW*GH).fill(1e9),from=new Int32Array(GW*GH).fill(-1),closed=new Uint8Array(GW*GH);
+  // file de priorité (tas binaire)
+  const H=[];const push=n=>{H.push(n);let i=H.length-1;while(i>0){const p=(i-1)>>1;if(H[p][0]<=H[i][0])break;[H[p],H[i]]=[H[i],H[p]];i=p}};
+  const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let i=0;for(;;){const l=i*2+1,r=l+1;let m=i;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===i)break;[H[m],H[i]]=[H[i],H[m]];i=m}}return top};
+  push([0,sx,sz]);gS[key(sx,sz)]=0;let found=false,it=0;
+  while(H.length&&it++<30000){const [,cx,cz]=pop();const k=key(cx,cz);if(closed[k])continue;closed[k]=1;
+    if(cx===ex&&cz===ez){found=true;break}
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){const nx=cx+dx,nz=cz+dz;if(!ok(nx,nz))continue;if(dx&&dz&&(!ok(cx+dx,cz)||!ok(cx,cz+dz)))continue;
+      const nk=key(nx,nz);const ng=gS[k]+(dx&&dz?1.414:1)+(useDanger?w.danger[nk]:0);if(ng<gS[nk]){gS[nk]=ng;from[nk]=k;push([ng+Math.hypot(ex-nx,ez-nz),nx,nz])}}}
+  if(!found)return null;
+  const cells=[];let k=key(ex,ez);while(k>=0){cells.push([k%GW,Math.floor(k/GW)]);k=from[k]}cells.reverse();
+  const pts=cells.map(([a,b])=>[w.cx2x(a),w.cz2z(b)]);pts[pts.length-1]=[tx,tz];
+  if(useDanger)return pts.slice(1).length?pts.slice(1):[[tx,tz]];
+  // lissage : saute les points visibles
+  const out=[];let i=0;const from3=[x,1,z];
+  while(i<pts.length-1){let j=pts.length-1;const a=i===0?from3:[pts[i][0],1,pts[i][1]];for(;j>i+1;j--)if(losClear(w,[a[0],.3,a[2]],[pts[j][0],.3,pts[j][1]])&&clearWide(w,a,pts[j]))break;out.push(pts[j]);i=j}
+  return out.length?out:[[tx,tz]]}
+// ligne droite assez large pour un corps (évite de raboter les coins)
+function clearWide(w,a,b){const dx=b[0]-a[0],dz=b[1]-a[2],L=Math.hypot(dx,dz);if(L<1e-3)return true;const nx=-dz/L*.38,nz=dx/L*.38;
+  return losClear(w,[a[0]+nx,.3,a[2]+nz],[b[0]+nx,.3,b[1]+nz])&&losClear(w,[a[0]-nx,.3,a[2]-nz],[b[0]-nx,.3,b[1]-nz])}
+function pathLen(p,x,z){if(!p)return 1e9;let L=0,px=x,pz=z;for(const q of p){L+=Math.hypot(q[0]-px,q[1]-pz);px=q[0];pz=q[1]}return L}
+function randFloor(w,R){const f=w.floor[Math.floor((R||Math.random)()*w.floor.length)];return [w.cx2x(f[0]),w.cz2z(f[1])]}
+function inVan(w,x,z){const v=w.van;return Math.abs(x-v.x)<v.hx+.3&&Math.abs(z-v.z)<v.hz+.3}

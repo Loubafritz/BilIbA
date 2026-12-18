@@ -1,0 +1,22 @@
+{
+  "id": "gang-des-chaussettes",
+  "name": "Le Gang des Chaussettes",
+  "short": "Gang Chaussettes",
+  "genre": "Infiltration",
+  "desc": "Infiltration en équipe en 3D : volez la Chaussette dorée sans vous faire repérer par les robots gardiens. 6 casses, gadgets, bots et mode Versus.",
+  "emoji": "🧦",
+  "players": "1–10",
+  "multiplayer": true,
+  "categories": ["p2p", "fun"],
+  "accent": "#22A447",
+  "accentSoft": "#E3F7E8",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "author": "Mattheo",
+  "challenges": [
+    { "id": "casse", "title": "🧦 Casse réussi", "desc": "Réussis un casse du Gang des Chaussettes.", "target": 1, "badge": "🧦 Voleur de chaussettes" },
+    { "id": "fantome", "title": "👻 Comme un fantôme", "desc": "Réussis un casse sans déclencher la moindre alarme.", "target": 1, "badge": "👻 Fantôme" },
+    { "id": "liberateur", "title": "🔓 Libérateur", "desc": "Libère 3 copains de leur cage.", "target": 3, "badge": "🔓 Libérateur" }
+  ]
+}

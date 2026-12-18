@@ -1,0 +1,291 @@
+// =====================================================================
+//  INTERFACE : menu (style Blastouf), HUD, mini-carte, effets d'événements, résultats
+// =====================================================================
+const scr=$('screen'),menu=$('menu');
+let menuTab='jouer';
+function setScreen(html,side){if(html==null){scr.hidden=true;return}scr.hidden=false;scr.className=side?'side':'';menu.innerHTML=html}
+function showHUD(on){$('hud').hidden=!on;$('touch').hidden=!(on&&isTouch);if(!on){$('vign').style.opacity=0;$('caged').hidden=true}}
+let bannerT=null;function banner(t,s,ms){const b=$('banner');b.innerHTML=esc(t)+(s?'<small>'+esc(s)+'</small>':'');b.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>b.classList.remove('on'),ms||1600)}
+const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window&&navigator.maxTouchPoints>0);
+function seg(name,opts,cur){return '<div class="seg" data-g="'+name+'">'+opts.map(o=>'<button data-v="'+o[0]+'" aria-pressed="'+(String(o[0])===String(cur))+'">'+esc(o[1])+'</button>').join('')+'</div>'}
+function tog(name,on){return '<button class="tog" data-tog="'+name+'" aria-pressed="'+!!on+'" aria-label="'+name+'"></button>'}
+const starsTxt=n=>'★'.repeat(n)+'☆'.repeat(3-n);
+
+function buildMenu(){
+  const c=B.isClient(),mp=!B.isSolo(),S=SKINS.find(s=>s.id===sel.skin)||SKINS[0];
+  if(!mp&&MODES.find(m=>m.id===sel.mode).mp){sel.mode='casse';sel.fmt='g2'}
+  const md=MODES.find(m=>m.id===sel.mode)||MODES[0];
+  let h='<div class="logo">LE GANG <span>DES</span><br>CHAUSSETTES</div><div class="sub">Infiltration en équipe : vole la Chaussette dorée sans te faire repérer par les robots !</div>';
+  h+='<div class="prof"><span>⭐ Niveau '+level()+'</span><span>🧦 '+STATS.golds+' casses réussis</span><span>🧺 '+STATS.socks+' chaussettes</span><span>🔌 '+STATS.unplugs+' robots débranchés</span></div>';
+  h+='<div class="tabs" role="tablist">'+[['jouer','🎯 Casse'],['skin','🧢 Skin'],['gad','🧰 Gadget'],['perso','⚙️ Personnaliser'],['regl','🎚️ Réglages'],['aide','❓ Aide']].map(t=>'<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(menuTab===t[0])+'">'+t[1]+'</button>').join('')+'</div>';
+  h+='<div class="tabc">';
+  if(menuTab==='jouer'){
+    h+='<div class="'+(c?'mp-off':'')+'"><h3>Mode</h3><div class="grid">'+MODES.filter(m=>!(m.mp&&!mp)).map(m=>'<button class="tile" data-mode="'+m.id+'" aria-pressed="'+(m.id===sel.mode)+'"><span class="ic">'+m.ic+'</span><b>'+esc(m.name)+'</b>'+esc(m.desc)+'</button>').join('')+'</div>';
+    h+='<h3>'+(md.id==='versus'?'Équipes':'Taille du Gang')+'</h3>'+seg('fmt',md.fmts.map(f=>[f,FMT_NAME[f]]),sel.fmt);
+    if(md.id!=='versus'&&mp)h+='<p class="keys" style="text-align:left;margin:2px 0">Tous les joueurs du salon font partie du Gang ; les bots complètent jusqu’à la taille choisie.</p>';
+    h+='<h3>Casse</h3><div class="grid">'+MAPS.map(m=>{const b=bestOf(m.id);return '<button class="tile" data-map="'+m.id+'" aria-pressed="'+(m.id===sel.map)+'"><span class="ic">'+m.ic+'</span><b>'+esc(m.name)+'</b>'+esc(m.desc)+'<em><span class="st">'+starsTxt(b.stars)+'</span> · difficulté '+'🧦'.repeat(m.diff)+(b.time?' · record '+fmtT1(b.time):'')+'</em></button>'}).join('')+'</div></div>';
+  }else if(menuTab==='skin'){
+    h+='<div class="skinname">'+esc(S.name)+'</div><p style="margin:2px 0 8px">'+esc(S.desc)+'</p>';
+    h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(118px,1fr))">'+SKINS.map(s=>'<button class="tile" data-skin="'+s.id+'" aria-pressed="'+(s.id===sel.skin)+'"><b>'+esc(s.name)+'</b><i class="sw" style="background:'+s.skin+'"></i><i class="sw" style="background:'+s.top+'"></i><i class="sw" style="background:'+s.bot+'"></i></button>').join('')+'</div>';
+    h+='<p class="keys">Chaque membre du Gang porte le loup de l’équipe et sa chaussette porte-bonheur à la ceinture.</p>';
+  }else if(menuTab==='gad'){
+    h+='<p style="margin:2px 0 8px">Chaque voleur part avec la <b>chaussette puante</b> (clic : elle attire les robots) et <b>un gadget</b> au choix (touche <kbd>F</kbd>). À plusieurs, mélangez-les !</p>';
+    h+='<div class="grid">'+GADGETS.map(g=>'<button class="tile" data-gad="'+g.id+'" aria-pressed="'+(g.id===sel.gad)+'"><span class="ic">'+g.ic+'</span><b>'+esc(g.name)+'</b>'+esc(g.desc)+'<em>'+(g.n?g.n+' utilisations':'recharge '+g.cd+' s')+'</em></button>').join('')+'</div>';
+    h+='<div class="rolecard"><div><b>🧦 Chaussette puante</b>Lance-la (clic) : tous les robots qui la voient ou la sentent vont la renifler et oublient de surveiller. Recharge '+sel.cust.lureCD+' s.</div><div><b>🤖 Gardien (Versus)</b>Pince (clic) pour attraper un voleur à côté de toi. '+GUARD_GAD.ic+' Sirène (F) : '+esc(GUARD_GAD.desc)+'</div></div>';
+  }else if(menuTab==='perso'){
+    const C=sel.cust;h+='<div class="'+(c?'mp-off':'')+'">';
+    const o=(l,s,ctrl)=>'<div class="opt"><span class="l">'+l+(s?'<small>'+s+'</small>':'')+'</span>'+ctrl+'</div>';
+    h+=o('Bots coéquipiers','Désactive pour jouer seulement entre humains.',tog('bots',C.bots));
+    h+=o('Les bots…','Suiveurs : ils te suivent et t’aident. Autonomes : ils font le casse eux-mêmes.',seg('botMode',[['follow','🐾 Suiveurs'],['auto','🧠 Autonomes']],C.botMode));
+    h+=o('Difficulté des robots','Vue, vitesse et vigilance.',seg('diff',[[0,'Facile'],[1,'Normal'],[2,'Expert']],C.diff));
+    h+=o('Nombre de robots','',seg('robots',[[.6,'Peu'],[1,'Normal'],[1.5,'Beaucoup']],C.robots));
+    h+=o('Robots IA en Versus','En plus des Gardiens humains.',seg('aiGuards',[[0,'Aucun'],[1,'La moitié'],[2,'Tous']],C.aiGuards));
+    h+=o('Temps du casse','',seg('time',[[300,'5 min'],[600,'10 min'],[900,'15 min'],[0,'Illimité']],C.time));
+    h+=o('Cage','Un voleur attrapé est libéré par un copain (maintenir E), ou revient au départ après…',seg('cage',[[30,'30 s'],[45,'45 s'],[90,'90 s'],[0,'Jamais']],C.cage));
+    h+=o('Vies en solo','Seul, chaque capture te renvoie au départ.',seg('lives',[[1,'1'],[3,'3'],[5,'5']],C.lives));
+    h+=o('Recharge de la chaussette puante','',seg('lureCD',[[5,'5 s'],[10,'10 s'],[20,'20 s']],C.lureCD));
+    h+=o('Lasers',"",tog('lasers',C.lasers));h+=o('Caméras',"",tog('cams',C.cams));h+=o('Chaussettes à ramasser','Pour la 3e étoile.',tog('socks',C.socks));
+    h+=o('Modificateur','',seg('mod',MODS.map(m=>[m.id,m.ic+' '+m.name]),C.mod));
+    h+='<p class="keys" style="text-align:left">'+esc(MODS.find(m=>m.id===C.mod).desc)+'</p>';
+    h+='<div class="row2"><button class="btn ghost" data-act="resetc">Réglages par défaut</button></div></div>';
+  }else if(menuTab==='regl'){
+    const T=sel.set;const o=(l,ctrl)=>'<div class="opt"><span class="l">'+l+'</span>'+ctrl+'</div>';
+    if(!mp)h+=o('Pseudo','<input id="nick" maxlength="16" value="'+esc(T.name||'')+'" placeholder="Toi" style="font:900 15px Nunito;border:3px solid var(--ink);border-radius:10px;padding:4px 8px;width:160px">');
+    h+=o('Sensibilité souris','<input type="range" min=".2" max="3" step=".05" data-rng="sens" value="'+T.sens+'">');
+    h+=o('Champ de vision','<input type="range" min="60" max="100" step="1" data-rng="fov" value="'+T.fov+'">');
+    h+=o('Volume des effets','<input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+T.vol+'">');
+    h+=o('Volume de la musique','<input type="range" min="0" max="1" step=".05" data-rng="mus" value="'+T.mus+'">');
+    h+=o('Inverser la souris (haut/bas)',tog('inv',T.inv));h+=o('Cônes de vision des robots au sol',tog('cones',T.cones));
+    h+=o('Plein écran en jeu (bloque les raccourcis du navigateur)',tog('fs',T.fs));h+=o('Aides à l’écran',tog('hints',T.hints));
+  }else{
+    h+='<div class="rolecard"><div><b>🎯 Le plan</b>1. Trouve la <b>Chaussette dorée</b> (un des socles <b>?</b> de la carte). 2. Maintiens <kbd>E</kbd> pour la voler. 3. Ramène-la à la <b>camionnette</b> verte. Bonus : ramasse les chaussettes colorées.</div>';
+    h+='<div><b>🤖 Les robots</b>Leur cône au sol montre ce qu’ils voient. <b style="color:#c9a000">?</b> = ils se méfient, <b style="color:#e0203a">!</b> = alerte : ils foncent sur toi et sonnent l’alarme. S’ils t’attrapent, tu finis en cage jusqu’à ce qu’un copain te libère.</div></div>';
+    h+='<ul style="text-align:left;font-weight:700;padding-left:20px;margin:6px 0"><li><b>Accroupi</b> (<kbd>C</kbd>) tu es lent mais discret : les robots te voient de moins loin et les murets te cachent.</li><li><b>Courir</b> (<kbd>Maj</kbd>) fait du bruit : les robots proches l’entendent.</li><li>Les <b>paniers à linge</b> sont des cachettes (<kbd>E</kbd>)… sauf si un robot t’a vu y entrer !</li><li>Les <b>badges</b> rouge et bleu ouvrent les portes de leur couleur. Les <b>terminaux</b> verts coupent lasers et caméras 40 s. Le <b>coffre</b> de la banque veut ses deux terminaux jaunes presque en même temps.</li><li>3 alarmes = <b>ALARME GÉNÉRALE</b> : renforts et 90 s pour filer.</li><li>Étoiles : ★ casse réussi · ★ aucune alarme · ★ toutes les chaussettes.</li></ul>';
+    h+='<p class="keys"><kbd>ZQSD</kbd>/<kbd>WASD</kbd> bouger · <kbd>Espace</kbd> sauter · <kbd>C</kbd> s’accroupir · <kbd>Maj</kbd> courir · <kbd>E</kbd> interagir · <kbd>Clic</kbd> chaussette puante · <kbd>F</kbd> gadget · <kbd>G</kbd> lâcher le butin · <kbd>M</kbd> grande carte · <kbd>Tab</kbd> équipe · <kbd>V</kbd> danser · <kbd>Échap</kbd> pause</p>';
+  }
+  h+='</div>';
+  if(mp){const P=B.party;h+='<div class="netinfo">'+(B.isHost()?'Tu es l’hôte · salon ':'Salon ')+esc(P.roomCode||'')+' · '+P.players.map(p=>esc(p.name)).join(', ')+(c?' · l’hôte choisit le mode et le casse.':'')+'</div>'}
+  const mp_=MAPS.find(m=>m.id===sel.map)||MAPS[0];
+  h+='<div class="sumline">'+md.ic+' '+esc(md.name)+' · '+FMT_NAME[sel.fmt]+' · '+mp_.ic+' '+esc(mp_.name)+' · '+GADGETS[GAD_I[sel.gad]].ic+' '+esc(GADGETS[GAD_I[sel.gad]].name)+(sel.cust.mod!=='none'?' · '+MODS.find(m=>m.id===sel.cust.mod).name:'')+'</div>';
+  h+='<div class="row2"><button class="btn big" id="play" '+(c?'disabled':'')+'>'+(c?'En attente de l’hôte…':B.isHost()?'Lancer le casse pour le salon !':'C’EST PARTI !')+'</button></div>';
+  setScreen(h,true);$('hubb').hidden=!B.inHub;
+  const nk=$('nick');if(nk)nk.oninput=()=>{sel.set.name=nk.value.slice(0,16);saveSel()};
+  for(const r of menu.querySelectorAll('[data-rng]'))r.oninput=()=>{sel.set[r.dataset.rng]=+r.value;saveSel();music.vol()};
+  menuPreview();
+}
+menu.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;audioInit();
+  if(b.dataset.tab){menuTab=b.dataset.tab;sfx('click',null,true);buildMenu();return}
+  if(b.dataset.mode){sel.mode=b.dataset.mode;const md=MODES.find(m=>m.id===sel.mode);if(!md.fmts.includes(sel.fmt))sel.fmt=md.fmts[Math.min(1,md.fmts.length-1)]}
+  else if(b.dataset.map){sel.map=b.dataset.map}
+  else if(b.dataset.skin){sel.skin=b.dataset.skin;try{B.setSkin(sel.skin)}catch(e){}NET.sendSel()}
+  else if(b.dataset.gad){sel.gad=b.dataset.gad;NET.sendSel()}
+  else if(b.dataset.tog){const k=b.dataset.tog;if(k in sel.cust)sel.cust[k]=!sel.cust[k];else sel.set[k]=!sel.set[k]}
+  else if(b.closest('.seg')){const g=b.closest('.seg').dataset.g,v=b.dataset.v;if(g==='fmt')sel.fmt=v;else sel.cust[g]=isNaN(+v)?v:+v}
+  else if(b.dataset.act==='resetc'){sel.cust=JSON.parse(JSON.stringify(DEF_SEL.cust))}
+  else if(b.id==='play'){sfx('click',null,true);NET.start();return}
+  else if(b.dataset.act==='resume'){resume();return}
+  else if(b.dataset.act==='quit'){quitToMenu();return}
+  else if(b.dataset.act==='again'){NET.start();return}
+  else if(b.dataset.act==='next'){const i=MAPS.findIndex(m=>m.id===sel.map);sel.map=MAPS[(i+1)%MAPS.length].id;saveSel();NET.start();return}
+  else if(b.dataset.act==='menu'){quitToMenu();return}
+  else if(b.dataset.act==='hub'){B.returnToHub();return}
+  else return;
+  sfx('click',null,true);saveSel();buildMenu();
+});
+$('hubb').onclick=()=>B.returnToHub();
+// ---------- aperçu 3D du menu : le skin choisi se faufile devant un robot ----------
+let preview=null,previewMap=null;
+function menuPreview(){
+  if(G)return;
+  if(previewMap!==sel.map){previewMap=sel.map;W=makeWorld(sel.map,777,DEF_SEL.cust);buildMapMeshes(W,false);if(preview){scene.remove(preview.root);scene.remove(preview.R.root);scene.remove(preview.cone);preview=null}}
+  if(!preview||preview.skin!==sel.skin){if(preview){scene.remove(preview.root);scene.remove(preview.R.root);scene.remove(preview.cone)}
+    const P=buildChar(sel.skin),root=new THREE.Group();root.add(P.root);scene.add(root);
+    const s=W.spawn[0]||[0,0];root.position.set(s[0],0,s[1]);const R=buildRobot('B');scene.add(R.root);const cone=makeCone();
+    preview={P,root,R,cone,skin:sel.skin,t:0,x:s[0],z:s[1]}}
+}
+function updPreview(dt){if(!preview||G)return;const pv=preview,P=pv.P;pv.t+=dt;const t=pv.t;
+  // le voleur avance accroupi, le robot tourne la tête… puis le voleur danse avec la Chaussette dorée
+  const ph=t%10;const crouch=ph<6;const carry=ph>=6;
+  const x=pv.x+Math.sin(t*.4)*.8,z=pv.z+Math.cos(t*.4)*.3;pv.root.position.set(x,0,z);
+  animChar(P,{vx:crouch?1.6:0,vz:0,onGround:true,crouch,carry,dance:carry&&ph>7.5},dt);P.root.rotation.y=crouch?HP+Math.sin(t*.4)*.3:.4;
+  const rx=pv.x+3.2,rz=pv.z-1.2;const ry=Math.sin(t*.7)*.9+.9;pv.R.root.position.set(rx,0,rz);pv.R.root.rotation.y=ry;animRobot(pv.R,{vx:0,vz:0,state:'patrol',look:0},dt);
+  const st=carry?'sus':'patrol';setRobotCol(pv.R,st);updCone(pv.cone,rx,rz,ry,.7,6,carry?'#ffd23f':'#5cc6ff');
+  if(TEST&&window.__camO){const o=window.__camO;cam.position.set(o[0],o[1],o[2]);cam.lookAt(0,0,0);cam.fov=60;cam.updateProjectionMatrix();return}
+  const a=t*.1,Rr=5.4,narrow=innerWidth<820;const cx=pv.x+1.4,cz=pv.z;
+  cam.position.set(cx+Math.sin(a)*Rr,2.4,cz+Math.cos(a)*Rr);const rxx=Math.cos(a),rzz=-Math.sin(a);
+  cam.lookAt(cx+(narrow?0:rxx*1.6),narrow?.4:.9,cz+(narrow?0:rzz*1.6));cam.fov=60;cam.updateProjectionMatrix();
+}
+
+// ---------- HUD ----------
+const ui={feedN:0,shakeA:0,holdK:null,holdT:0,lastAw:0,mapBig:false,
+  gameStart(){setScreen(null);showHUD(true);$('feed').innerHTML='';clearTags();this.mapBase=null;this.hold=null;
+    if(sel.set.hints&&G.me.side==='gang')setTimeout(()=>{if(G&&G.state!=='end')this.toast(isTouch?'Joystick : bouger · glisse : regarder · 🧦 : leurre':'C : s’accroupir · Maj : courir · Clic : chaussette puante · F : gadget · M : carte')},3500);
+    if(G.me.side==='guard')setTimeout(()=>this.toast('Tu es un GARDIEN : attrape les voleurs avec ta pince (clic) !'),800)},
+  toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(this.tt);this.tt=setTimeout(()=>t.classList.remove('on'),2600)},
+  feed(html,me){const f=$('feed');const d=document.createElement('div');d.innerHTML=html;if(me)d.className='me';f.prepend(d);while(f.children.length>5)f.lastChild.remove();setTimeout(()=>d.remove(),6000)},
+  hud(dt){const me=G.me;
+    // haut : objectif + chrono + alarme
+    const t=G.cfg.mode==='chrono'?G.elapsed+G.penalty:G.timeLeft;$('tm').textContent=G.cfg.mode==='chrono'?fmtT1(t):t>1e8?'∞':fmtT(t);$('tm').classList.toggle('hurry',G.cfg.mode!=='chrono'&&t<30);
+    $('al').innerHTML='🚨 '+[0,1,2].map(i=>'<i class="'+(i<G.alarm?'on':'')+'">●</i>').join('');$('al').classList.toggle('gen',G.alarm>=3);
+    $('ph').textContent=objText();
+    // liste des objectifs
+    const objs=[];const g=W.gold;
+    if(W.badges.length)for(const b of W.badges)objs.push([(b.k==='r'?'🟥 Badge rouge':'🟦 Badge bleu'),b.taken]);
+    if(W.doors.some(d=>d.door.c==='V'))objs.push(['🔓 Coffre ouvert',W.doors.some(d=>d.door.c==='V'&&d.door.open)]);
+    objs.push(['✨ Chaussette dorée',g.state!=='ped']);objs.push(['🚐 Retour camionnette',G.state==='end'&&G.result&&G.result.win]);
+    if(W.socks.length)objs.push(['🧦 Chaussettes '+W.socks.filter(s=>s.taken).length+'/'+W.socks.length,W.socks.every(s=>s.taken)]);
+    const oh=objs.map(o=>'<div class="'+(o[1]?'ok':'')+'">'+(o[1]?'✅ ':'⬜ ')+o[0]+'</div>').join('')+(G.cutT>0?'<div class="cut">⚡ Sécurité coupée '+Math.ceil(G.cutT)+' s</div>':'')+(G.radarT>0?'<div class="cut">🥽 Radar '+Math.ceil(G.radarT)+' s</div>':'');
+    if(oh!==this.lastObj){$('objs').innerHTML=oh;this.lastObj=oh}
+    // capacités
+    if(me.side==='gang'){const gd=GADGETS[GAD_I[me.gad]];const L=G.cfg.cust.lureCD||10;
+      const ab=[['🧦','Leurre',isTouch?'':'Clic',me.lureCD>0?me.lureCD/L:0,''],[gd.ic,gd.name,'F',gd.n?(me.gadN<=0?1:me.gadCD/Math.max(1,gd.cd)):me.gadCD/gd.cd,gd.n?me.gadN:''],['🐾','Accroupi','C',0,'',me.crouch],['🏃','Courir','Maj',0,'',me.sprint]];
+      if(me.carry)ab.push(['✨','Lâcher','G',0,'',true]);
+      const html=ab.map(a=>'<div class="ab'+(a[5]?' on':'')+'"><kbd>'+a[2]+'</kbd><span class="ic">'+a[0]+'</span><small>'+a[1]+'</small>'+(a[4]!==''?'<span class="n">'+a[4]+'</span>':'')+(a[3]>0?'<div class="cd" style="height:'+Math.round(cl(a[3],0,1)*100)+'%"></div>':'')+'</div>').join('');
+      if(html!==this.lastAb){$('abil').innerHTML=html;this.lastAb=html}}
+    else{const html='<div class="ab"><kbd>Clic</kbd><span class="ic">🦾</span><small>Pince</small>'+(me.grabCD>0?'<div class="cd" style="height:'+Math.round(me.grabCD*100)+'%"></div>':'')+'</div><div class="ab"><kbd>F</kbd><span class="ic">🚨</span><small>Sirène</small>'+(me.gadCD>0?'<div class="cd" style="height:'+Math.round(me.gadCD/GUARD_GAD.cd*100)+'%"></div>':'')+'</div>';if(html!==this.lastAb){$('abil').innerHTML=html;this.lastAb=html}}
+    // discrétion : le robot le plus attentif à moi
+    let aw=0,st='';if(me.side==='gang'){for(const r of G.robots){if(r.tgt!==me.id&&r.state!=='alert')continue;if(r.tgt===me.id&&r.aw>aw){aw=r.aw;st=r.state}}}
+    const eye=$('eye');const lab=me.caged?'En cage !':me.hidden>=0?'Caché':st==='alert'?'REPÉRÉ !':aw>.3?'Suspect…':me.inv>0?'Invisible':me.crouch?'Discret':'Tranquille';
+    eye.className='pill '+(st==='alert'?'r':aw>.3?'y':me.hidden>=0||me.inv>0?'g':'');$('eyet').textContent=lab;$('eyeb').style.width=Math.round(cl(aw,0,1)*100)+'%';
+    $('vign').style.opacity=st==='alert'?.85:aw>.3?.35+aw*.3:0;$('vign').className=st==='alert'?'r':'y';
+    // prompt d'interaction
+    const it=G.state==='play'&&me.side==='gang'?interactable(me):null;const pr=$('prompt');
+    if(it){pr.hidden=false;const hk=this.hold&&this.hold.k===it.k&&this.hold.id===it.id?this.hold.t/HOLD[it.k]:0;pr.innerHTML='<kbd>'+(isTouch?'✋':'E')+'</kbd> '+esc(it.label)+(HOLD[it.k]?'<i style="width:'+Math.round(hk*100)+'%"></i>':'')}else pr.hidden=true;
+    // en cage
+    const cg=$('caged');if(me.caged&&G.state==='play'){cg.hidden=false;const alone=gang().length===1&&G.cfg.mode!=='versus';$('cagedt').textContent=alone?'Attrapé ! Retour au départ…':'En cage ! Un copain peut te libérer (E)';$('cageds').textContent=alone?'Vies restantes : '+Math.max(0,me.lives):G.cfg.cust.cage>0?'Libéré automatiquement dans '+Math.ceil(me.cageT)+' s':''}else cg.hidden=true;
+    // tableau
+    $('tab').hidden=!keys.Tab;if(keys.Tab)$('tab').innerHTML=teamTable();
+    drawMini();updTags();
+  },
+};
+function objText(){const g=W.gold;if(G.state==='intro')return 'Préparez-vous…';if(G.me.side==='guard')return g.state==='carry'?'Le butin s’enfuit !':'Protège la Chaussette dorée';
+  if(g.state==='carry')return G.me.carry?'Fonce à la camionnette !':'Escortez le butin !';if(g.state==='drop')return 'Récupérez le butin !';
+  if(W.doors.some(d=>!d.door.open&&d.door.c==='V'))return 'Ouvrez le coffre';return G.alarm>=3?'ALARME GÉNÉRALE !':'Volez la Chaussette dorée'}
+// ce que le joueur peut faire avec E
+function interactable(p){if(p.caged)return null;
+  if(p.hidden>=0)return {k:'hide',id:-1,label:'Sortir du panier'};
+  let best=null,bd=1e9;const cand=(k,id,x,z,R,label)=>{const d=Math.hypot(x-p.x,z-p.z);if(d<R&&d<bd){bd=d;best={k,id,label}}};
+  for(const t of G.players)if(t.side==='gang'&&t.caged&&t!==p)cand('free',t.id,t.x,t.z,2,'Maintiens : libérer '+t.name);
+  const g=W.gold;if(g.state!=='carry'){const gp=g.state==='ped'?W.golds[g.ped]:g;cand('gold',0,gp.x,gp.z,1.9,'Maintiens : voler la Chaussette dorée !')}
+  for(const t of W.terms){const d=Math.hypot(t.x-p.x,t.z-p.z);if(d<1.8){if(t.cd>0){if(d<bd){bd=d;best={k:'none',id:t.i,label:t.k==='m'?'Terminal en redémarrage ('+Math.ceil(t.cd)+' s)':'Terminal du coffre piraté ('+Math.ceil(t.cd)+' s) : vite, l’autre !'}}}else cand('term',t.i,t.x,t.z,1.8,t.k==='m'?'Maintiens : pirater (coupe lasers et caméras)':'Maintiens : pirater le coffre (1/2)')}}
+  for(const h of W.hides)if(h.by<0&&!p.carry)cand('hide',h.i,h.x,h.z,1.7,'Se cacher dans le panier');
+  if(!best)for(const g2 of W.golds)if(!g2.real&&Math.hypot(g2.x-p.x,g2.z-p.z)<1.9)return {k:'none',id:0,label:'Une copie en plâtre… la vraie est ailleurs !'};
+  for(const d of W.doors){if(d.door.open)continue;const X=(d.x0+d.x1)/2,Z=(d.z0+d.z1)/2;if(Math.hypot(X-p.x,Z-p.z)<2.4&&!best){const k=d.door.c;return {k:'none',id:0,label:k==='V'?'Coffre fermé : piratez ses DEUX terminaux jaunes':k==='R'?'Porte rouge : il faut le badge rouge':'Porte bleue : il faut le badge bleu'}}}
+  return best}
+function teamTable(){const rows=G.players.map(p=>'<tr class="'+(p===G.me?'me':'')+(p.caged?' dead':'')+'"><td>'+(p.side==='guard'?'🤖 ':'🧦 ')+esc(p.name)+(p.bot?' 🤖':'')+'</td><td class="n">'+p.socks+'</td><td class="n">'+p.frees+'</td><td class="n">'+p.unplugs+'</td><td class="n">'+p.caught+'</td></tr>').join('');
+  return '<h3 style="margin-top:0">Le Gang · '+esc(W.def.name)+'</h3><table class="tbl"><tr><th>Joueur</th><th class="n">🧦</th><th class="n">🔓</th><th class="n">🔌</th><th class="n">'+(isVs()?'🪤':'⛓️')+'</th></tr>'+rows+'</table>'}
+// ---------- mini-carte ----------
+function drawMini(){const c=$('mini'),me=G.me;const big=ui.mapBig||keys.KeyM;const S=big?Math.min(16,Math.floor(Math.min(innerWidth*.8/W.GW,innerHeight*.7/W.GH))):Math.max(4,Math.min(7,Math.floor(200/W.GW)));
+  const w=W.GW*S,h=W.GH*S;if(c.width!==w||c.height!==h){c.width=w;c.height=h;ui.mapBase=null}c.classList.toggle('big',!!big);
+  if(!ui.mapBase||ui.mapBaseS!==S||ui.mapDoors!==W.doors.filter(d=>d.door.open).length){ui.mapBaseS=S;ui.mapDoors=W.doors.filter(d=>d.door.open).length;const b=document.createElement('canvas');b.width=w;b.height=h;const g=b.getContext('2d');g.fillStyle='#2b1d4f';g.fillRect(0,0,w,h);
+    for(let z=0;z<W.GH;z++)for(let x=0;x<W.GW;x++){const ch=W.g[z][x];const bx=W.boxAt[z][x];let col=ch==='#'?'#2b1d4f':ch==='R'?'#ff3b3b':ch==='U'?'#2f8fff':ch==='V'?'#ffd23f':FURN_H[ch]?'#8a80b0':'EP'.includes(ch)?'#9be564':'#e8e4ff';
+      if('RUV'.includes(ch)&&!W.boxAt[z][x])col='#e8e4ff';g.fillStyle=col;g.fillRect(x*S,z*S,S,S)}
+    ui.mapBase=b}
+  const g=c.getContext('2d');g.drawImage(ui.mapBase,0,0);const P=(x,z)=>[(x/CELL+W.GW/2)*S,(z/CELL+W.GH/2)*S];
+  const dot=(x,z,col,r,ring)=>{const [X,Y]=P(x,z);g.beginPath();g.arc(X,Y,r,0,7);g.fillStyle=col;g.fill();if(ring){g.lineWidth=1.5;g.strokeStyle='#2b1d4f';g.stroke()}};
+  const txt=(x,z,s,sz)=>{const [X,Y]=P(x,z);g.font='bold '+(sz||S*1.6)+'px Nunito,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(s,X,Y)};
+  // camionnette, objets
+  {const [X,Y]=P(W.van.x,W.van.z);txt(W.van.x,W.van.z,'🚐',S*2.2)}
+  for(const s of W.socks)if(!s.taken)dot(s.x,s.z,'#ff5fa2',S*.32,true);
+  for(const b of W.badges)if(!b.taken)txt(b.x,b.z,b.k==='r'?'🟥':'🟦',S*1.4);
+  for(const t of W.terms)dot(t.x,t.z,t.cd>0?'#888':t.k==='m'?'#9be564':'#ffd23f',S*.45,true);
+  for(const h of W.hides)dot(h.x,h.z,'#d9a066',S*.38,true);
+  const gd=W.gold;for(const p of W.golds){if(p.real&&gd.state==='ped'&&gd.seen){txt(p.x,p.z,'✨',S*2)}else if(gd.state==='ped'||!p.real)txt(p.x,p.z,p.seenFake?'✖':'❔',S*1.3)}
+  if(gd.state==='drop')txt(gd.x,gd.z,'✨',S*2);
+  // robots : visibles s'ils sont proches ou vus, ou avec le radar
+  const isG=me.side==='guard';
+  for(const r of G.robots){const vis=G.radarT>0||isG||r.state==='alert'||Math.hypot(r.x-me.x,r.z-me.z)<12&&losClear(W,[me.x,1.4,me.z],[r.x,1.2,r.z]);if(!vis)continue;
+    const [X,Y]=P(r.x,r.z);const y=r.yaw+r.look;g.beginPath();g.moveTo(X,Y);g.arc(X,Y,S*2.2,-HP-y-.6+PI,-HP-y+.6+PI,false);g.closePath();g.fillStyle=r.state==='alert'?'#ff3b3b55':'#5cc6ff44';g.fill();
+    dot(r.x,r.z,r.state==='stun'?'#777':EYE_COL[r.state]||'#5cc6ff',S*.55,true)}
+  for(const cm of W.cams)dot(cm.x,cm.z,G.cutT>0?'#777':'#ff9a3d',S*.35,true);
+  // joueurs
+  for(const p of G.players){if(p.side==='guard'&&!isG&&!(G.radarT>0))continue;if(p.side==='gang'&&isG&&!(G.sirenT>0)&&!(p.carry))continue;
+    const [X,Y]=P(p.x,p.z);if(p===me){g.save();g.translate(X,Y);g.rotate(-me.yaw);g.beginPath();g.moveTo(0,-S*.9);g.lineTo(S*.6,S*.6);g.lineTo(-S*.6,S*.6);g.closePath();g.fillStyle='#ffd23f';g.fill();g.lineWidth=1.5;g.strokeStyle='#2b1d4f';g.stroke();g.restore()}
+    else dot(p.x,p.z,p.caged?'#ff3b3b':p.side==='guard'?'#ff9a3d':'#9be564',S*.5,true)}
+  if(me.carry||gd.state==='carry'){const c2=G.players[gd.by];if(c2)txt(c2.x,c2.z-1.4,'✨',S*1.3)}
+}
+// ---------- étiquettes au-dessus des têtes (robots : ? / !, copains) ----------
+const tagEls=new Map();
+function updTags(){const me=G.me;const seen=new Set();
+  const put=(key,x,y,z,html,cls)=>{const s=toScreen(x,y,z);if(!s)return;seen.add(key);let e=tagEls.get(key);if(!e){e=document.createElement('div');tagBox.appendChild(e);tagEls.set(key,e)}if(e._h!==html){e.innerHTML=html;e._h=html}e.className=cls;e.style.left=s[0]+'px';e.style.top=s[1]+'px'};
+  for(const r of G.robots){const d=Math.hypot(r.x-cam.position.x,r.z-cam.position.z);if(d>30)continue;const T=RTYPES[r.type];const y=2.1*T.size;
+    if(r.state==='alert')put('r'+r.id,r.x,y,r.z,'!','rtag a');
+    else if(r.state==='stun')put('r'+r.id,r.x,y,r.z,'💤','rtag z');
+    else if(r.state==='distract')put('r'+r.id,r.x,y,r.z,'🤢','rtag z');
+    else if(r.aw>.05||r.state==='sus'||r.state==='search')put('r'+r.id,r.x,y,r.z,'?<i style="height:'+Math.round(cl(r.aw,0,1)*100)+'%"></i>','rtag s');}
+  for(const p of G.players){if(p===me||p.hidden>=0)continue;if(p.side==='guard'&&me.side==='gang')continue;if(p.side==='gang'&&me.side==='guard')continue;
+    put('p'+p.id,p.x,p.y+(p.crouch?1.5:2.15)*pScale(p),p.z,(p.caged?'⛓️ ':p.carry?'✨ ':'')+esc(p.name),'ntag'+(p.caged?' c':''))}
+  for(const [k,e] of tagEls)if(!seen.has(k)){e.remove();tagEls.delete(k)}}
+function clearTags(){for(const [,e] of tagEls)e.remove();tagEls.clear()}
+
+// ---------- effets des événements (hôte et clients) ----------
+function fxApply(ev){if(!G)return;if(TEST)(window.__log=window.__log||[]).push([r1(G.elapsed),ev.f,ev.p!=null?ev.p:ev.i!=null?ev.i:ev.r,ev.why||ev.by]);const P=G.players,me=G.me;const nm=i=>P[i]?esc(P[i].name):'?';const R=i=>G.robots.find(r=>r.id===i);
+  switch(ev.f){
+  case 'alarm':{banner(ev.n>=3?'ALARME GÉNÉRALE !':'ALARME !',ev.why==='laser'?'un laser a été coupé':ev.why==='cam'?'une caméra vous a vus':'un robot vous a repérés',1400);sfx('alarm',null,true);ui.shakeA=.6;G.alarm=Math.max(G.alarm,ev.n);break}
+  case 'silent':ui.feed('🔔 Alarme silencieuse : un robot vient vérifier le socle !');sfx('hmm',null,true);break;
+  case 'general':setTimeout(()=>{if(G)banner('RENFORTS !','90 s pour filer à la camionnette !',2200)},1500);music.play('alert');break;
+  case 'spot':{const r=R(ev.r);if(r){r.state='alert';sfx('spot',r);popText(r.x,2.6,r.z,'!','r',1)}if(ev.p===me.id){ui.feed('🚨 <b>'+(r?esc(r.name):'Un robot')+'</b> t’a repéré !',true)}else if(P[ev.p])ui.feed('🚨 '+nm(ev.p)+' est repéré !');break}
+  case 'sus':{const r=R(ev.r);if(r)sfx('hmm',r);break}
+  case 'hear':{const r=R(ev.r);if(r){sfx('hmm',r);popText(r.x,2.4,r.z,'👂','',1)}break}
+  case 'stun':{const r=R(ev.r);if(r){r.state='stun';sparks(r.x,1.2,r.z,16);sfx(ev.why==='soap'?'slip':'unplug',r);popText(r.x,2.4,r.z,ev.why==='soap'?'Glissade !':'Débranché !','h',1.2)}if(ev.why==='unplug')ui.feed('🔌 Un robot est débranché !');break}
+  case 'caught':{const p=P[ev.i];if(!p)break;p.caged=true;p.carry=false;p.hidden=-1;sfx('caught',p);puff(p.x,.5,p.z,1.2,'#ffffff',6);
+    ui.feed('⛓️ <b>'+nm(ev.i)+'</b> est attrapé'+(ev.by>=0?' par '+esc((R(ev.by)||{}).name||'un robot'):' par un Gardien'),p===me);if(p===me){banner('ATTRAPÉ !',ev.lives!=null?(ev.lives>0?'Il te reste '+ev.lives+' vie'+(ev.lives>1?'s':''):'Plus de vies…'):'Attends qu’un copain te libère',1600);ui.shakeA=.8}break}
+  case 'freed':{const p=P[ev.i];if(!p)break;p.caged=false;p.inv=2.5;p.safeT=2.5;if(ev.home||p!==me){p.x=ev.x;p.z=ev.z;p.y=0}if(ev.home){p.x=ev.x;p.z=ev.z}confetti(p.x,1,p.z,20);sfx('free',p);ui.feed('🔓 <b>'+nm(ev.i)+'</b> est '+(ev.home?'de retour au départ':'libéré !'),p===me);break}
+  case 'sock':{const s=W.socks[ev.i];if(s){s.taken=true;if(s.mesh)s.mesh.visible=false;confetti(s.x,.5,s.z,10);sfx('sock',s)}if(P[ev.p]===me)popText(me.x,2,me.z,'+1 🧦','h',.9);break}
+  case 'badge':{const b=W.badges.find(b=>b.k===ev.k);if(b){b.taken=true;if(b.mesh)b.mesh.visible=false;if(b.light)b.light.intensity=0;confetti(b.x,1,b.z,20)}sfx('badge',null,true);ui.feed((ev.k==='r'?'🟥 Badge rouge':'🟦 Badge bleu')+' pris par '+nm(ev.p)+' : la porte '+(ev.k==='r'?'rouge':'bleue')+' s’ouvrira à votre approche',P[ev.p]===me);break}
+  case 'door':{const d=W.doors[ev.i];if(d){openDoor(W,d);sfx('door',{x:(d.x0+d.x1)/2,z:(d.z0+d.z1)/2})}break}
+  case 'vault':{const d=W.doors[ev.i];if(d){openDoor(W,d);sfx('vault',null,true)}banner('COFFRE OUVERT !','',1600);ui.feed('🔓 Le coffre est ouvert !');break}
+  case 'vterm':{const t=W.terms[ev.i];if(t){t.done=G.t;t.cd=VAULT_WIN}sfx('hack',null,true);ui.feed('💾 Terminal du coffre piraté par '+nm(ev.p)+' : '+VAULT_WIN+' s pour pirater l’autre !');if(P[ev.p]===me||true)banner('1 / 2','pirate l’autre terminal jaune vite !',1500);break}
+  case 'cut':{const t=W.terms[ev.i];if(t)t.cd=CUT_T+25;G.cutT=CUT_T;sfx('hack',null,true);ui.feed('⚡ '+nm(ev.p)+' coupe les lasers et les caméras ('+CUT_T+' s) !',P[ev.p]===me);break}
+  case 'laser':{const L=W.lasers[ev.i];if(L){burst(L.x,1,L.z,'#ff2a4a',14,3,.08,4)}break}
+  case 'cam':{const c=W.cams[ev.i];if(c)sfx('spot',c);break}
+  case 'goldTake':{const p=P[ev.p];W.gold.state='carry';W.gold.by=ev.p;if(p)p.carry=true;G.goldStolen=true;if(MAPX.dome)MAPX.dome.visible=false;
+    if(ev.first){banner('CHAUSSETTE DORÉE VOLÉE !','vite, à la camionnette !',2200);sfx('gold',null,true);music.play('escape');if(p)confetti(p.x,2,p.z,50)}else sfx('badge',p);ui.feed('✨ '+nm(ev.p)+' porte la Chaussette dorée',p===me);break}
+  case 'goldDrop':{W.gold.state='drop';W.gold.x=ev.x;W.gold.z=ev.z;W.gold.by=-1;for(const p of P)p.carry=false;sfx('drop',W.gold);ui.feed('😱 La Chaussette dorée est tombée !');break}
+  case 'hide':{const h=W.hides[ev.i];const p=P[ev.p];if(h){if(ev.out){h.by=-1;if(p&&p!==me)p.hidden=-1}else{h.by=ev.p;if(p&&p!==me)p.hidden=h.i}h.pop=.5;sfx('basket',h)}break}
+  case 'lure':if(!G.auth&&!G.lures.some(l=>l.id===ev.id))spawnLure(ev.id,ev.p,ev.o,ev.v);break;
+  case 'soap':if(!G.soaps.some(s=>s.id===ev.id))addSoap(ev.id,ev.x,ev.z);break;
+  case 'sniff':{const r=R(ev.r);if(r&&!G.auth){r.state='distract'}if(r)sfx('sniff',r);break}
+  case 'drap':{const p=P[ev.p];if(p){p.inv=6;puff(p.x,1,p.z,1,'#ffffff',8);sfx('ghost',p)}break}
+  case 'turbo':{const p=P[ev.p];if(p){p.turbo=6;sfx('turbo',p)}break}
+  case 'radar':{G.radarT=8;sfx('radar',null,true);ui.feed('🥽 Radar activé par '+nm(ev.p));break}
+  case 'siren':{G.sirenT=3;sfx('alarm',P[ev.p]);ui.feed('🚨 Sirène des Gardiens !');break}
+  case 'grab':{const p=P[ev.p];if(p){p.grab=1;sfx('grab',p)}break}
+  }
+}
+
+// ---------- résultats ----------
+function buildResults(win,why,by){const c=G.cfg;const socks=W.socks.filter(s=>s.taken).length,tot=W.socks.length;
+  const vs=c.mode==='versus';let stars=0;if(win&&!vs){stars=1+(G.alarm===0?1:0)+(tot===0||socks===tot?1:0)}
+  const time=G.elapsed+G.penalty;
+  let score=0;if(win)score+=1000;score+=socks*100;score+=G.players.reduce((s,p)=>s+p.frees*100+p.unplugs*50-p.caught*100,0);if(win&&G.alarm===0)score+=500;score-=G.alarm*150;if(win&&c.cust.time>0)score+=Math.round(G.timeLeft*2);score=Math.max(0,score);
+  return {win,why,by,mode:c.mode,map:c.map,time:r1(time),alarm:G.alarm,socks,tot,stars,score,
+    players:G.players.map(p=>({name:p.name,skin:p.skin,side:p.side,bot:p.bot,socks:p.socks,frees:p.frees,unplugs:p.unplugs,caught:p.caught,spotted:p.spotted,carry:p.id===by}))}}
+const WHY={van:'La Chaussette dorée est dans la camionnette !',temps:'Le temps est écoulé…',cage:'Tout le Gang est en cage…',fantome:'Une alarme a sonné : en mode Fantôme, c’est raté !'};
+function showResults(r){if(!G)return;G.state='end';G.result=r;unlockPointer();const me=G.me;
+  const vs=r.mode==='versus';const iWin=vs?(me.side==='gang'?r.win:!r.win):r.win;
+  const title=vs?(r.win?'LE GANG GAGNE !':'LES GARDIENS GAGNENT !'):r.win?'CASSE RÉUSSI !':'CASSE RATÉ…';
+  let h='<h2>'+(iWin?'🎉 ':'😵 ')+title+'</h2><p>'+esc(WHY[r.why]||'')+'</p>';
+  if(!vs)h+='<div class="bigstars">'+[0,1,2].map(i=>'<span class="'+(i<r.stars?'on':'')+'" style="animation-delay:'+(i*.25)+'s">★</span>').join('')+'</div><div class="awards"><div><b>'+(r.win?'✅':'❌')+'</b>Casse réussi</div><div><b>'+(r.alarm===0?'✅':'🚨×'+r.alarm)+'</b>Aucune alarme</div><div><b>'+(r.tot===0||r.socks===r.tot?'✅':r.socks+'/'+r.tot)+'</b>Chaussettes</div></div>';
+  h+='<div class="awards"><div><b>'+fmtT1(r.time)+'</b>Temps</div><div><b>'+r.score+'</b>Points</div>'+(r.mode==='chrono'&&r.win?'<div><b>'+(bestOf(r.map).time&&bestOf(r.map).time<r.time?fmtT1(bestOf(r.map).time):'🏆 Nouveau !')+'</b>Record</div>':'')+'</div>';
+  h+='<table class="tbl"><tr><th>Joueur</th><th class="n">🧦</th><th class="n">🔓</th><th class="n">🔌</th><th class="n">'+(vs?'🪤':'⛓️')+'</th></tr>'+r.players.map((p,i)=>'<tr class="'+(G.players[i]===me?'me':'')+'"><td>'+(p.side==='guard'?'🤖 ':'🧦 ')+(p.carry?'✨ ':'')+esc(p.name)+(p.bot?' (bot)':'')+'</td><td class="n">'+p.socks+'</td><td class="n">'+p.frees+'</td><td class="n">'+p.unplugs+'</td><td class="n">'+p.caught+'</td></tr>').join('')+'</table>';
+  const c=B.isClient();
+  h+='<div class="row2">'+(c?'<span class="pill">L’hôte choisit la suite…</span>':'<button class="btn big" data-act="again">Rejouer</button>'+(!vs&&r.win?'<button class="btn" data-act="next">Casse suivant ➜</button>':''))+'<button class="btn ghost" data-act="menu">Menu</button>'+(B.inHub?'<button class="btn ghost" data-act="hub">🕹️ Biliba</button>':'')+'</div>';
+  setTimeout(()=>{if(G&&G.state==='end'){setScreen(h,false);$('hubb').hidden=true}},r.win?2200:1600);
+  if(r.win&&!vs){banner('CASSE RÉUSSI !','',2000);sfx('win',null,true);const v=W.van;confetti(v.x,2,v.z,80)}else if(vs){banner(title,'',2000);sfx(iWin?'win':'lose',null,true)}else{banner('RATÉ !','',1800);sfx('lose',null,true)}
+  for(const p of G.players)if(p.side==='gang'&&!p.caged)p.dance=r.win;
+  // statistiques et records
+  if(me.spectator)return;
+  STATS.games++;if(iWin)STATS.wins++;const mine=r.players[me.id]||{};STATS.socks+=mine.socks||0;STATS.frees+=mine.frees||0;STATS.unplugs+=mine.unplugs||0;
+  STATS.xp+=50+Math.round(r.score/20)+(iWin?100:0);
+  if(!vs&&r.win){STATS.golds++;const b=bestOf(r.map);b.stars=Math.max(b.stars||0,r.stars);b.score=Math.max(b.score||0,r.score);if(r.mode==='chrono'&&(!b.time||r.time<b.time))b.time=r.time;STATS.best[r.map]=b}
+  saveStats();
+  try{if(iWin)B.challenge('casse',1);if(!vs&&r.win&&r.alarm===0)B.challenge('fantome',1);if((mine.frees||0)>0)B.challenge('liberateur',mine.frees);
+    if(!vs&&r.win)B.result(r.score,{label:'pts',higherIsBetter:true});
+    if(r.mode==='chrono'&&r.win)B.submitRecord('chrono-'+r.map,r.time,{label:'s',higherIsBetter:false});
+    B.setSummary&&B.setSummary('🧦 '+STATS.golds+' casses · ⭐ '+Object.values(STATS.best).reduce((s,b)=>s+(b.stars||0),0)+'/18')}catch(e){}
+}
+function pauseMenu(){if(!G||G.state==='end')return;G.paused=B.isSolo();
+  setScreen('<h2>Pause</h2><p>'+esc(W.def.name)+' · '+esc(modeDef().name)+'</p>'+teamTable()+'<div class="row2"><button class="btn big" data-act="resume">Reprendre</button><button class="btn ghost" data-act="quit">Abandonner</button></div>',false)}
+function resume(){if(!G)return;G.paused=false;setScreen(null);lockPointer()}
+function quitToMenu(){const host=B.isHost();endMatch();clearTags();showHUD(false);unlockPointer();buildMenu();if(host)NET.event({e:'lobby'})}

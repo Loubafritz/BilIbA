@@ -1,0 +1,116 @@
+// =====================================================================
+//  DONNÉES : outils, SDK, skins, mondes, niveaux, sauvegarde
+// =====================================================================
+const $=id=>document.getElementById(id);
+const cl=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), rint=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[Math.floor(Math.random()*a.length)];
+const wrapA=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtT=s=>{if(s==null||!isFinite(s))return '—';s=Math.max(0,s);const m=Math.floor(s/60),r=s-m*60;return m+':'+(r<10?'0':'')+r.toFixed(1)};
+const TEST=/[?&]test/.test(location.search);
+// générateur pseudo-aléatoire à graine : un niveau est toujours construit exactement pareil
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// ---------- SDK Biliba (si le fichier est ouvert seul sans le dossier _sdk, on crée un SDK « solo » minimal) ----------
+if(!window.BILIBA){const h={party:[],state:[],input:[],event:[],peerLeft:[],records:[]};const SOLO={role:'SOLO',myCid:'solo',myNick:'Joueur',players:[{cid:'solo',name:'Joueur',isHost:true}]};
+  const P='kofi-aventure_';
+  const st={get(k){try{return localStorage.getItem(P+k)}catch(e){return null}},set(k,v){try{localStorage.setItem(P+k,String(v))}catch(e){}},remove(k){try{localStorage.removeItem(P+k)}catch(e){}},getJSON(k,d=null){try{const v=JSON.parse(localStorage.getItem(P+k)||'null');return v==null?d:v}catch(e){return d}},setJSON(k,v){try{localStorage.setItem(P+k,JSON.stringify(v))}catch(e){}}};
+  window.BILIBA={inHub:false,gameId:'kofi-aventure',party:SOLO,account:{name:'Joueur',isGuest:true,skin:'kofi'},worldRecords:{},storage:st,on(k,f){if(h[k])h[k].push(f);return this},off(){return this},onParty(f){f(SOLO);return this},
+    isHost:()=>false,isClient:()=>false,isSolo:()=>true,isSpectator:()=>false,sendState(){},sendInput(){},sendEvent(){},sendEventTo(){},result(){},submitRecord(){},challenge(){},addProgress(){},setSkin(){},toast(){},refreshHub(){},setSummary(){},returnToHub(){history.back()},onLeave(){return this}}}
+const B=window.BILIBA;
+const store=B.storage;
+
+// ---------- Skins (need = mangues dorées pour le débloquer, -1 = battre le Baron) ----------
+const SKINS=[
+ {id:'kofi',    need:0,name:'Kofi',               skin:'#3b2416',top:'#22a447',bot:'#1b8a3b',shoe:'#167a33',look:'kofi',   desc:'Locks noires, tout en vert, sac à dos rouge. Le héros de l’aventure !'},
+ {id:'pepette', need:3,name:'Pépette',            skin:'#ffd2b0',top:'#ffd23f',bot:'#ff5fa2',shoe:'#2b1d4f',look:'pepette',desc:'Couettes roses, rire impossible à retenir.'},
+ {id:'capitaine',need:6,name:'Capitaine Moustache',skin:'#f2b48c',top:'#2f4a9e',bot:'#1e2f66',shoe:'#111',   look:'capitaine',desc:'Une moustache qui a vu des tempêtes.'},
+ {id:'nounours',need:9,name:'Gros Nounours',      skin:'#a8673a',top:'#a8673a',bot:'#8a5229',shoe:'#5a3418',look:'nounours',desc:'Costume d’ours tout doux.'},
+ {id:'citron',  need:12,name:'Ninja Citron',       skin:'#ffe14d',top:'#ffe14d',bot:'#2b1d4f',shoe:'#2b1d4f',look:'citron',  desc:'Acide, rapide et silencieux.'},
+ {id:'astro',   need:15,name:'Astro Pipo',         skin:'#ffd2b0',top:'#f4f4ff',bot:'#c9c9e0',shoe:'#ff8a3d',look:'astro',   desc:'A perdu sa fusée, garde son casque.'},
+ {id:'mamie',   need:18,name:'Mamie Turbo',        skin:'#f6c9a8',top:'#9b59d0',bot:'#5b3a8a',shoe:'#7a4a2a',look:'mamie',   desc:'Lunettes, chignon et flair légendaire.'},
+ {id:'biscuit', need:21,name:'Biscuit-3000',       skin:'#b9c3cf',top:'#8fa1b3',bot:'#6b7c8f',shoe:'#3c4656',look:'robot',   desc:'Robot pâtissier reconverti.'},
+ {id:'patate',  need:24,name:'Pirate Patate',      skin:'#e7b98a',top:'#e8e0d0',bot:'#5a3a1a',shoe:'#2b1d1d',look:'pirate',  desc:'Bandana rouge et cache-œil.'},
+ {id:'glacon',  need:27,name:'Glaçon le Yéti',     skin:'#e8f6ff',top:'#e8f6ff',bot:'#cfe9fb',shoe:'#8fc6ea',look:'yeti',    desc:'Poilu, glacé, jamais enrhumé.'},
+ {id:'minou',   need:30,name:'Minou Pixel',        skin:'#ffb067',top:'#ff8a3d',bot:'#2b1d4f',shoe:'#fff',   look:'chat',    desc:'Oreilles de chat, pas de bruit.'},
+ {id:'dino',    need:36,name:'Dino Fred',          skin:'#ffd2b0',top:'#8f6bff',bot:'#6a48d6',shoe:'#ffd23f',look:'dino',    desc:'Capuche de dino à pics.'},
+ {id:'detective',need:42,name:'Inspecteur Loupe',  skin:'#f2c49c',top:'#c9a46a',bot:'#7a5a3a',shoe:'#3a2a1a',look:'detective',desc:'Chapeau, imper et grosse loupe.'},
+ {id:'fantome', need:-1,name:'Boubou le Fantôme',  skin:'#ffffff',top:'#ffffff',bot:'#f0f0ff',shoe:'#e0e0f0',look:'fantome', desc:'Un drap, deux trous, zéro peur.'},
+];
+const skinOpen=s=>s.need===0||(s.need>0&&totalMangoes()>=s.need)||(s.need<0&&SAVE.boss)||TEST;
+
+// ---------- Mondes ----------
+// top/side = couleurs des plateformes, sea = ce qu'il y a en bas (eau, lave = brûle, vide), en = ennemis du monde
+const WORLDS=[
+ {id:'prairie', name:'Prairie des Tambours', ic:'🌻', sky:['#5cc6ff','#dff6ff'], fog:'#cdeeff', top:'#7ddc5a', top2:'#5fc243', side:'#b9824a', side2:'#8f5a2e', sea:'eau', seaCol:'#3fa8ff', light:1, en:['grognon','abeille'], deco:['arbre','fleur','buisson','barriere','tournesol'],
+  desc:'Des collines vertes, des tambours partout et les premiers sbires du Baron.'},
+ {id:'plage',   name:'Plage Mangue',         ic:'🏝️', sky:['#36b6ff','#fff1c9'], fog:'#fff3d6', top:'#ffe39a', top2:'#f5d27a', side:'#e8b25a', side2:'#c98d3a', sea:'eau', seaCol:'#21d4d0', light:1.05, en:['crabe','grognon','mouette'], deco:['palmier','parasol','coquillage','fleur'],
+  desc:'Radeaux, sable qui s’effondre et crabes pinceurs.'},
+ {id:'foret',   name:'Forêt Champignon',     ic:'🍄', sky:['#2a1d5f','#b86bd8'], fog:'#6a4a9a', top:'#4fd07a', top2:'#3ab868', side:'#7a4ab0', side2:'#5a3290', sea:'gelee', seaCol:'#8a3ad8', light:.8, night:true, en:['luciole','grognon','pique'], deco:['champi','champi','fleurlum','buisson'],
+  desc:'La nuit, les champignons rebondissent et les plateformes clignotent en rythme.'},
+ {id:'banquise',name:'Banquise Pétillante',  ic:'🧊', sky:['#8fd3ff','#ffffff'], fog:'#eaf7ff', top:'#ffffff', top2:'#e4f4ff', side:'#8fc6ea', side2:'#5fa6d8', sea:'eau', seaCol:'#5fb8ff', light:1.05, en:['pingouin','pique','grognon'], deco:['sapin','bonhomme','cristal'],
+  desc:'Ça glisse ! Pingouins rapides et ponts de glace fragiles.'},
+ {id:'volcan',  name:'Volcan Cacao',         ic:'🌋', sky:['#3a1414','#ff8a3d'], fog:'#a0442a', top:'#8a5a3a', top2:'#6e4428', side:'#4a2a1a', side2:'#2e1a10', sea:'lave', seaCol:'#ff5a1a', light:.85, en:['flammeche','grognon','abeille'], deco:['rocher','arbremort','fumerolle'],
+  desc:'Jets de feu, canons à boulets et une mer de lave brûlante.'},
+ {id:'nuages',  name:'Cité des Nuages',      ic:'☁️', sky:['#ff9ad0','#fff4c9'], fog:'#ffe6f1', top:'#ffffff', top2:'#f4f0ff', side:'#d8d0ff', side2:'#b8a8f0', sea:'vide', seaCol:'#ffffff', light:1.1, en:['mouette','luciole','grognon'], deco:['ballon','arcenciel','colonne'],
+  desc:'Ventilateurs, plateformes fantômes et le chemin vers le château.'},
+ {id:'chateau', name:'Château Grisouille',   ic:'🎩', sky:['#4a4a66','#9a9ab8'], fog:'#77779a', top:'#a8a8c0', top2:'#9090aa', side:'#6a6a88', side2:'#55556e', sea:'vide', seaCol:'#555', light:.9, en:['grognon'], deco:['colonne','banniere'],
+  desc:'Le repaire du Baron Grisouille, qui a volé les couleurs de l’île.'},
+];
+
+// ---------- Niveaux ----------
+// seq = suite de « morceaux » de parcours construits par b_world.js (dans l'ordre, le long d'un chemin qui serpente).
+// Les 3 mangues dorées vont sur les meilleures cachettes (morceau « secret », sommets des tremplins…).
+const LEVELS=[
+ {id:'1-1',w:0,name:'Premiers pas',        df:0,  tut:true, seq:['start','path','steps','gaps','check','arena','secret','springs','check','path','gaps','goal']},
+ {id:'1-2',w:0,name:'Collines qui bougent', df:.15, seq:['start','path','movers','steps','check','crumble','arena','secret','elev','check','gaps','switch','goal']},
+ {id:'1-3',w:0,name:'Le grand moulin',      df:.3,  seq:['start','spinner','path','beam','check','movers','secret','pillars','springs','check','arena','gaps','goal']},
+ {id:'2-1',w:1,name:'Sable chaud',          df:.25, seq:['start','path','crumble','gaps','check','arena','movers','secret','steps','check','springs','crumble','goal']},
+ {id:'2-2',w:1,name:'Radeaux à la dérive',  df:.35, seq:['start','movers','pillars','check','movers','secret','elev','crumble','check','arena','switch','goal']},
+ {id:'2-3',w:1,name:'Lagon des pinceurs',   df:.45, seq:['start','arena','beam','check','gaps','spinner','secret','movers','check','crumble','pillars','arena','goal']},
+ {id:'3-1',w:2,name:'Champis rebondissants',df:.35, seq:['start','bounce','path','blink','check','arena','secret','bounce','steps','check','gaps','goal']},
+ {id:'3-2',w:2,name:'Bal des lucioles',     df:.45, seq:['start','blink','arena','check','bounce','secret','spinner','check','pillars','blink','switch','goal']},
+ {id:'3-3',w:2,name:'Racines en rythme',    df:.55, seq:['start','pillars','blink','check','beam','bounce','secret','arena','check','movers','blink','crumble','goal']},
+ {id:'4-1',w:3,name:'Ça glisse !',          df:.45, seq:['start','ice','path','crumble','check','ice','secret','steps','check','beam','gaps','goal']},
+ {id:'4-2',w:3,name:'Pont des pingouins',   df:.55, seq:['start','ice','movers','check','spinner','secret','crumble','check','ice','switch','elev','goal']},
+ {id:'4-3',w:3,name:'Grotte de cristal',    df:.65, seq:['start','pillars','ice','check','blink','beam','secret','arena','check','crumble','movers','ice','goal']},
+ {id:'5-1',w:4,name:'Ça chauffe',           df:.55, seq:['start','path','fire','gaps','check','arena','secret','crumble','check','pillars','fire','goal']},
+ {id:'5-2',w:4,name:'Boulets de cacao',     df:.65, seq:['start','cannon','steps','check','fire','secret','movers','check','cannon','crumble','elev','goal']},
+ {id:'5-3',w:4,name:'Cœur du volcan',       df:.75, seq:['start','fire','pillars','check','cannon','spinner','secret','crumble','check','fire','arena','switch','goal']},
+ {id:'6-1',w:5,name:'Vent du sud',          df:.65, seq:['start','fans','path','blink','check','arena','secret','fans','check','movers','gaps','goal']},
+ {id:'6-2',w:5,name:'Escaliers du ciel',    df:.75, seq:['start','elev','blink','check','cannon','fans','secret','pillars','check','spinner','crumble','goal']},
+ {id:'6-3',w:5,name:'Dernière ligne droite',df:.85, seq:['start','fans','beam','check','blink','cannon','secret','movers','check','crumble','fans','arena','switch','goal']},
+ {id:'7-1',w:6,name:'Le Baron Grisouille',  df:.8, boss:true, seq:['boss']},
+];
+const LV=id=>LEVELS.find(l=>l.id===id);
+const lvIndex=id=>LEVELS.findIndex(l=>l.id===id);
+
+// ---------- Modificateurs « Fiesta » ----------
+const MODS=[
+ {id:'none',  name:'Aucun',        ic:'—', desc:'L’aventure normale.'},
+ {id:'lune',  name:'Gravité lune', ic:'🌙',desc:'Kofi saute deux fois plus haut et retombe tout doucement.'},
+ {id:'turbo', name:'Turbo',        ic:'⚡',desc:'Tout va 30 % plus vite : Kofi, les plateformes et les ennemis.'},
+ {id:'mini',  name:'Mini Kofi',    ic:'🐜',desc:'Kofi est tout petit (et le décor paraît géant).'},
+ {id:'miroir',name:'Monde miroir', ic:'🪞',desc:'Tous les niveaux sont retournés gauche-droite.'},
+ {id:'nuit',  name:'Nuit étoilée', ic:'🌙',desc:'Il fait nuit partout. Les pépites brillent.'},
+ {id:'pluie', name:'Pluie de pépites',ic:'🟡',desc:'Deux fois plus de pépites dans les caisses.'},
+];
+
+// ---------- Sauvegarde (BILIBA.storage, préfixé « kofi-aventure_ ») ----------
+// lv[id] = { done, best (s), mg:[0/1,0/1,0/1], pep (max), medal: 0..3 }
+const DEF_SEL={lv:'1-1',skin:'kofi',
+  cust:{diff:1,zen:false,autocam:true,mod:'none',ghost:true,timer:true},
+  set:{sens:1,inv:false,vol:.8,mus:.5,fs:false,hints:true,shadows:true,dist:7.5}};
+const sel=JSON.parse(JSON.stringify(DEF_SEL));
+try{const s=store.getJSON('sel',null);if(s){for(const k of ['lv','skin'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}
+const saveSel=()=>store.setJSON('sel',sel);
+const SAVE={lv:{},boss:false,intro:false,deaths:0,pep:0,jumps:0,enemies:0,crates:0,play:0};
+try{const s=store.getJSON('save',null);if(s)Object.assign(SAVE,s);if(!SAVE.lv||typeof SAVE.lv!=='object')SAVE.lv={}}catch(e){}
+const saveGame=()=>store.setJSON('save',SAVE);
+const lvSave=id=>SAVE.lv[id]||(SAVE.lv[id]={done:false,best:null,mg:[0,0,0],pep:0,medal:0});
+function totalMangoes(){let n=0;for(const k in SAVE.lv){const m=SAVE.lv[k].mg;if(Array.isArray(m))n+=m.reduce((a,b)=>a+(b?1:0),0)}return n}
+const MAX_MANGOES=LEVELS.filter(l=>!l.boss).length*3;
+const doneCount=()=>LEVELS.filter(l=>SAVE.lv[l.id]&&SAVE.lv[l.id].done).length;
+// un niveau est ouvert si le précédent est fini (le Baron demande les 18 tambours… non : la fin du monde 6 suffit)
+function lvOpen(id){if(TEST)return true;const i=lvIndex(id);if(i<=0)return true;const prev=LEVELS[i-1];return !!(SAVE.lv[prev.id]&&SAVE.lv[prev.id].done)}
+if(!SKINS.some(s=>s.id===sel.skin))sel.skin='kofi';
+if(!LV(sel.lv))sel.lv='1-1';

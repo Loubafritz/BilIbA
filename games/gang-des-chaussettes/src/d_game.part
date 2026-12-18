@@ -1,0 +1,439 @@
+// =====================================================================
+//  PARTIE : Gang, robots gardiens (vision, ouïe, alerte), caméras, lasers,
+//  objets du casse, gadgets, cages, alarme, victoire / échec, bots
+// =====================================================================
+let G=null;
+const SPD_WALK=4.3,SPD_RUN=6.4,SPD_CROUCH=2.4,GRAV=18,JUMP=6.4;
+const fwd=yaw=>[-Math.sin(yaw),-Math.cos(yaw)];
+const camDir=(yaw,pitch)=>[-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
+const isAuth=()=>!B.isClient();
+const modeDef=()=>MODES.find(m=>m.id===G.cfg.mode);
+const isVs=()=>G&&G.cfg.mode==='versus';
+const RSTATES=['patrol','sus','alert','search','return','distract','stun'];
+const DIFF=[{range:.8,det:.6,chase:.85,hear:.8},{range:1,det:1,chase:1,hear:1},{range:1.15,det:1.45,chase:1.1,hear:1.25}];
+const VAULT_WIN=20,CUT_T=40,HOLD={gold:1.2,term:3,free:2};
+const pScale=p=>p.side==='gang'&&G.cfg.cust.mod==='mini'?.6:1;
+const dimsP=p=>{const s=pScale(p);return {r:.34*s,h:(p.crouch?1.05:1.7)*s}};
+
+// ---------- composition ----------
+function buildRoster(cfg,humans){
+  const md=MODES.find(m=>m.id===cfg.mode);const [ng,nr]=FMT_N[cfg.fmt]||[1,0];const r=[];
+  const names=BOT_NAMES.slice().sort(()=>Math.random()-.5);let bi=0;
+  if(md.id==='versus'){humans.forEach((h,i)=>r.push(Object.assign({bot:false,side:i%2===0?'gang':'guard'},h)));
+    let g=r.filter(x=>x.side==='gang').length,u=r.filter(x=>x.side==='guard').length;
+    while(cfg.cust.bots&&g<ng){r.push({name:names[bi++%names.length],skin:SKINS[(r.length*5+3)%SKINS.length].id,gad:GADGETS[r.length%GADGETS.length].id,bot:true,side:'gang'});g++}
+    cfg.guardBots=cfg.cust.bots?Math.max(0,nr-u):0}
+  else{humans.slice(0,8).forEach(h=>r.push(Object.assign({bot:false,side:'gang'},h)));
+    while(cfg.cust.bots&&r.length<ng)r.push({name:names[bi++%names.length],skin:SKINS[(r.length*5+3)%SKINS.length].id,gad:GADGETS[(r.length*2+1)%GADGETS.length].id,bot:true,side:'gang'})}
+  return r}
+function mkPlayer(d,i){
+  const p={id:i,name:d.name,skin:d.skin,cid:d.cid||null,bot:!!d.bot,remote:false,side:d.side||'gang',
+    x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:-.2,onGround:true,crouch:false,sprint:false,moving:0,
+    caged:false,cageT:0,hidden:-1,carry:false,inv:0,turbo:0,dance:false,lives:G.cfg.cust.lives||3,
+    gad:GADGETS.some(g=>g.id===d.gad)?d.gad:'savon',gadN:0,gadCD:0,lureCD:0,grabCD:0,hold:null,safeT:0,
+    socks:0,frees:0,unplugs:0,caught:0,spotted:0,ai:null,mesh:null};
+  const gd=GADGETS[GAD_I[p.gad]];p.gadN=gd.n;
+  if(p.side==='gang'){const P=buildChar(d.skin);const root=new THREE.Group();root.add(P.root);scene.add(root);p.mesh={root,P,cage:null}}
+  else{const R=buildRobot('B',true);scene.add(R.root);p.mesh={root:R.root,R};p.cone=makeCone()}
+  return p}
+function spawnPos(i){const s=W.spawn[i%W.spawn.length];const a=i*2.39996,rr=i<W.spawn.length?0:.7;return [s[0]+Math.cos(a)*rr,s[1]+Math.sin(a)*rr]}
+function mkRobot(def,i){const T=RTYPES[def.type]||RTYPES.B;const st=def.route[def.off?Math.floor(def.route.length/2):0]||[0,0];
+  const R=buildRobot(def.type);scene.add(R.root);
+  const r={id:i,type:def.type,name:def.name||ROBOT_NAMES[i%ROBOT_NAMES.length],route:def.route,wi:0,x:st[0],z:st[1],yaw:Math.random()*6.28,vx:0,vz:0,state:'patrol',stT:0,wait:rnd(.5,2),aw:0,tgt:-1,lkp:null,lost:0,path:null,pathT:0,stun:0,look:0,grab:0,pid:-1,hunt:-1,roam:!!def.roam,
+    spd:T.spd,mesh:R,cone:makeCone(),stuck:0,lx:0,lz:0,bark:0};
+  if(def.route.length>1)r.yaw=Math.atan2(-(def.route[1][0]-st[0]),-(def.route[1][1]-st[1]));
+  return r}
+
+function startMatch(cfg){
+  endMatch(true);
+  G={cfg,t:0,players:[],robots:[],me:null,state:'intro',stT:3.2,elapsed:0,timeLeft:cfg.cust.time>0?cfg.cust.time:1e9,auth:isAuth(),mp:!B.isSolo(),
+    alarm:0,alarmCD:0,cutT:0,vaultT:-99,vaultTerm:-1,radarT:0,sirenT:0,lures:[],soaps:[],nextId:1,goldStolen:false,feedN:0,penalty:0,result:null,dangerT:0,noise:[],specIdx:0};
+  W=makeWorld(cfg.map,cfg.seed,cfg.cust);buildMapMeshes(W,cfg.cust.mod==='nuit');
+  cfg.roster.forEach((d,i)=>{const p=mkPlayer(d,i);G.players.push(p)});
+  // robots : routes de la carte (+ robots IA des Gardiens en Versus)
+  let defs=W.robots.slice();
+  if(cfg.mode==='versus'){const k=[0,.5,1][cfg.cust.aiGuards|0];defs=defs.filter((d,i)=>i<Math.round(defs.length*k));
+    const wps=Object.values(W.wp);for(let i=0;i<(cfg.guardBots||0);i++){const a=wps[(i*3+1)%wps.length],b=wps[(i*5+4)%wps.length];defs.push({type:'B',route:[a,b],roam:true})}}
+  defs.forEach((d,i)=>G.robots.push(mkRobot(d,i)));
+  const myCid=B.party.myCid;G.me=G.players.find(p=>!p.bot&&(B.isSolo()?true:p.cid===myCid));
+  if(!G.me){G.me={id:-1,name:'Spectateur',side:'gang',spectator:true,caged:false,x:0,y:0,z:0,vx:0,vz:0,yaw:0,pitch:-.4,hidden:-1,socks:0,frees:0,unplugs:0,caught:0,gadN:0,gadCD:0,lureCD:0,gad:'savon',crouch:false};setTimeout(()=>ui.toast('Casse en cours : tu regardes, tu joueras au prochain !'),1500)}
+  for(const p of G.players)if(!p.bot&&p!==G.me&&G.auth)p.remote=true;
+  if(!G.auth)for(const p of G.players)if(p!==G.me)p.netOnly=true;
+  let gi=0,ui_=0;for(const p of G.players){if(p.side==='gang'){const s=spawnPos(gi++);p.x=s[0];p.z=s[1];p.yaw=faceInside(p.x,p.z)}else{const wps=Object.values(W.wp);const s=wps[(ui_++*7+2)%wps.length];p.x=s[0];p.z=s[1]}if(p.bot&&G.auth)p.ai=newAI()}
+  if(G.me.spectator){const s=W.spawn[0];G.me.x=s[0];G.me.z=s[1]}
+  ui.gameStart();music.play('game');
+  banner(W.def.name,modeDef().name+' · vole la Chaussette dorée !',2600);sfx('intro',null,true);
+}
+function faceInside(x,z){return Math.atan2(x,z)}// regarde vers le centre de la carte
+function endMatch(silent){
+  if(!G)return;for(const p of G.players){scene.remove(p.mesh.root);if(p.mesh.cage)scene.remove(p.mesh.cage);if(p.cone)scene.remove(p.cone)}
+  for(const r of G.robots){scene.remove(r.mesh.root);scene.remove(r.cone);if(r.light)scene.remove(r.light)}
+  for(const o of G.lures)if(o.mesh)scene.remove(o.mesh);for(const o of G.soaps)if(o.mesh)scene.remove(o.mesh);
+  clearFX();G=null;if(!silent)music.play('menu')}
+function newAI(){return {t:0,path:null,pathT:0,goal:null,gk:'',stuckT:0,lx:0,lz:0,waitT:0,think:0,lureT:rnd(2,5),holdK:null,flee:0,fleeTo:null}}
+function gang(){return G.players.filter(p=>p.side==='gang')}
+function freeGang(){return G.players.filter(p=>p.side==='gang'&&!p.caged)}
+
+// ---------- boucle (hôte / solo) ----------
+function gameStep(dt){
+  if(!G)return;G.t+=dt;
+  if(!G.auth){clientStep(dt);return}
+  if(G.state==='intro'){G.stT-=dt;if(G.stT<=0){G.state='play';sfx('go',null,true)}}
+  if(G.state==='play'){G.elapsed+=dt;if(G.timeLeft<1e8){G.timeLeft-=dt;if(G.timeLeft<=0){G.timeLeft=0;finish(false,'temps')}}}
+  G.alarmCD=Math.max(0,G.alarmCD-dt);G.cutT=Math.max(0,G.cutT-dt);G.radarT=Math.max(0,G.radarT-dt);G.sirenT=Math.max(0,G.sirenT-dt);
+  for(const t of W.terms)t.cd=Math.max(0,t.cd-dt);
+  if(G.state==='end'){for(const p of G.players)if(p.side==='gang'&&!p.remote&&p!==G.me){p.vx*=.9;p.vz*=.9}return}
+  // joueurs
+  for(const p of G.players){
+    if(p===G.me&&!p.spectator&&!G.autoMe)simPlayer(p,localInput(),dt);
+    else if(p.bot||(p===G.me&&G.autoMe))simPlayer(p,p.side==='guard'?guardBot(p,dt):botThink(p,dt),dt);
+    else if(p.remote)netPlayer(p,dt);
+    tickPlayer(p,dt)}
+  if(G.state==='play'){
+    if(G.silentT>0){G.silentT-=dt;if(G.silentT<=0){const gp=W.golds[W.gold.ped];if(gp){callRobots(gp.x,gp.z,1,22);doFx({f:'silent'})}}}
+    updDanger(dt);
+    updRobots(dt);updCams(dt);updLasers(dt);
+    pickups();updDoors();
+    checkEnd()}
+  updLures(dt);updSoaps(dt);
+}
+function clientStep(dt){const me=G.me;
+  if(G.state==='play')G.elapsed+=dt;
+  if(!me.spectator&&!isSpec()&&G.state!=='end')simPlayer(me,localInput(),dt);
+  for(const p of G.players)if(p!==G.me)netPlayer(p,dt);
+  for(const r of G.robots)netRobot(r,dt);
+  if(me.spectator)return;tickPlayer(me,dt);
+  for(const L of W.lasers)L.on=laserOn(L);
+  updLures(dt);updSoaps(dt)}
+function tickPlayer(p,dt){p.inv=Math.max(0,p.inv-dt);p.turbo=Math.max(0,p.turbo-dt);p.gadCD=Math.max(0,p.gadCD-dt);p.lureCD=Math.max(0,p.lureCD-dt);p.grabCD=Math.max(0,p.grabCD-dt);p.safeT=Math.max(0,(p.safeT||0)-dt);
+  if(p.caged&&G.auth&&G.cfg.cust.cage>0&&G.state==='play'){p.cageT-=dt;if(p.cageT<=0)releaseCage(p,true)}}
+
+// ---------- déplacements ----------
+function canMove(p){return !p.caged&&p.hidden<0&&G.state!=='intro'&&G.state!=='end'&&!(p.side==='guard'&&p.stun>0)}
+function simPlayer(p,inp,dt){
+  if(p.side==='guard')return simGuard(p,inp,dt);
+  const c=G.cfg.cust;const sc=pScale(p);
+  if(inp.yaw!=null){p.yaw=inp.yaw;p.pitch=inp.pitch}
+  if(p.caged||p.hidden>=0){p.vx=p.vz=0;p.moving=0;if(p.hidden>=0){const h=W.hides[p.hidden];if(h){p.x=h.x;p.z=h.z}}return}
+  const mv=canMove(p);p.crouch=!!inp.crouch&&mv;p.sprint=!!inp.sprint&&!p.crouch&&mv;
+  let sp=p.crouch?SPD_CROUCH:p.sprint?SPD_RUN:SPD_WALK;if(p.carry)sp*=.86;if(p.turbo>0)sp=Math.max(sp,SPD_RUN*1.35);sp*=sc<1?.85:1;
+  let mx=0,mz=0;
+  if(mv){const f=fwd(p.yaw);const rx=-f[1],rz=f[0];mx=f[0]*inp.mz+rx*inp.mx;mz=f[1]*inp.mz+rz*inp.mx;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}}
+  const ac=p.onGround?14:5;p.vx+=(mx*sp-p.vx)*Math.min(1,ac*dt);p.vz+=(mz*sp-p.vz)*Math.min(1,ac*dt);
+  if(mv&&inp.jump&&p.onGround&&!p.crouch){p.vy=JUMP;p.onGround=false;if(p===G.me)sfx('jump',p)}
+  p.vy-=(c.mod==='lune'?6:GRAV)*dt;
+  const ox=p.x,oz=p.z;p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;
+  const D=dimsP(p);pushOut(W,p,D.r);
+  const gy=groundAt(W,p.x,p.z,D.r,p.y);
+  if(p.y<=gy){if(!p.onGround&&p.vy<-6){if(p===G.me)sfx('land',p);noiseAt(p,p.x,p.z,5)}p.y=gy;p.vy=0;p.onGround=true}else if(p.y>gy+.05)p.onGround=false;
+  p.moving=Math.hypot(p.x-ox,p.z-oz)/Math.max(dt,1e-4);
+  if(p.moving>.5)p.dance=false;
+  // bruit des pas (les robots entendent la course)
+  if(p.onGround&&p.turbo<=0){if(p.sprint&&p.moving>4.5)noiseAt(p,p.x,p.z,7.5);else if(!p.crouch&&p.moving>2)noiseAt(p,p.x,p.z,2.4)}
+}
+function simGuard(p,inp,dt){// Gardien humain (mode Versus) : pilote un robot
+  if(inp.yaw!=null){p.yaw=inp.yaw;p.pitch=inp.pitch}
+  p.stun=Math.max(0,(p.stun||0)-dt);
+  const mv=canMove(p);let sp=inp.sprint?5.6:4.4;if(G.cfg.cust.mod==='turbo')sp*=1.2;let mx=0,mz=0;
+  if(mv){const f=fwd(p.yaw);const rx=-f[1],rz=f[0];mx=f[0]*inp.mz+rx*inp.mx;mz=f[1]*inp.mz+rz*inp.mx;const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}}
+  p.vx+=(mx*sp-p.vx)*Math.min(1,10*dt);p.vz+=(mz*sp-p.vz)*Math.min(1,10*dt);const ox=p.x,oz=p.z;p.x+=p.vx*dt;p.z+=p.vz*dt;p.y=0;pushOut(W,p,.5);p.onGround=true;
+  p.moving=Math.hypot(p.x-ox,p.z-oz)/Math.max(dt,1e-4);p.grab=Math.max(0,(p.grab||0)-dt*3)}
+// joueur distant : interpolation
+function netPlayer(p,dt){const t=p.nt;if(!t)return;const f=Math.min(1,dt*12);const ox=p.x,oz=p.z;if(Math.hypot(t.x-p.x,t.z-p.z)>6){p.x=t.x;p.y=t.y;p.z=t.z}else{p.x+=(t.x-p.x)*f;p.y+=(t.y-p.y)*f;p.z+=(t.z-p.z)*f}
+  p.yaw+=wrapA(t.yaw-p.yaw)*f;p.pitch+=(t.pitch-p.pitch)*f;p.vx=t.vx||0;p.vz=t.vz||0;p.onGround=t.og!==0;p.moving=Math.hypot(p.x-ox,p.z-oz)/Math.max(dt,1e-4)}
+function netRobot(r,dt){const t=r.nt;if(!t)return;const f=Math.min(1,dt*10);const ox=r.x,oz=r.z;if(Math.hypot(t.x-r.x,t.z-r.z)>5){r.x=t.x;r.z=t.z}else{r.x+=(t.x-r.x)*f;r.z+=(t.z-r.z)*f}
+  r.yaw+=wrapA(t.yaw-r.yaw)*f;r.look+=(t.look-r.look)*f;r.vx=(r.x-ox)/Math.max(dt,1e-4);r.vz=(r.z-oz)/Math.max(dt,1e-4)}
+function noiseAt(p,x,z,R){if(G.cfg.cust.mod==='muets'||!G.auth)return;G.noise.push({x,z,R:R*DIFF[G.cfg.cust.diff].hear,p:p.id})}
+
+// ---------- alarme ----------
+function raiseAlarm(reason,x,z){if(G.state!=='play')return;if(G.alarmCD>0)return;G.alarmCD=10;
+  if(G.alarm<3)G.alarm++;if(G.cfg.mode==='chrono')G.penalty+=10;
+  doFx({f:'alarm',n:G.alarm,why:reason});
+  if(G.cfg.mode==='fantome'){finish(false,'fantome');return}
+  if(G.alarm===3&&!G.general){G.general=true;// alarme générale : renforts et compte à rebours
+    G.timeLeft=Math.min(G.timeLeft,G.cfg.mode==='versus'?120:90);
+    const wps=Object.values(W.wp).filter(w=>freeGang().every(p=>Math.hypot(p.x-w[0],p.z-w[1])>14));
+    for(let i=0;i<2&&wps.length;i++){const a=wps[(i*5)%wps.length],b=wps[(i*5+3)%wps.length];const r=mkRobot({type:'T',route:[a,b],roam:true,name:'Renfort-'+(i+1)},G.robots.length);r.state='search';r.lkp=x!=null?[x,z]:null;r.stT=10;G.robots.push(r)}
+    doFx({f:'general'})}
+  // les 2 robots les plus proches viennent voir
+  if(x!=null)callRobots(x,z,2,13)}
+function callRobots(x,z,n,R){const L=G.robots.filter(r=>r.state!=='alert'&&r.state!=='stun'&&r.pid<0&&Math.hypot(r.x-x,r.z-z)<R).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z)).slice(0,n);
+  for(const r of L){setRState(r,'search',9);r.lkp=[x,z];r.aw=Math.max(r.aw,.4)}
+}
+
+// ---------- robots ----------
+function updDanger(dt){G.dangerT-=dt;if(G.dangerT>0)return;G.dangerT=.3;const D=W.danger;D.fill(0);
+  for(const r of G.robots){if(r.state==='stun')continue;const T=RTYPES[r.type];const R=T.range*DIFF[G.cfg.cust.diff].range;const yaw=r.yaw+r.look;const [cx,cz]=cellOf(W,r.x,r.z);const n=Math.ceil(R/CELL);
+    for(let dz=-n;dz<=n;dz++)for(let dx=-n;dx<=n;dx++){const x=cx+dx,z=cz+dz;if(x<0||z<0||x>=W.GW||z>=W.GH)continue;const wx=W.cx2x(x),wz=W.cz2z(z);const d=Math.hypot(wx-r.x,wz-r.z);
+      if(d<3){D[z*W.GW+x]+=60;continue}if(d<4.5)D[z*W.GW+x]+=25;if(d>R)continue;const a=Math.abs(wrapA(Math.atan2(-(wx-r.x),-(wz-r.z))-yaw));if(a>T.fov+.2)continue;if(!losClear(W,[r.x,1.2,r.z],[wx,1.2,wz]))continue;D[z*W.GW+x]+=30}}
+  for(const c of W.cams){if(G.cutT>0)continue;const [cx,cz]=cellOf(W,c.x,c.z);for(let dz=-5;dz<=5;dz++)for(let dx=-5;dx<=5;dx++){const x=cx+dx,z=cz+dz;if(x<0||z<0||x>=W.GW||z>=W.GH)continue;const wx=W.cx2x(x),wz=W.cz2z(z),d=Math.hypot(wx-c.x,wz-c.z);if(d>11)continue;const a=Math.abs(wrapA(Math.atan2(-(wx-c.x),-(wz-c.z))-c.yaw));if(a<.6)D[z*W.GW+x]+=12}}
+  for(const L of W.lasers)if(L.on){const [x,z]=cellOf(W,L.x,L.z);D[z*W.GW+x]+=200}
+}
+// le robot voit-il ce voleur ? renvoie le gain de vigilance par seconde (0 = invisible)
+function seeGain(r,p,range,fov){if(p.side!=='gang'||p.caged||p.hidden>=0||p.inv>0)return 0;
+  const T=RTYPES[r.type],c=G.cfg.cust;const dx=p.x-r.x,dz=p.z-r.z,d=Math.hypot(dx,dz);
+  let R=range*(p.crouch?.62:1)*(p.carry?1.25:1)*(c.mod==='nuit'?.72:1)*(c.mod==='mini'?.75:1)*(c.mod==='muets'?1.2:1);
+  if(d>R)return 0;
+  const a=Math.abs(wrapA(Math.atan2(-dx,-dz)-(r.yaw+(r.look||0))));if(a>fov&&d>1.4)return 0;
+  const ey=(r.ey||1.35);const ty=p.y+(p.crouch?.55:1.15)*pScale(p);
+  if(!losClear(W,[r.x,ey,r.z],[p.x,ty,p.z])&&!losClear(W,[r.x,ey,r.z],[p.x,p.y+(p.crouch?.85:1.55)*pScale(p),p.z]))return 0;
+  let g=DIFF[c.diff].det*(1.7-d/R)*.8;if(p.moving>4.5)g*=1.35;else if(p.crouch)g*=.6;else if(p.moving<.3)g*=.8;if(p.carry)g*=1.45;if(d<2.2)g*=3;if(G.goldStolen)g*=1.15;
+  return g}
+function setRState(r,s,t){if(r.state===s)return;r.state=s;r.stT=t||0;r.path=null;r.pathT=0}
+function updRobots(dt){const c=G.cfg.cust,dk=DIFF[c.diff];
+  for(const r of G.robots){const T=RTYPES[r.type];r.bark=Math.max(0,r.bark-dt);r.grab=Math.max(0,r.grab-dt*3);
+    if(r.state==='stun'){r.stT-=dt;r.vx=r.vz=0;if(Math.random()<dt*6)sparks(r.x,1.2,r.z,3);if(r.stT<=0){setRState(r,'return');r.aw=0}continue}
+    // ----- perception -----
+    const range=T.range*dk.range*(r.state==='alert'||r.state==='search'?1.15:1),fov=T.fov*(r.state==='alert'?1.35:r.state==='search'?1.15:1);
+    let best=null,bg=0;for(const p of G.players){const g=seeGain(r,p,range,fov);if(g>bg){bg=g;best=p}}
+    if(best){r.aw=Math.min(1.25,r.aw+bg*dt*(r.state==='search'?1.6:r.state==='distract'?.5:1));r.lkp=[best.x,best.z];r.tgt=best.id;r.lost=0;r.seenT=G.t;
+      if(r.hunt<0&&best.hidden>=0)r.hunt=best.hidden}
+    else{r.lost+=dt;if(r.state!=='alert')r.aw=Math.max(0,r.aw-dt*(r.state==='sus'?.14:.22))}
+    // ouïe
+    if(!best&&r.state!=='alert')for(const n of G.noise){if(Math.hypot(n.x-r.x,n.z-r.z)<n.R){r.aw=Math.max(r.aw,.42);r.lkp=[n.x,n.z];if(r.state==='patrol'||r.state==='return'||r.state==='distract'){setRState(r,'sus');doFx({f:'hear',r:r.id})}break}}
+    // ----- transitions -----
+    if(r.aw>=1&&r.state!=='alert'){setRState(r,'alert');r.startle=.75;r.tgt=best?best.id:r.tgt;r.lost=0;doFx({f:'spot',r:r.id,p:r.tgt});const tp=G.players[r.tgt];if(tp){tp.spotted++;raiseAlarm('robot',tp.x,tp.z)}}
+    else if(r.aw>=.35&&(r.state==='patrol'||r.state==='return'||r.state==='distract')){setRState(r,'sus');doFx({f:'sus',r:r.id})}
+    // ----- comportement -----
+    let tx=null,tz=null,sp=r.spd*(c.mod==='turbo'?1.3:1)*(G.goldStolen?1.1:1),turn=4;
+    if(r.state==='patrol'){
+      if(r.route.length===1||T.spin){const w=r.route[0];if(Math.hypot(w[0]-r.x,w[1]-r.z)>.6){tx=w[0];tz=w[1]}else{r.yaw+=dt*(T.spin?.7:.45);r.look=Math.sin(G.t*.8+r.id)*.4}}
+      else{const w=r.route[r.wi%r.route.length];if(Math.hypot(w[0]-r.x,w[1]-r.z)<.6){r.wait-=dt;r.look=Math.sin(G.t*1.6+r.id)*1.1;if(r.wait<=0){r.wi=(r.wi+1)%r.route.length;r.wait=rnd(1.2,3);if(r.roam){const wps=Object.values(W.wp);r.route[r.wi]=pick(wps)}}}else{tx=w[0];tz=w[1];r.look*=Math.pow(.05,dt)}}}
+    else if(r.state==='sus'){r.look*=Math.pow(.05,dt);if(r.lkp){const d=Math.hypot(r.lkp[0]-r.x,r.lkp[1]-r.z);if(d>1.4&&r.aw>.5){tx=r.lkp[0];tz=r.lkp[1];sp*=.7}else{const want=Math.atan2(-(r.lkp[0]-r.x),-(r.lkp[1]-r.z));r.yaw+=cl(wrapA(want-r.yaw),-3*dt,3*dt)}}
+      if(r.aw<=.05)setRState(r,'return')}
+    else if(r.state==='alert'&&r.startle>0){r.startle-=dt;const t=G.players[r.tgt];if(t){const want=Math.atan2(-(t.x-r.x),-(t.z-r.z));r.yaw+=cl(wrapA(want-r.yaw),-8*dt,8*dt)}r.look*=Math.pow(.01,dt)}
+    else if(r.state==='alert'){const t=G.players[r.tgt];sp=T.chase*dk.chase*(c.mod==='turbo'?1.25:1);turn=8;r.look*=Math.pow(.01,dt);
+      if(!t||t.caged){setRState(r,'search',6);r.aw=.6}
+      else{
+        if(r.hunt>=0&&t.hidden===r.hunt){const h=W.hides[r.hunt];tx=h.x;tz=h.z;if(Math.hypot(h.x-r.x,h.z-r.z)<1.5){capture(t,r);r.hunt=-1}}
+        else if(best===t||r.lost<.5){tx=t.x;tz=t.z;if(Math.hypot(t.x-r.x,t.z-r.z)<.95*T.size+.3&&t.hidden<0&&t.inv<=0&&t.safeT<=0&&!inVan(W,t.x,t.z))capture(t,r)}
+        else if(r.lkp){tx=r.lkp[0];tz=r.lkp[1]}
+        if(r.lost>3.5){setRState(r,'search',8);r.aw=.7;r.hunt=-1}}}
+    else if(r.state==='search'){r.stT-=dt;sp*=1.3;
+      if(r.lkp&&Math.hypot(r.lkp[0]-r.x,r.lkp[1]-r.z)>1.2){tx=r.lkp[0];tz=r.lkp[1]}else{r.look=Math.sin(G.t*2.2+r.id)*1.3;if(!r.sw||r.sw<=0){r.sw=rnd(1.5,3);if(r.lkp){const a=rnd(0,6.28);const q=[r.lkp[0]+Math.cos(a)*4,r.lkp[1]+Math.sin(a)*4];const [qx,qz]=cellOf(W,q[0],q[1]);if(W.walk[qz]&&W.walk[qz][qx])r.lkp=q}}r.sw-=dt}
+      if(r.stT<=0){setRState(r,'return');r.aw=Math.min(r.aw,.3)}}
+    else if(r.state==='return'){r.look*=Math.pow(.05,dt);const w=r.route[r.wi%r.route.length];if(Math.hypot(w[0]-r.x,w[1]-r.z)<.8)setRState(r,'patrol');else{tx=w[0];tz=w[1]}}
+    else if(r.state==='distract'){const L=G.lures.find(l=>l.id===r.lure);r.stT-=dt;
+      if(L&&L.land){const d=Math.hypot(L.x-r.x,L.z-r.z);if(d>1.3){tx=L.x;tz=L.z;sp*=1.15}else{r.look=Math.sin(G.t*5)*.6;r.sniff=(r.sniff||0)+dt}}
+      if(!L||r.stT<=0||(r.sniff||0)>4){r.sniff=0;setRState(r,'return')}}
+    // ----- mouvement -----
+    driveRobot(r,tx,tz,sp,turn,dt);
+  }
+  G.noise.length=0;
+}
+function driveRobot(r,tx,tz,sp,turn,dt){const T=RTYPES[r.type];
+  if(tx==null){r.vx*=Math.pow(.02,dt);r.vz*=Math.pow(.02,dt)}
+  else{let gx=tx,gz=tz;
+    if(!losClear(W,[r.x,.5,r.z],[tx,.5,tz])||!clearWide(W,[r.x,.5,r.z],[tx,tz])){r.pathT-=dt;if(!r.path||r.pathT<=0||Math.hypot((r.pg||[0,0])[0]-tx,(r.pg||[0,0])[1]-tz)>1.5){r.path=pathTo(W,r.x,r.z,tx,tz);r.pathT=1.2;r.pg=[tx,tz]}
+      if(r.path&&r.path.length){if(Math.hypot(r.path[0][0]-r.x,r.path[0][1]-r.z)<.6&&r.path.length>1)r.path.shift();gx=r.path[0][0];gz=r.path[0][1]}}
+    else r.path=null;
+    const dx=gx-r.x,dz=gz-r.z,d=Math.hypot(dx,dz);const want=Math.atan2(-dx,-dz);const tw=wrapA(want-r.yaw);r.yaw+=cl(tw,-turn*dt,turn*dt);
+    const k=d<.3?0:Math.abs(tw)>1.2?.15:1;const vx=-Math.sin(r.yaw)*sp*k,vz=-Math.cos(r.yaw)*sp*k;r.vx+=(vx-r.vx)*Math.min(1,8*dt);r.vz+=(vz-r.vz)*Math.min(1,8*dt)}
+  const ox=r.x,oz=r.z;r.x+=r.vx*dt;r.z+=r.vz*dt;const o={x:r.x,y:0,z:r.z};pushOut(W,o,.42*T.size);r.x=o.x;r.z=o.z;
+  // savon : glisse et s'éteint
+  for(const s of G.soaps)if(!s.used&&Math.hypot(s.x-r.x,s.z-r.z)<.9){s.used=true;stunRobot(r,7,'soap')}
+  // coincé ?
+  r.stuck=(tx!=null&&Math.hypot(r.x-ox,r.z-oz)<sp*dt*.2)?r.stuck+dt:0;if(r.stuck>1.2){r.path=null;r.pathT=0;r.yaw+=rnd(-1.5,1.5);r.stuck=0;if(r.state==='patrol'&&r.route.length>1)r.wi=(r.wi+1)%r.route.length}
+}
+function stunRobot(r,t,why){if(r.pid>=0){const p=G.players[r.pid];if(p){p.stun=t*.6}return}setRState(r,'stun',t);r.aw=0;r.hunt=-1;doFx({f:'stun',r:r.id,why})}
+function capture(t,r){if(t.caged||G.state!=='play')return;
+  if(r){r.grab=1;r.aw=.5;setRState(r,'return');r.hunt=-1}
+  t.caught++;t.hidden=-1;
+  if(t.carry){t.carry=false;W.gold.state='drop';W.gold.by=-1;W.gold.x=t.x;W.gold.z=t.z;doFx({f:'goldDrop',x:r2(t.x),z:r2(t.z)})}
+  const alone=G.cfg.mode!=='versus'&&gang().length===1;
+  if(alone){t.lives--;doFx({f:'caught',i:t.id,by:r?r.id:-1,lives:t.lives});if(t.lives<=0){t.caged=true;t.cageT=99;finish(false,'cage');return}t.caged=true;t.cageT=2.5;t.respawnHome=true;return}
+  t.caged=true;t.cageT=G.cfg.cust.cage>0?G.cfg.cust.cage:1e9;t.respawnHome=true;doFx({f:'caught',i:t.id,by:r?r.id:-1})}
+function releaseCage(p,home){p.caged=false;p.inv=2.5;p.safeT=2.5;
+  if(home){const s=spawnPos(p.id);p.x=s[0];p.z=s[1];p.y=0}
+  doFx({f:'freed',i:p.id,home:home?1:0,x:r2(p.x),z:r2(p.z)})}
+
+// ---------- caméras ----------
+function updCams(dt){const dk=DIFF[G.cfg.cust.diff];
+  for(const c of W.cams){c.yaw=c.base+Math.sin((G.elapsed+c.ph)*PI*2/c.per)*c.amp;c.cd=Math.max(0,c.cd-dt);
+    if(G.cutT>0||c.cd>0){c.aw=0;continue}
+    let bg=0,bp=null;for(const p of G.players){if(p.side!=='gang'||p.caged||p.hidden>=0||p.inv>0)continue;const dx=p.x-c.x,dz=p.z-c.z,d=Math.hypot(dx,dz);const R=11*dk.range*(p.crouch?.7:1);if(d>R)continue;
+      if(Math.abs(wrapA(Math.atan2(-dx,-dz)-c.yaw))>.5)continue;if(!losClear(W,[c.x,c.y-.3,c.z],[p.x,p.y+(p.crouch?.6:1.2),p.z]))continue;const g=dk.det*(1.6-d/R)*(p.carry?1.4:1);if(g>bg){bg=g;bp=p}}
+    if(bp){c.aw+=bg*dt*.8;c.tgt=bp.id;if(c.aw>=1){c.aw=0;c.cd=8;doFx({f:'cam',i:c.i,p:bp.id});raiseAlarm('cam',bp.x,bp.z)}}else c.aw=Math.max(0,c.aw-dt*.4)}}
+// ---------- lasers ----------
+function laserOn(L){return G.cutT<=0&&((G.elapsed+L.ph)%4.4)<2.7}
+function updLasers(dt){for(const L of W.lasers){L.on=laserOn(L);if(!L.on)continue;
+  for(const p of G.players){if(p.side!=='gang'||p.caged||p.hidden>=0||p.inv>0)continue;const along=L.ax==='x'?Math.abs(p.x-L.x):Math.abs(p.z-L.z),perp=L.ax==='x'?Math.abs(p.z-L.z):Math.abs(p.x-L.x);
+    if(along<1&&perp<.3+dimsP(p).r&&p.y<1.4){if((p.laserT||0)<G.t){p.laserT=G.t+3;doFx({f:'laser',i:L.i,p:p.id});raiseAlarm('laser',L.x,L.z)}}}}}
+
+// ---------- objets : chaussettes, badges, portes, butin ----------
+function pickups(){const c=G.cfg.cust;
+  for(const p of G.players){if(p.side!=='gang'||p.caged||p.hidden>=0)continue;
+    for(const s of W.socks)if(!s.taken&&Math.hypot(s.x-p.x,s.z-p.z)<.9&&p.y<1.2){s.taken=true;p.socks++;doFx({f:'sock',i:s.i,p:p.id})}
+    for(const b of W.badges)if(!b.taken&&Math.hypot(b.x-p.x,b.z-p.z)<1.1){b.taken=true;doFx({f:'badge',k:b.k,p:p.id})}
+    // la Chaussette dorée arrive à la camionnette = casse réussi !
+    if(p.carry&&inVan(W,p.x,p.z)){finish(true,'van',p.id);return}}
+}
+function hasBadge(k){return W.badges.some(b=>b.k===k&&b.taken)}
+function updDoors(){for(const d of W.doors){if(d.door.open)continue;if(d.door.c==='V')continue;
+  const k=d.door.c==='R'?'r':'u';if(!hasBadge(k))continue;const X=(d.x0+d.x1)/2,Z=(d.z0+d.z1)/2;
+  if(G.players.some(p=>p.side==='gang'&&!p.caged&&Math.hypot(p.x-X,p.z-Z)<2.6)){openDoor(W,d);doFx({f:'door',i:d.door.i})}}}
+// actions « maintenir E » validées par l'hôte
+function doUse(p,k,id){if(!p||p.caged||G.state!=='play')return;
+  if(k==='gold'){const g=W.gold;if(g.state==='carry')return;const gp=g.state==='ped'?W.golds[g.ped]:g;if(Math.hypot(gp.x-p.x,gp.z-p.z)>2.2)return;
+    g.state='carry';g.by=p.id;p.carry=true;const first=!G.goldStolen;G.goldStolen=true;doFx({f:'goldTake',p:p.id,first:first?1:0});
+    if(first)G.silentT=6}
+  else if(k==='term'){const t=W.terms[id];if(!t||t.cd>0||Math.hypot(t.x-p.x,t.z-p.z)>2)return;
+    if(t.k==='m'){t.cd=CUT_T+25;G.cutT=CUT_T;doFx({f:'cut',i:t.i,p:p.id})}
+    else{t.cd=VAULT_WIN;t.done=G.t;const other=W.terms.find(o=>o.k==='n'&&o!==t&&G.t-o.done<VAULT_WIN&&o.done>0);
+      if(other){for(const d of W.doors)if(d.door.c==='V'&&!d.door.open){openDoor(W,d);doFx({f:'vault',i:d.door.i,p:p.id})}}
+      else doFx({f:'vterm',i:t.i,p:p.id})}}
+  else if(k==='free'){const t=G.players[id];if(!t||!t.caged||t.id===p.id||Math.hypot(t.x-p.x,t.z-p.z)>2.2)return;p.frees++;releaseCage(t,false)}}
+function doHide(p,id){if(!p||p.caged)return;
+  if(id<0||p.hidden>=0){if(p.hidden>=0){const h=W.hides[p.hidden];if(h){h.by=-1;const f=fwd(p.yaw);p.x=h.x+f[0]*.9;p.z=h.z+f[1]*.9}p.hidden=-1;doFx({f:'hide',i:h?h.i:-1,p:p.id,out:1})}return}
+  const h=W.hides[id];if(!h||h.by>=0||Math.hypot(h.x-p.x,h.z-p.z)>2||p.carry)return;h.by=p.id;p.hidden=h.i;p.vx=p.vz=0;doFx({f:'hide',i:h.i,p:p.id})}
+function doDrop(p){if(!p||!p.carry)return;p.carry=false;const g=W.gold;g.state='drop';g.by=-1;const f=fwd(p.yaw);g.x=p.x+f[0]*.8;g.z=p.z+f[1]*.8;doFx({f:'goldDrop',x:r2(g.x),z:r2(g.z)})}
+// ---------- leurre : la chaussette puante ----------
+function doLure(p,o,v){if(!p||p.caged||p.hidden>=0||p.lureCD>0)return false;p.lureCD=G.cfg.cust.lureCD||10;const id=G.nextId++;
+  spawnLure(id,p.id,o,v);if(G.auth&&G.mp)NET.event({e:'fx',ev:{f:'lure',id,o,v,p:p.id}});return true}
+function spawnLure(id,pid,o,v){const m=sockModel('#9be564','#5a8a2a');m.scale.setScalar(.9);scene.add(m);G.lures.push({id,pid,x:o[0],y:o[1],z:o[2],vx:v[0],vy:v[1],vz:v[2],t:0,land:false,mesh:m});sfx('throw',G.players[pid])}
+function updLures(dt){for(let i=G.lures.length-1;i>=0;i--){const L=G.lures[i];L.t+=dt;
+  if(!L.land){L.vy-=GRAV*dt;const nx=L.x+L.vx*dt,ny=L.y+L.vy*dt,nz=L.z+L.vz*dt;const d=[nx-L.x,ny-L.y,nz-L.z],len=Math.hypot(...d);
+    if(len>1e-4&&rayWorld(W,[L.x,L.y,L.z],d.map(v=>v/len),len)<len){// rebond contre un mur
+      const o={x:nx,y:0,z:nz};pushOut(W,o,.2);L.vx=(o.x-nx)?-L.vx*.3:L.vx*.5;L.vz=(o.z-nz)?-L.vz*.3:L.vz*.5;L.x=o.x;L.z=o.z;L.y=Math.max(.15,ny)}
+    else{L.x=nx;L.y=ny;L.z=nz}
+    if(L.y<=.15||L.t>3){L.y=.15;L.land=true;L.t=0;sfx('splat',L);puff(L.x,.2,L.z,1,'#9be564',8);ring(L.x,.06,L.z,'#9be564',10,1);
+      if(G.auth){for(const r of G.robots){if(r.pid>=0||r.state==='alert'||r.state==='stun')continue;if(Math.hypot(r.x-L.x,r.z-L.z)<11&&losClear(W,[r.x,1,r.z],[L.x,.6,L.z])||Math.hypot(r.x-L.x,r.z-L.z)<6){setRState(r,'distract',9);r.lure=L.id;doFx({f:'sniff',r:r.id})}}}}}
+  else{if(Math.random()<dt*5)puff(L.x+rnd(-.3,.3),.2,L.z+rnd(-.3,.3),.7,'#b8e86a',1,1.2)}
+  L.mesh.position.set(L.x,L.y,L.z);if(!L.land)L.mesh.rotation.x+=dt*12;else L.mesh.rotation.set(HP,0,L.t);
+  if(L.land&&L.t>7){scene.remove(L.mesh);G.lures.splice(i,1)}}}
+// ---------- gadgets ----------
+function doGadget(p,a){if(!p||p.caged||G.state!=='play')return false;const gd=GADGETS[GAD_I[p.gad]];if(p.gadCD>0||(gd.n>0&&p.gadN<=0))return false;
+  if(p.gad==='savon'){const f=fwd(p.yaw);const x=a&&a.x!=null?a.x:p.x+f[0]*1.1,z=a&&a.z!=null?a.z:p.z+f[1]*1.1;const id=G.nextId++;addSoap(id,x,z);if(G.auth&&G.mp)NET.event({e:'fx',ev:{f:'soap',id,x:r2(x),z:r2(z)}})}
+  else if(p.gad==='prise'){const r=G.robots.find(r=>r.id===(a?a.rid:-1))||unplugTarget(p);if(!r)return false;if(!G.auth){}else{if(r.state==='alert'||Math.hypot(r.x-p.x,r.z-p.z)>2.2)return false;stunRobot(r,18,'unplug');p.unplugs++}}
+  else if(p.gad==='drap'){p.inv=6;doFx({f:'drap',p:p.id})}
+  else if(p.gad==='turbo'){p.turbo=6;doFx({f:'turbo',p:p.id})}
+  else if(p.gad==='radar'){G.radarT=8;doFx({f:'radar',p:p.id})}
+  if(gd.n>0)p.gadN--;p.gadCD=gd.cd;return true}
+function unplugTarget(p){let best=null,bd=2;for(const r of G.robots){if(r.state==='alert'||r.state==='stun'||r.pid>=0)continue;const d=Math.hypot(r.x-p.x,r.z-p.z);if(d>bd)continue;
+  const behind=Math.abs(wrapA(Math.atan2(-(p.x-r.x),-(p.z-r.z))-(r.yaw+r.look)));if(behind<1.7)continue;bd=d;best=r}return best}
+function addSoap(id,x,z){const m=new THREE.Group();addM(m,GEO.cyl,toon('#bff0ff',{transparent:true,opacity:.85}),[0,.02,0],null,[.75,.03,.75],{noLine:true});
+  for(let i=0;i<6;i++)addM(m,GEO.sph,toon('#ffffff',{transparent:true,opacity:.8}),[rnd(-.5,.5),.08,rnd(-.5,.5)],null,[.08,.08,.08],{noLine:true});addM(m,GEO.box,'#ff9ac8',[0,.08,0],[0,.5,0],[.3,.1,.18]);
+  m.position.set(x,0,z);scene.add(m);G.soaps.push({id,x,z,t:0,used:false,mesh:m});sfx('soap',{x,z})}
+function updSoaps(dt){for(let i=G.soaps.length-1;i>=0;i--){const s=G.soaps[i];s.t+=dt;if(s.used||s.t>60){if(s.used){burst(s.x,.3,s.z,'#bff0ff',10,3,.1,6)}scene.remove(s.mesh);G.soaps.splice(i,1)}}}
+// Gardien humain : coup de pince
+function doGrab(p){if(!p||p.side!=='guard'||p.grabCD>0||(p.stun||0)>0)return;p.grabCD=1;p.grab=1;doFx({f:'grab',p:p.id});
+  const f=fwd(p.yaw);let best=null,bd=1.9;for(const t of G.players){if(t.side!=='gang'||t.caged||t.inv>0||t.safeT>0||inVan(W,t.x,t.z))continue;const dx=t.x-p.x,dz=t.z-p.z,d=Math.hypot(dx,dz);if(d>bd)continue;if((dx*f[0]+dz*f[1])/(d||1)<.3&&d>.8)continue;
+    if(t.hidden>=0&&d>1.6)continue;bd=d;best=t}
+  if(best){capture(best,null);p.caught++}}
+function doSiren(p){if(!p||p.side!=='guard'||p.gadCD>0)return;p.gadCD=GUARD_GAD.cd;G.sirenT=3;doFx({f:'siren',p:p.id})}
+
+// ---------- fin ----------
+function checkEnd(){const gg=gang();if(!gg.length)return;
+  if(gg.every(p=>p.caged)&&!(gg.length===1&&G.cfg.mode!=='versus'))finish(false,'cage')}
+function finish(win,why,by){if(G.state==='end')return;G.state='end';
+  const r=buildResults(win,why,by);G.result=r;showResults(r);if(G.mp&&G.auth)NET.event({e:'end',r})}
+// joueur pour les fx : sur l'hôte on applique + on envoie aux clients
+function doFx(ev){fxApply(ev);if(G&&G.mp&&G.auth)NET.event({e:'fx',ev})}
+
+// ---------- maillages ----------
+function updPlayerMesh(p,dt){const M=p.mesh;if(!M)return;
+  if(p.side==='guard'){const R=M.R;R.root.position.set(p.x,0,p.z);R.root.rotation.y=p.yaw;animRobot(R,{vx:p.vx,vz:p.vz,state:(p.stun||0)>0?'stun':'patrol',look:0,grab:p.grab||0},dt);setRobotCol(R,(p.stun||0)>0?'stun':'alert');
+    if(p.cone){const show=sel.set.cones&&!(p.stun>0);p.cone.visible=show;if(show)updCone(p.cone,p.x,p.z,p.yaw,.62,8,'#ff9a3d')}return}
+  const s=pScale(p);M.root.position.set(p.x,p.y,p.z);M.root.scale.setScalar(s);
+  const fp=false;M.P.root.visible=p.hidden<0&&!fp;
+  M.P.root.rotation.y=p.yaw+PI;animChar(M.P,p,dt);
+  // drap fantôme : transparent
+  const ghost=p.inv>0&&!p.caged&&p.safeT<=0;if(M.ghost!==ghost){M.ghost=ghost;M.P.root.traverse(o=>{if(o.isMesh&&o.material!==INK){if(ghost){o.userData.m0=o.material;o.material=GHOSTM}else if(o.userData.m0)o.material=o.userData.m0}else if(o.isMesh)o.visible=!ghost})}
+  if(p.caged&&!M.cage){M.cage=cageModel();M.cage.position.set(p.x,4,p.z);scene.add(M.cage)}
+  if(M.cage){if(!p.caged){puff(M.cage.position.x,.6,M.cage.position.z,1.4,'#ffffff',8);scene.remove(M.cage);M.cage=null}else{M.cage.position.x=p.x;M.cage.position.z=p.z;M.cage.position.y=Math.max(0,M.cage.position.y-dt*14)}}
+  if(p.turbo>0&&p.moving>2&&Math.random()<dt*20)burst(p.x,.1,p.z,'#ffd23f',1,1,.07,2);
+  if(p.carry&&Math.random()<dt*14)burst(p.x+rnd(-.3,.3),p.y+2.2,p.z+rnd(-.3,.3),['#ffd23f','#ffffff'],1,1.2,.06,1)}
+const GHOSTM=new THREE.MeshBasicMaterial({color:lin('#e8f4ff'),transparent:true,opacity:.28,depthWrite:false});
+function updRobotMesh(r,dt){const M=r.mesh;M.root.position.set(r.x,0,r.z);M.root.rotation.y=r.yaw;animRobot(M,r,dt);setRobotCol(M,r.state);
+  const T=RTYPES[r.type];const dk=DIFF[G.cfg.cust.diff];const show=sel.set.cones&&r.state!=='stun'&&G.state!=='end';r.cone.visible=show;
+  if(show){const col=r.state==='alert'?'#ff3b3b':r.state==='sus'||r.state==='search'?'#ffd23f':r.state==='distract'?'#9be564':'#5cc6ff';
+    updCone(r.cone,r.x,r.z,r.yaw+r.look,T.fov*(r.state==='alert'?1.35:r.state==='search'?1.15:1),T.range*dk.range*(r.state==='alert'||r.state==='search'?1.15:1)*(G.cfg.cust.mod==='nuit'?.72:1),col)}
+  // lampe des robots en panne de courant
+  if(G.cfg.cust.mod==='nuit'){if(!r.light){r.light=new THREE.SpotLight(0xfff2cc,1.6,14,.7,.5,1.2);scene.add(r.light);scene.add(r.light.target)}const y=r.yaw+r.look;r.light.position.set(r.x,1.6*T.size,r.z);r.light.target.position.set(r.x-Math.sin(y)*4,0,r.z-Math.cos(y)*4);r.light.intensity=r.state==='stun'?0:1.6}}
+
+// =====================================================================
+//  BOTS DU GANG (et pilote automatique pour les tests)
+// =====================================================================
+function botThink(p,dt){const a=p.ai||(p.ai=newAI());a.t+=dt;
+  const inp={mx:0,mz:0,jump:false,crouch:false,sprint:false,yaw:p.yaw,pitch:-.2};
+  if(p.caged||G.state!=='play')return inp;
+  if(p.hidden>=0){a.hideT=(a.hideT||0)+dt;const [hx,hz]=cellOf(W,p.x,p.z);const calm=!G.robots.some(r=>r.state!=='stun'&&r.state!=='patrol'&&r.state!=='distract'&&Math.hypot(r.x-p.x,r.z-p.z)<9)&&(W.danger[hz*W.GW+hx]||0)<30;if(a.hideT>3&&calm||a.hideT>25){doHide(p,-1);a.hideT=0;a.noHide=6}return inp}
+  // menace : un robot en alerte me poursuit
+  const chaser=G.robots.find(r=>r.state==='alert'&&r.tgt===p.id);
+  const nearR=G.robots.filter(r=>r.state!=='stun'&&Math.hypot(r.x-p.x,r.z-p.z)<10);
+  if(chaser){const d=Math.hypot(chaser.x-p.x,chaser.z-p.z);
+    if(p.gad==='savon'&&p.gadN>0&&p.gadCD<=0&&d<5){const f=fwd(p.yaw);doGadget(p,{x:p.x-f[0]*1.2,z:p.z-f[1]*1.2})}
+    else if((p.gad==='drap'||p.gad==='turbo')&&p.gadCD<=0)doGadget(p);
+    const h=W.hides.filter(h=>h.by<0&&!p.carry).sort((x,y)=>Math.hypot(x.x-p.x,x.z-p.z)-Math.hypot(y.x-p.x,y.z-p.z))[0];
+    if(h&&Math.hypot(h.x-p.x,h.z-p.z)<1.8&&d>3){doHide(p,h.i);return inp}
+    if(h&&Math.hypot(h.x-p.x,h.z-p.z)<9){goTo(p,a,inp,dt,h.x,h.z,false);inp.sprint=true;return inp}
+    // fuir à l'opposé
+    if(!a.fleeTo||a.flee<=0){let bs=-1e9;for(let i=0;i<8;i++){const q=randFloor(W);const s=Math.hypot(q[0]-chaser.x,q[1]-chaser.z)-Math.hypot(q[0]-p.x,q[1]-p.z)*.5;if(s>bs){bs=s;a.fleeTo=q}}a.flee=3}
+    a.flee-=dt;goTo(p,a,inp,dt,a.fleeTo[0],a.fleeTo[1],false);inp.sprint=true;return inp}
+  const sus=G.robots.find(r=>(r.state==='sus'||r.state==='search')&&r.tgt===p.id&&r.aw>.25);
+  a.noHide=Math.max(0,(a.noHide||0)-dt);
+  if(sus&&!p.carry&&a.noHide<=0){const h=W.hides.filter(h=>h.by<0).sort((x,y)=>Math.hypot(x.x-p.x,x.z-p.z)-Math.hypot(y.x-p.x,y.z-p.z))[0];if(h&&Math.hypot(h.x-p.x,h.z-p.z)<1.8){doHide(p,h.i);return inp}if(h&&Math.hypot(h.x-p.x,h.z-p.z)<6){goTo(p,a,inp,dt,h.x,h.z,false);inp.crouch=true;return inp}}
+  // débrancher un robot de dos
+  if(p.gad==='prise'&&p.gadN>0&&p.gadCD<=0){const t=unplugTarget(p);if(t)doGadget(p,{rid:t.id})}
+  if(p.gad==='radar'&&p.gadCD<=0&&nearR.length)doGadget(p);
+  inp.crouch=nearR.some(r=>Math.hypot(r.x-p.x,r.z-p.z)<9);
+  // action en cours (maintenir E)
+  if(a.holdK){const [hx,hz]=cellOf(W,p.x,p.z);const ok=holdTarget(p,a.holdK,a.holdId)&&(W.danger[hz*W.GW+hx]||0)<30;if(!ok){a.holdK=null;a.holdT=0}else{a.holdT=(a.holdT||0)+dt;if(a.holdT>=HOLD[a.holdK]){doUse(p,a.holdK,a.holdId);a.holdK=null;a.holdT=0}return inp}}
+  // objectif
+  a.think-=dt;if(a.think<=0||!a.goal){a.think=.8;chooseGoal(p,a)}
+  const g=a.goal;if(!g)return inp;
+  const arrived=goTo(p,a,inp,dt,g[0],g[1],true);
+  const dd=Math.hypot(g[0]-p.x,g[1]-p.z);
+  if((arrived||dd<1.9)&&g[2]){a.holdK=g[2];a.holdId=g[3];a.holdT=0}
+  return inp}
+function holdTarget(p,k,id){if(k==='gold'){const g=W.gold;if(g.state==='carry')return false;const gp=g.state==='ped'?W.golds[g.ped]:g;return Math.hypot(gp.x-p.x,gp.z-p.z)<2.2}
+  if(k==='term'){const t=W.terms[id];return t&&t.cd<=0&&Math.hypot(t.x-p.x,t.z-p.z)<2}
+  if(k==='free'){const t=G.players[id];return t&&t.caged&&Math.hypot(t.x-p.x,t.z-p.z)<2.2}return false}
+function chooseGoal(p,a){const mode=p===G.me&&G.autoMe?'auto':G.cfg.cust.botMode;
+  // 1. libérer un copain en cage
+  const cage=G.players.filter(t=>t.side==='gang'&&t.caged&&t!==p&&!t.respawnHome2).sort((x,y)=>Math.hypot(x.x-p.x,x.z-p.z)-Math.hypot(y.x-p.x,y.z-p.z))[0];
+  if(cage&&Math.hypot(cage.x-p.x,cage.z-p.z)<(mode==='auto'?40:16)&&!G.robots.some(r=>r.state!=='stun'&&r.state!=='distract'&&Math.hypot(r.x-cage.x,r.z-cage.z)<(r.state==='patrol'?4.5:7))){a.goal=[cage.x,cage.z,'free',cage.id];return}
+  // 2. butin en main → camionnette
+  if(p.carry){a.goal=[W.van.x,W.van.z];return}
+  // suiveur : reste près d'un humain libre
+  if(mode==='follow'){const lead=G.players.filter(t=>t.side==='gang'&&!t.bot&&!t.caged&&t!==p).sort((x,y)=>Math.hypot(x.x-p.x,x.z-p.z)-Math.hypot(y.x-p.x,y.z-p.z))[0];
+    if(lead){// ramasse les chaussettes proches au passage
+      const s=W.socks.filter(s=>!s.taken&&Math.hypot(s.x-p.x,s.z-p.z)<6).sort((x,y)=>Math.hypot(x.x-p.x,x.z-p.z)-Math.hypot(y.x-p.x,y.z-p.z))[0];if(s){a.goal=[s.x,s.z];return}
+      const g=W.gold;if(g.state==='drop'&&Math.hypot(g.x-p.x,g.z-p.z)<10){a.goal=[g.x,g.z,'gold'];return}
+      const d=Math.hypot(lead.x-p.x,lead.z-p.z);const back=fwd(lead.yaw);const off=(p.id%2?1:-1)*1.2;
+      a.goal=d>3.2?[lead.x-back[0]*2+back[1]*off,lead.z-back[1]*2-back[0]*off]:[p.x,p.z];return}}
+  // autonome
+  const g=W.gold;
+  if(g.state!=='carry'){const gp=g.state==='ped'?W.golds[g.ped]:g;const path=pathTo(W,p.x,p.z,gp.x,gp.z);
+    if(path&&reachable(p,gp.x,gp.z)){a.goal=[gp.x,gp.z,'gold'];return}
+    // bloqué par une porte : badge ou coffre
+    for(const d of W.doors){if(d.door.open)continue;if(d.door.c==='V'){const t=W.terms.filter(t=>t.k==='n'&&t.cd<=0&&reachable(p,t.x,t.z)).sort((x,y)=>Math.hypot(x.x-p.x,x.z-p.z)-Math.hypot(y.x-p.x,y.z-p.z))[0];if(t){a.goal=[t.x,t.z,'term',t.i];a.sprintAfter=1;return}}
+      else{const k=d.door.c==='R'?'r':'u';const b=W.badges.find(b=>b.k===k);if(b&&!b.taken&&reachable(p,b.x,b.z)){a.goal=[b.x,b.z];return}if(hasBadge(k)){const cx=(d.x0+d.x1)/2,cz=(d.z0+d.z1)/2;let best=null,bl=1e9;for(const [ox,oz] of [[2,0],[-2,0],[0,2],[0,-2]]){const qx=cx+ox,qz=cz+oz;const [gx,gz]=cellOf(W,qx,qz);if(!W.walk[gz]||!W.walk[gz][gx])continue;const L=pathLen(pathTo(W,p.x,p.z,qx,qz),p.x,p.z);if(L<bl){bl=L;best=[qx,qz]}}if(best){a.goal=best;return}}}}}
+  // chaussettes restantes
+  const s=W.socks.filter(s=>!s.taken&&reachable(p,s.x,s.z)).sort((x,y)=>Math.hypot(x.x-p.x,x.z-p.z)-Math.hypot(y.x-p.x,y.z-p.z))[0];if(s){a.goal=[s.x,s.z];return}
+  a.goal=[W.van.x,W.van.z]}
+function reachable(p,x,z){const [cx,cz]=cellOf(W,x,z);const ok=(X,Z)=>W.walk[Z]&&W.walk[Z][X];if(!ok(cx,cz)){let f=false;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])if(ok(cx+dx,cz+dz))f=true;if(!f)return false}return !!pathTo(W,p.x,p.z,x,z)}
+// avance vers un point en évitant les cônes de vision (attend si le passage est surveillé)
+function goTo(p,a,inp,dt,tx,tz,careful){
+  a.pathT-=dt;if(!a.path||a.pathT<=0||!a.pg||Math.hypot(a.pg[0]-tx,a.pg[1]-tz)>1){a.path=pathTo(W,p.x,p.z,tx,tz,careful)||pathTo(W,p.x,p.z,tx,tz);a.pathT=careful?.9:1.5;a.pg=[tx,tz]}
+  if(!a.path||!a.path.length)return Math.hypot(tx-p.x,tz-p.z)<2.5;
+  let [wx,wz]=a.path[0];if(Math.hypot(wx-p.x,wz-p.z)<.55){a.path.shift();if(!a.path.length)return true;[wx,wz]=a.path[0]}
+  if(careful){const [cx,cz]=cellOf(W,wx,wz);const dang=W.danger[cz*W.GW+cx]||0;
+    const [mx,mz]=cellOf(W,p.x,p.z);const here=W.danger[mz*W.GW+mx]||0;
+    // je suis dans un cône : je recule vers la case sûre la plus proche
+    if(here>=30&&!p.carry){let best=null,bs=1e9;for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++){const X=mx+dx,Z=mz+dz;if(!W.walk[Z]||!W.walk[Z][X]||W.danger[Z*W.GW+X]>0)continue;const qx=W.cx2x(X),qz=W.cz2z(Z);if(!losClear(W,[p.x,.5,p.z],[qx,.5,qz]))continue;const d=Math.hypot(qx-p.x,qz-p.z);if(d<bs){bs=d;best=[qx,qz]}}
+      if(best){const want=Math.atan2(-(best[0]-p.x),-(best[1]-p.z));p.yaw+=cl(wrapA(want-p.yaw),-10*dt,10*dt);inp.yaw=p.yaw;inp.mz=1;inp.crouch=bs>2.5?false:true;a.path=null;return false}}
+    const laserCell=W.lasers.some(L=>L.on&&cellOf(W,L.x,L.z)+''===[cx,cz]+'');
+    if(laserCell||dang>=30&&(a.waitT<6||dang>=60)){a.waitT+=dt;inp.crouch=true;// on attend que le robot regarde ailleurs
+      // et on l'occupe avec la chaussette puante
+      if(a.waitT>1.5&&p.lureCD<=0){const r=G.robots.filter(r=>r.state!=='stun'&&r.state!=='distract').sort((x,y)=>Math.hypot(x.x-wx,x.z-wz)-Math.hypot(y.x-wx,y.z-wz))[0];
+        if(r&&Math.hypot(r.x-p.x,r.z-p.z)<16){const dx=r.x-p.x,dz=r.z-p.z,L=Math.hypot(dx,dz)||1;const tx=r.x+dx/L*4+dz/L*3,tz=r.z+dz/L*4-dx/L*3;const D=Math.hypot(tx-p.x,tz-p.z);const T=Math.max(.5,D/11);
+          doLure(p,[p.x,p.y+1.5,p.z],[(tx-p.x)/T,GRAV*T/2-1.35/T,(tz-p.z)/T])}}
+      const want=Math.atan2(-(wx-p.x),-(wz-p.z));p.yaw+=cl(wrapA(want-p.yaw),-6*dt,6*dt);inp.yaw=p.yaw;return false}
+    if(dang<30)a.waitT=Math.max(0,a.waitT-dt*2)}
+  const want=Math.atan2(-(wx-p.x),-(wz-p.z));const turn=wrapA(want-p.yaw);p.yaw+=cl(turn,-9*dt,9*dt);inp.yaw=p.yaw;
+  inp.mz=Math.abs(turn)<1.2?1:.2;
+  if(a.sprintAfter&&W.terms.some(t=>t.k==='n'&&t.done>0&&G.t-t.done<VAULT_WIN))inp.sprint=true;
+  a.stuckT=(Math.hypot(p.x-a.lx,p.z-a.lz)<.4*dt*4&&inp.mz>0)?a.stuckT+dt:0;a.lx=p.x;a.lz=p.z;
+  if(a.stuckT>.6){inp.jump=true;inp.mx=Math.random()<.5?-1:1;if(a.stuckT>1.6){a.path=null;a.stuckT=0}}
+  return false}

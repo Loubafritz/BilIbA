@@ -1,0 +1,90 @@
+// =====================================================================
+//  MONDE : cases et colonnes (hauteurs), collisions, rayons, navigation des bots
+// =====================================================================
+let W=null;
+const CELL=2,SEA_FLOOR=-1.6,SEA_LV=-.25,STEP=.55;
+function cellTop0(def,g,x,z){const c=g[z][x];
+  if(c==='-')return null;if(c==='o')return -1.2;
+  if(c>='1'&&c<='9')return (c.charCodeAt(0)-48)*.5;
+  if(BLD_H[c])return BLD_H[c];
+  if(c==='R')return 1.5;
+  if(c==='L'){let m=0;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const n=g[z+dz]&&g[z+dz][x+dx];if(n&&BLD_H[n])m=Math.max(m,BLD_H[n])}return m||3}
+  return 0}
+function makeWorld(mapId,seed){
+  const def=MAPS.find(m=>m.id===mapId)||MAPS[0];
+  const GW=Math.max(...def.grid.map(r=>r.length)),GH=def.grid.length;
+  const g=def.grid.map(r=>r.padEnd(GW,'-').split('').map(c=>' ' ===c?'.':c));
+  const w={def,GW,GH,g,half:[GW*CELL/2,GH*CELL/2],cells:[],spawns:[],fires:[],ponds:[],seed};
+  const cx2x=cx=>(cx-GW/2+.5)*CELL, cz2z=cz=>(cz-GH/2+.5)*CELL;w.cx2x=cx2x;w.cz2z=cz2z;
+  for(let z=0;z<GH;z++)for(let x=0;x<GW;x++){const c=g[z][x],X=cx2x(x),Z=cz2z(z);
+    const top=cellTop0(def,g,x,z);
+    const kind=c==='-'?'sea':c==='o'?'pond':(c>='1'&&c<='9')?'plat':BLD_H[c]?'bld':c==='L'?'ladder':c==='R'?'rock':c===','?'sand':c===':'?'path':'grass';
+    const cell={i:z*GW+x,x,z,X,Z,c,kind,h0:top,h:top,boxes:[],covered:false,crack:0,roof:null,tree:c==='T',fire:c==='F'};
+    if(top!=null)cell.col={x0:X-1,x1:X+1,z0:Z-1,z1:Z+1,y0:SEA_FLOOR-.4,y1:top,k:kind,ladder:kind==='ladder'};
+    if(cell.col)cell.boxes.push(cell.col);
+    if(c==='H'){cell.roof={x0:X-1.02,x1:X+1.02,z0:Z-1.02,z1:Z+1.02,y0:2.35,y1:2.6,k:'roof'};cell.boxes.push(cell.roof);cell.covered=true}
+    if(c==='T'){cell.boxes.push({x0:X-.32,x1:X+.32,z0:Z-.32,z1:Z+.32,y0:0,y1:2.6,k:'trunk'})}
+    if(c==='S')w.spawns.push([X,Z]);if(c==='F')w.fires.push([X,Z]);if(c==='o')w.ponds.push([X,Z]);
+    w.cells.push(cell)}
+  // bâtiments : numéro de bâtiment (cases voisines de même lettre) pour une seule couleur de murs/toit
+  let bid=0;for(const c of w.cells){if(c.kind!=='bld'||c.bid!=null)continue;bid++;const st=[c];c.bid=bid;while(st.length){const a=st.pop();for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const n=cellXZ(w,a.x+dx,a.z+dz);if(n&&n.kind==='bld'&&n.c===a.c&&n.bid==null){n.bid=bid;st.push(n)}}}}
+  for(const c of w.cells)if(c.kind==='ladder'){for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const n=cellXZ(w,c.x+dx,c.z+dz);if(n&&n.bid){c.bid=n.bid;break}}}
+  if(!w.spawns.length)for(const c of w.cells)if(c.kind==='grass'){w.spawns.push([c.X,c.Z]);if(w.spawns.length>3)break}
+  // bâtiments : pas de toit-abri, mais le pied d'un mur au vent protège (tempête de sable)
+  return w}
+function resetWorld(w){for(const c of w.cells){c.h=c.h0;c.crack=0;if(c.col)c.col.y1=c.h0}}
+function cellAt(w,x,z){const cx=Math.floor(x/CELL+w.GW/2),cz=Math.floor(z/CELL+w.GH/2);if(cx<0||cz<0||cx>=w.GW||cz>=w.GH)return null;return w.cells[cz*w.GW+cx]}
+function cellXZ(w,cx,cz){if(cx<0||cz<0||cx>=w.GW||cz>=w.GH)return null;return w.cells[cz*w.GW+cx]}
+function* nearBoxes(w,x,z,r){const cx=Math.floor(x/CELL+w.GW/2),cz=Math.floor(z/CELL+w.GH/2);
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){const c=cellXZ(w,cx+dx,cz+dz);if(!c)continue;for(const b of c.boxes)if(x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1)yield b}}
+// hauteur du sol sous un cercle (on peut monter tout seul une marche de STEP)
+function groundAt(w,x,z,r,y){let gy=SEA_FLOOR;for(const b of nearBoxes(w,x,z,r*.75))if(b.y1<=y+STEP&&b.y1>gy)gy=b.y1;return gy}
+// le joueur est-il sous un toit ? (abri, ou n'importe quoi au-dessus de sa tête)
+function coveredAt(w,x,z,y){for(const b of nearBoxes(w,x,z,.05))if(b.y0>y+1.2&&b.y0<y+9&&b.k!=='trunk')return true;return false}
+// repousse un cercle hors des murs ; renvoie la boîte d'échelle touchée (pour grimper)
+function pushOut(w,p,r,h){let lad=null,wall=false;
+  for(const b of nearBoxes(w,p.x,p.z,r)){
+    if(b.y1<=p.y+STEP||b.y0>=p.y+h)continue;
+    const nx=cl(p.x,b.x0,b.x1),nz=cl(p.z,b.z0,b.z1),dx=p.x-nx,dz=p.z-nz,d=Math.hypot(dx,dz);
+    if(d<r){wall=true;if(b.ladder)lad=b;
+      if(d>1e-4){p.x=nx+dx/d*r;p.z=nz+dz/d*r}else{const l=p.x-b.x0,rr=b.x1-p.x,t=p.z-b.z0,bo=b.z1-p.z,m=Math.min(l,rr,t,bo);if(m===l)p.x=b.x0-r;else if(m===rr)p.x=b.x1+r;else if(m===t)p.z=b.z0-r;else p.z=b.z1+r}}}
+  // plafond
+  if(p.vy>0)for(const b of nearBoxes(w,p.x,p.z,r*.7))if(b.y0>p.y+.5&&b.y0<p.y+h){p.y=b.y0-h;p.vy=0}
+  const L=Math.max(w.half[0],w.half[1])+14;p.x=cl(p.x,-L,L);p.z=cl(p.z,-L,L);
+  p.wall=wall;return lad}
+// ---------- rayons ----------
+function rayBox(o,d,b,maxT){let t0=0,t1=maxT;const mn=[b.x0,b.y0,b.z0],mx=[b.x1,b.y1,b.z1];
+  for(let a=0;a<3;a++){if(Math.abs(d[a])<1e-9){if(o[a]<mn[a]||o[a]>mx[a])return -1;continue}
+    let ta=(mn[a]-o[a])/d[a],tb=(mx[a]-o[a])/d[a];if(ta>tb){const t=ta;ta=tb;tb=t}t0=Math.max(t0,ta);t1=Math.min(t1,tb);if(t0>t1)return -1}
+  return t0}
+function rayWorld(w,o,d,maxT){let best=maxT;
+  if(d[1]<-1e-6){const t=(SEA_FLOOR-o[1])/d[1];if(t<best)best=t}
+  let cx=Math.floor(o[0]/CELL+w.GW/2),cz=Math.floor(o[2]/CELL+w.GH/2);const sx=d[0]>0?1:-1,sz=d[2]>0?1:-1;
+  const bx=x=>(x-w.GW/2)*CELL,bz=z=>(z-w.GH/2)*CELL;
+  let tMaxX=Math.abs(d[0])<1e-9?1e9:((bx(cx+(sx>0?1:0))-o[0])/d[0]),tMaxZ=Math.abs(d[2])<1e-9?1e9:((bz(cz+(sz>0?1:0))-o[2])/d[2]);
+  const tdx=Math.abs(d[0])<1e-9?1e9:CELL/Math.abs(d[0]),tdz=Math.abs(d[2])<1e-9?1e9:CELL/Math.abs(d[2]);
+  let t=0;
+  for(let i=0;i<90&&t<best;i++){const c=cellXZ(w,cx,cz);
+    if(c)for(const b of c.boxes){const tb=rayBox(o,d,b,best);if(tb>=0&&tb<best)best=tb}
+    if(tMaxX<tMaxZ){t=tMaxX;tMaxX+=tdx;cx+=sx}else{t=tMaxZ;tMaxZ+=tdz;cz+=sz}}
+  return best}
+function losClear(w,a,b){const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...d);if(L<1e-4)return true;d[0]/=L;d[1]/=L;d[2]/=L;return rayWorld(w,a,d,L)>=L-.05}
+// ---------- navigation (bots) : une case = un nœud à la hauteur de son sol ----------
+function navTop(c){if(!c||c.tree||c.h==null)return null;if(c.crack)return null;return c.h}
+function navField(w,start,opt){
+  const N=w.cells.length,dist=new Float32Array(N).fill(1e9),prev=new Int32Array(N).fill(-1),done=new Uint8Array(N);
+  if(!start)return {dist,prev};dist[start.i]=0;const open=[start.i];let it=0;
+  const avoid=opt&&opt.avoid;
+  while(open.length&&it++<4000){let bi=0;for(let k=1;k<open.length;k++)if(dist[open[k]]<dist[open[bi]])bi=k;const ci=open[bi];open[bi]=open[open.length-1];open.pop();if(done[ci])continue;done[ci]=1;
+    const c=w.cells[ci],h=navTop(c);if(h==null&&ci!==start.i)continue;const hh=h==null?0:h;
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){const n=cellXZ(w,c.x+dx,c.z+dz);if(!n||done[n.i])continue;const nh=navTop(n);if(nh==null)continue;
+      if(dx&&dz){const a=cellXZ(w,c.x+dx,c.z),b=cellXZ(w,c.x,c.z+dz);const ah=navTop(a),bh=navTop(b);if(ah==null||bh==null||Math.abs(ah-hh)>.6||Math.abs(bh-hh)>.6||Math.abs(nh-hh)>.6)continue}
+      const dh=nh-hh;
+      if(dh>1.2&&!n.col?.ladder)continue;// trop haut (sauf échelle)
+      if(c.col&&c.col.ladder&&dh<-.1&&n.kind!=='bld'&&n.kind!=='ladder'){}// on peut redescendre d'une échelle
+      let cost=(dx&&dz?1.414:1)+(dh>.5?.6:0)+(dh<-3.5?(-dh-3.5)*1.5:0)+(n.kind==='pond'?2:0)+(n.col&&n.col.ladder?1:0);
+      if(avoid)cost+=avoid(n)||0;
+      const nd=dist[ci]+cost;if(nd<dist[n.i]){dist[n.i]=nd;prev[n.i]=ci;open.push(n.i)}}}
+  return {dist,prev}}
+function navPath(w,field,target){const out=[];let k=target.i;let it=0;while(k>=0&&it++<400){out.push(w.cells[k]);k=field.prev[k]}out.reverse();return out}
+function randLand(w,R){R=R||Math.random;for(let i=0;i<200;i++){const c=w.cells[Math.floor(R()*w.cells.length)];if(c.h!=null&&c.h>=0&&!c.tree&&c.kind!=='bld'&&c.kind!=='ladder')return c}return w.cells.find(c=>c.h===0)}

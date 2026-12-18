@@ -1,0 +1,233 @@
+// =====================================================================
+//  DONNÉES : outils, stockage, skins, gadgets, casses (cartes), modes
+// =====================================================================
+const $=id=>document.getElementById(id);
+const cl=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), rint=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[Math.floor(Math.random()*a.length)];
+const wrapA=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
+const fmtT=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const fmtT1=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')+'.'+Math.floor(s*10%10)};
+const TEST=/[?&]test/.test(location.search);
+const GID='gang-des-chaussettes';
+// générateur pseudo-aléatoire à graine : le casse est identique chez l'hôte et chez les clients
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// ---------- SDK Biliba (si le fichier est ouvert seul sans le dossier _sdk, on crée un SDK « solo » minimal) ----------
+if(!window.BILIBA){const h={party:[],state:[],input:[],event:[],peerLeft:[],records:[]};const SOLO={role:'SOLO',myCid:'solo',myNick:'Joueur',players:[{cid:'solo',name:'Joueur',isHost:true}]};const P=GID+'_';
+  const st={get(k){try{return localStorage.getItem(P+k)}catch(e){return null}},set(k,v){try{localStorage.setItem(P+k,String(v))}catch(e){}},remove(k){try{localStorage.removeItem(P+k)}catch(e){}},getJSON(k,d=null){try{const v=JSON.parse(localStorage.getItem(P+k)||'null');return v==null?d:v}catch(e){return d}},setJSON(k,v){try{localStorage.setItem(P+k,JSON.stringify(v))}catch(e){}}};
+  window.BILIBA={inHub:false,gameId:GID,party:SOLO,account:{name:'Joueur',isGuest:true,skin:'kofi'},worldRecords:{},storage:st,on(k,f){if(h[k])h[k].push(f);return this},off(){return this},onParty(f){f(SOLO);return this},
+    isHost:()=>false,isClient:()=>false,isSolo:()=>true,isSpectator:()=>false,sendState(){},sendInput(){},sendEvent(){},sendEventTo(){},result(){},submitRecord(){},challenge(){},addProgress(){},setSkin(){},toast(){},refreshHub(){},setSummary(){},returnToHub(){history.back()},onLeave(){return this}}}
+const B=window.BILIBA;
+const store=B.storage;
+const isSpec=()=>!!(B.isSpectator&&B.isSpectator());
+
+// ---------- Skins (membres du Gang) ----------
+const SKINS=[
+ {id:'kofi',    name:'Kofi',               skin:'#3b2416',top:'#22a447',bot:'#1b8a3b',shoe:'#167a33',look:'kofi',   desc:'Locks noires, tout en vert, sac à dos rouge. Le cerveau du Gang.'},
+ {id:'pepette', name:'Pépette',            skin:'#ffd2b0',top:'#ffd23f',bot:'#ff5fa2',shoe:'#2b1d4f',look:'pepette',desc:'Couettes roses. Spécialiste des chaussettes à paillettes.'},
+ {id:'capitaine',name:'Capitaine Moustache',skin:'#f2b48c',top:'#2f4a9e',bot:'#1e2f66',shoe:'#111',   look:'capitaine',desc:'Ancien marin, ne porte que des chaussettes rayées.'},
+ {id:'nounours',name:'Gros Nounours',      skin:'#a8673a',top:'#a8673a',bot:'#8a5229',shoe:'#5a3418',look:'nounours',desc:'Doux, discret… et très fort pour porter le butin.'},
+ {id:'citron',  name:'Ninja Citron',       skin:'#ffe14d',top:'#ffe14d',bot:'#2b1d4f',shoe:'#2b1d4f',look:'citron',  desc:'Silencieux comme une chaussette sur la moquette.'},
+ {id:'astro',   name:'Astro Pipo',         skin:'#ffd2b0',top:'#f4f4ff',bot:'#c9c9e0',shoe:'#ff8a3d',look:'astro',   desc:'A perdu sa fusée, garde son casque.'},
+ {id:'mamie',   name:'Mamie Turbo',        skin:'#f6c9a8',top:'#9b59d0',bot:'#5b3a8a',shoe:'#7a4a2a',look:'mamie',   desc:'Tricote des chaussettes depuis 1952. Les veut toutes.'},
+ {id:'biscuit', name:'Biscuit-3000',       skin:'#b9c3cf',top:'#8fa1b3',bot:'#6b7c8f',shoe:'#3c4656',look:'robot',   desc:'Robot repenti : il connaît tous les trucs des gardiens.'},
+ {id:'patate',  name:'Pirate Patate',      skin:'#e7b98a',top:'#e8e0d0',bot:'#5a3a1a',shoe:'#2b1d1d',look:'pirate',  desc:'Bandana rouge et cache-œil.'},
+ {id:'glacon',  name:'Glaçon le Yéti',     skin:'#e8f6ff',top:'#e8f6ff',bot:'#cfe9fb',shoe:'#8fc6ea',look:'yeti',    desc:'Chausse du 58. Cherche une chaussette à sa taille.'},
+ {id:'minou',   name:'Minou Pixel',        skin:'#ffb067',top:'#ff8a3d',bot:'#2b1d4f',shoe:'#fff',   look:'chat',    desc:'Oreilles de chat, pattes de velours.'},
+ {id:'dino',    name:'Dino Fred',          skin:'#ffd2b0',top:'#8f6bff',bot:'#6a48d6',shoe:'#ffd23f',look:'dino',    desc:'Capuche de dino à pics.'},
+ {id:'detective',name:'Inspecteur Loupe',  skin:'#f2c49c',top:'#c9a46a',bot:'#7a5a3a',shoe:'#3a2a1a',look:'detective',desc:'Ancien policier passé du côté des chaussettes.'},
+ {id:'fantome', name:'Boubou le Fantôme',  skin:'#ffffff',top:'#ffffff',bot:'#f0f0ff',shoe:'#e0e0f0',look:'fantome', desc:'Un drap, deux trous, zéro bruit.'},
+];
+const BOT_NAMES=['Pistache','Gribouille','Zébulon','Praline','Moustique','Biscotte','Cornichon','Paillette','Bidule','Chouquette','Frimousse','Tartine','Pompon','Grelot','Caramel','Noisette','Bigoudi','Patapouf'];
+const ROBOT_NAMES=['Bip-1','Bip-2','Clac-3','Zonk-4','Boulon-5','Tilt-6','Volt-7','Ding-8','Pixel-9','Rivet-10','Gizmo-11','Turbo-12'];
+
+// ---------- Gadgets (touche F) ----------
+const GADGETS=[
+ {id:'savon',  name:'Savon glissant', ic:'🧼', n:3, cd:2,  desc:'Pose une flaque de savon : le robot qui roule dessus glisse et s’éteint 7 s.'},
+ {id:'prise',  name:'Débrancheur',    ic:'🔌', n:2, cd:2,  desc:'Approche un robot PAR DERRIÈRE et débranche-le pendant 18 s (il ne doit pas être en alerte).'},
+ {id:'drap',   name:'Drap fantôme',   ic:'👻', n:0, cd:35, desc:'Invisible pour les robots et les caméras pendant 6 s.'},
+ {id:'turbo',  name:'Pantoufles turbo',ic:'🩴',n:0, cd:25, desc:'6 s de course rapide et totalement silencieuse.'},
+ {id:'radar',  name:'Lunettes-radar', ic:'🥽', n:0, cd:30, desc:'Montre tous les robots, à travers les murs et sur la carte, pendant 8 s. Toute l’équipe en profite.'},
+];
+const GAD_I=Object.fromEntries(GADGETS.map((g,i)=>[g.id,i]));
+// gadget du Gardien (mode Versus)
+const GUARD_GAD={id:'sirene',name:'Sirène',ic:'🚨',cd:30,desc:'Révèle tous les voleurs sur ta carte pendant 3 s.'};
+
+// ---------- Casses ----------
+// Grille ASCII, 1 case = 2 m.
+//  # mur   . sol   , sol 2 (moquette)   W muret bas   T table   B canapé/lit   K comptoir   S étagère/vitrine haute   X machine/caisse
+//  R porte rouge   U porte bleue (badges)   V porte du coffre (2 terminaux n piratés presque en même temps)
+//  g socle possible de la Chaussette dorée   c chaussette à ramasser   r badge rouge   u badge bleu   h panier à linge (cachette)
+//  m terminal de sécurité (coupe lasers et caméras)   n terminal du coffre   l laser   o caméra   E camionnette (sortie)   P départ du Gang
+//  0-9 a b d e f i j k q s t v w x y z : points de passage des robots. robots:['B:01',…] = type:route
+//  Types de robots : B Bip-bot (normal) · T Turbo-bot (rapide, vue courte) · P Phare-bot (immobile, vue très longue, tête qui tourne) · G Gros-Bob (lent, vue large)
+const MAPS=[
+ {id:'laverie',name:'Laverie Bulle-Bulle',ic:'🫧',diff:1,desc:'Le casse d’entraînement : 3 robots, une caméra et des machines à laver pour se cacher.',
+  floor:'#bfe3ee',f2:'#f6d4e4',wall:['#9fd8ff','#ffffff','#ffd0e8'],furn:{T:'#ffd23f',K:'#ff8fb8',S:'#ffffff',B:'#5cc6ff',X:'#f4f4ff',W:'#ffd0e8'},machine:'lave',
+  grid:[
+  '############################',
+  '#EEE..#,,,,,,,,,,,,,,,,,,,c#',
+  '#EEE..#,XXXXX,,,0,,,XXXXX,,#',
+  '#.....#,,,,,,,,,,,,,,,,,,,,#',
+  '#.PP...,,,,,,TTTT,,,,,,1,,,#',
+  '#.PP..#,,,,,,TTTT,,,,,,,,,,#',
+  '#.....#,XXXXX,,,,,,,XXXXX,h#',
+  '#h....#,,c,,,,,,,,,,,,,,,,,#',
+  '###.##########,,############',
+  '#.........#........#.......#',
+  '#.c..KKK..#..2.....#.g...c.#',
+  '#.........#...SS..o#.......#',
+  '#...3.....d...SS...e...4...#',
+  '#.........#........#.......#',
+  '#h..XX...c#....c...#.g...h.#',
+  '############################'],
+  robots:['B:01','B:3d2','B:4e']},
+ {id:'musee',name:'Musée de la Chaussette',ic:'🏛️',diff:2,desc:'Vitrines, caméras et un couloir à lasers. Le badge rouge ouvre la Salle du Trésor.',
+  floor:'#e8dcc8',f2:'#c84a4a',wall:['#f2e6d0','#e8d8b8','#fff4dc'],furn:{T:'#c98d5a',K:'#a8673a',S:'#bfe9ff',B:'#c84a4a',X:'#c9b48a',W:'#d8c8a8'},machine:'vitrine',
+  grid:[
+  '##############################',
+  '#EE..#,,,,,,,,,,,,,,,,,,,,,,c#',
+  '#EE..#,SS,,,SS,,0,,SS,,,SS,,,#',
+  '#....#,,,,,,,,,,,,,,,,,,,,,1,#',
+  '#.PP.....,,,,,,,,,,,,,,,,,,,o#',
+  '#.PP.#,SS,,,SS,,,,,SS,,,SS,,,#',
+  '#h...#,,,,,c,,,,,,,,,,,,,,r,,#',
+  '##.###########R###############',
+  '#.....#....#.......#....c....#',
+  '#..2..#....#..g.g..#.........#',
+  '#..........#.x.W...#....3....#',
+  '#.....#....#...g...#.........#',
+  '#.m...#.h..#.......#..h......#',
+  '##.#####.######l#######.######',
+  '#............................#',
+  '#.c....4.....o..........5..c.#',
+  '##############################'],
+  robots:['B:01','B:24','B:35','P:x']},
+ {id:'manoir',name:'Manoir du Baron Talon',ic:'🏰',diff:3,desc:'Badge rouge, puis badge bleu, puis la galerie du Baron. Cinq robots et des tapis partout.',
+  floor:'#d8c0a0',f2:'#7a3a5a',wall:['#6a4a7a','#7a5a8a','#5a3a6a'],furn:{T:'#8a5229',K:'#a8673a',S:'#5a3418',B:'#c84a6a',X:'#8a5229',W:'#a8673a'},machine:'caisse',
+  grid:[
+  '################################',
+  '#,,,,,,,#,,,,,,,,,,,,,,#,,,,,,,#',
+  '#,BB,,h,#,,SS,,g,,SS,,,#,SS,SS,#',
+  '#,BB,,,,#,,,,,,,,,,,,,,#,,,,,,,#',
+  '#,,,0,,,#,,,,,x,,,g,,,,#,,,u,,c#',
+  '#,c,,,,,#,,SS,,,,,,SS,,#,SS,SS,#',
+  '#,,,,,,,#,,,,,,g,,,,,,o#,,,1,,,#',
+  '###,#############U######,,,,,,,#',
+  '#.......#..............#####R###',
+  '#.BB..r.#..2.........3.........#',
+  '#.BB....#.....TTTTTT...........#',
+  '#.......d.....TTTTTT.....W..c..#',
+  '#..c..h.#.....................h#',
+  '#########...........4....#######',
+  '#EEE...........................#',
+  '#EEE..PP........c..............#',
+  '#.....PP.....KKKK.......5......#',
+  '#h.............................#',
+  '################################'],
+  robots:['B:0d','B:23','G:45','P:x','B:1']},
+ {id:'usine',name:'Usine Bobinette',ic:'🏭',diff:3,desc:'Une usine à chaussettes pleine de machines. Trois portes à lasers protègent la Salle des Bobines.',
+  floor:'#b8c0c8',f2:'#d8c8a0',wall:['#ff9a3d','#ffd23f','#8fa1b3'],furn:{T:'#8fa1b3',K:'#5a6a7a',S:'#8fa1b3',B:'#ff9a3d',X:'#6b7c8f',W:'#ffd23f'},machine:'tricot',
+  grid:[
+  '##############################',
+  '#EE.....#,,,,,,,,,,#.........#',
+  '#EE.PP..#,XX,,XX,,,#..g...g..#',
+  '#...PP..l,XX,,XX,0,l.........#',
+  '#.......#,,,,,,,,,,#....x....#',
+  '#h..m...#,XX,,XX,,,#.........#',
+  '#.......#,XX,,XX,,c#..g...h..#',
+  '####.####,,,,,,,,,,#####l#####',
+  '#...........................c#',
+  '#.XXX..XXX..1...XXX..XXX.....#',
+  '#.XXX..XXX......XXX..XXX..2..#',
+  '#............................#',
+  '#..h...c...KKKK....W....3....#',
+  '#.XXX..XXX......XXX..XXX.....#',
+  '#.XXX..XXX..4...XXX..XXX..c..#',
+  '#.............o..............#',
+  '##############################'],
+  robots:['B:0','T:12','B:34','P:x']},
+ {id:'banque',name:'Banque de la Laine',ic:'🏦',diff:4,desc:'Le coffre ne s’ouvre que si ses DEUX terminaux sont piratés à moins de 15 s d’écart. Parfait à deux !',
+  floor:'#e8e4f0',f2:'#3f6a5a',wall:['#d8d0e8','#c8c0d8','#e8e0f0'],furn:{T:'#5a3418',K:'#3f6a5a',S:'#8a7a5a',B:'#3f6a5a',X:'#9a9aaa',W:'#c8c0d8'},machine:'caisse',
+  grid:[
+  '##############################',
+  '#,,,,,,,,,#,,,,,,,,#,,,,,,,,,#',
+  '#,SS,,,n,,#,,g,,g,,#,,n,,,SS,#',
+  '#,,,0,,,,,#,,,x,,,,#,,,,,1,,,#',
+  '#,SS,,,,c,#,,,g,,,,#,,c,,,SS,#',
+  '#,,,,,h,,,#,,,,,,,,#,,,,,,,,o#',
+  '#####.#########V#######.######',
+  '#........o...................#',
+  '#..KKKKK....2........KKKKK...#',
+  '#................W.......h...#',
+  '#..c.....TTT....3....TTT.....#',
+  '#............................#',
+  '######.##############.########',
+  '#EEE..........4..............#',
+  '#EEE..PP........KK.........c.#',
+  '#h....PP.............o.......#',
+  '##############################'],
+  robots:['B:0','B:1','B:23','G:4','P:x']},
+ {id:'magasin',name:'Grand Magasin Pantoufle',ic:'🛍️',diff:4,desc:'Des rayons à perte de vue et des Turbo-bots. Le rayon Luxe est fermé par le badge bleu… ou par un laser.',
+  floor:'#f4ecd8',f2:'#ffd6e6',wall:['#ff9ac8','#ffd23f','#9be564','#5cc6ff'],furn:{T:'#ffd23f',K:'#ff5fa2',S:'#ffffff',B:'#5cc6ff',X:'#c9c9d8',W:'#ff9ac8'},machine:'caisse',
+  grid:[
+  '################################',
+  '#EEE..#,,,,,,,,,,,,,,,,#,,,,,,,#',
+  '#EEE..#,SSSS,SSSS,SSSS,#,,g,g,,#',
+  '#.PP..#,,,,,,,,,,,,,,,,U,,,x,,,#',
+  '#.PP...,SSSS,SSSS,SSSS,#,,g,g,,#',
+  '#.....#,,,,,0,,,,,,,1,,#,,,,,,c#',
+  '#h..m.#,SSSS,SSSS,SSSS,####l####',
+  '###.###,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,,q,,,,,,,,,,,,,,,,,,,,,,,,,,,#',
+  '#,SSS,,SSS,,KKKK,,SSS,,SSS,,,c,#',
+  '#,SSS,,SSS,,,u,,,,SSS,,SSS,,2,,#',
+  '#,,,,c,,,,,,,3,,,,,,,,,c,,,,,,h#',
+  '#,SSS,,SSS,,,c,,,,SSS,,SSS,,,,,#',
+  '#,SSS,,SSS,,WWWW,,SSS,,SSS,,4,,#',
+  '#,,h,,,,,,c,,,,,,,,,,,,,,o,,,,,#',
+  '################################'],
+  robots:['T:01','B:24','T:3q','P:x']},
+];
+const FURN_H={'#':3.4,T:.86,K:1.05,S:2.3,B:.62,X:1.7,W:1.1,R:3.4,U:3.4,V:3.4};
+const WP_CH='0123456789abdefijkqstvwxyz';
+const RTYPES={
+ B:{name:'Bip-bot',   spd:2.2,chase:5.0,range:10, fov:.72,col:'#f4f4ff',acc:'#5cc6ff',size:1},
+ T:{name:'Turbo-bot', spd:3.4,chase:6.0,range:7.5,fov:.62,col:'#ffd23f',acc:'#ff5a5a',size:.85},
+ P:{name:'Phare-bot', spd:1.2,chase:3.6,range:14, fov:.4, col:'#8fa1b3',acc:'#ffd23f',size:1.15,spin:1},
+ G:{name:'Gros-Bob',  spd:1.7,chase:4.2,range:8.5,fov:.95,col:'#b07aff',acc:'#ffffff',size:1.35},
+};
+
+// ---------- Modes ----------
+const MODES=[
+ {id:'casse', name:'Le Casse',       ic:'🧦',desc:'Coopération : volez la Chaussette dorée et ramenez-la à la camionnette. Tout le monde en cage = raté.',fmts:['g1','g2','g3','g4']},
+ {id:'fantome',name:'Fantôme',       ic:'👻',desc:'Coopération, version experte : la moindre alarme fait rater le casse. Zéro erreur !',fmts:['g1','g2','g3','g4']},
+ {id:'chrono',name:'Contre-la-montre',ic:'⏱️',desc:'Le casse le plus rapide possible. Chaque alarme ajoute 10 s. Record par casse.',fmts:['g1','g2','g3','g4']},
+ {id:'versus',name:'Gang contre Gardiens',ic:'🤖',desc:'Salon : une équipe vole, l’autre pilote des robots gardiens. Les Gardiens attrapent les voleurs avec leur pince.',fmts:['1v1','2v1','2v2','3v2','4v3','5v5'],mp:1},
+];
+const FMT_N={g1:[1,0],g2:[2,0],g3:[3,0],g4:[4,0],'1v1':[1,1],'2v1':[2,1],'2v2':[2,2],'3v2':[3,2],'4v3':[4,3],'5v5':[5,5]};
+const FMT_NAME={g1:'Solo',g2:'Gang de 2',g3:'Gang de 3',g4:'Gang de 4','1v1':'1 contre 1','2v1':'2 voleurs contre 1','2v2':'2 contre 2','3v2':'3 contre 2','4v3':'4 contre 3','5v5':'5 contre 5'};
+const MODS=[
+ {id:'none',  name:'Aucun',          ic:'—', desc:'Casse normal.'},
+ {id:'nuit',  name:'Panne de courant',ic:'🔦',desc:'Il fait tout noir : on ne voit que les lampes des robots… et eux te voient moins loin.'},
+ {id:'turbo', name:'Robots nerveux',  ic:'⚡',desc:'Les robots roulent 30 % plus vite.'},
+ {id:'mini',  name:'Mini-Gang',      ic:'🐜',desc:'Le Gang est minuscule : plus dur à voir, mais plus lent.'},
+ {id:'lune',  name:'Gravité lune',   ic:'🌙',desc:'Sauts géants par-dessus les meubles.'},
+ {id:'muets', name:'Robots sourds',  ic:'🔇',desc:'Les robots n’entendent plus rien, mais voient plus loin.'},
+];
+
+// ---------- Sauvegarde (BILIBA.storage, préfixé « gang-des-chaussettes_ ») ----------
+const DEF_SEL={mode:'casse',fmt:'g2',map:'laverie',skin:'kofi',gad:'savon',
+  cust:{bots:true,botMode:'follow',diff:1,robots:1,time:600,lureCD:10,cage:45,lasers:true,cams:true,socks:true,mod:'none',lives:3,aiGuards:1},
+  set:{name:'',sens:1,inv:false,vol:.8,mus:.5,fs:false,fov:75,hints:true,cones:true}};
+const sel=JSON.parse(JSON.stringify(DEF_SEL));
+try{const s=store.getJSON('sel',null);if(s){for(const k of ['mode','fmt','map','skin','gad'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}
+if(!SKINS.some(s=>s.id===sel.skin))sel.skin='kofi';if(!MAPS.some(m=>m.id===sel.map))sel.map='laverie';if(!MODES.some(m=>m.id===sel.mode))sel.mode='casse';if(!GADGETS.some(g=>g.id===sel.gad))sel.gad='savon';
+if(!MODES.find(m=>m.id===sel.mode).fmts.includes(sel.fmt))sel.fmt=MODES.find(m=>m.id===sel.mode).fmts[0];
+const saveSel=()=>store.setJSON('sel',sel);
+const STATS={games:0,wins:0,socks:0,golds:0,frees:0,unplugs:0,xp:0,best:{}};
+try{Object.assign(STATS,store.getJSON('stats',{})||{});if(!STATS.best||typeof STATS.best!=='object')STATS.best={}}catch(e){}
+const saveStats=()=>store.setJSON('stats',STATS);
+const level=()=>1+Math.floor(Math.sqrt(STATS.xp/150));
+const bestOf=id=>STATS.best[id]||{stars:0,time:0,score:0};

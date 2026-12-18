@@ -1,0 +1,23 @@
+{
+  "id": "catastrouf",
+  "name": "Catastrouf",
+  "short": "Catastrouf",
+  "genre": "Survie",
+  "desc": "Tornades, séismes, vagues géantes, météores… 11 catastrophes à survivre en 3D ! 6 modes, 6 cartes, objets bonus, bots, jusqu'à 10 en salon.",
+  "emoji": "🌪️",
+  "players": "1–10",
+  "multiplayer": true,
+  "categories": ["p2p", "fun"],
+  "accent": "#FF7A3A",
+  "accentSoft": "#FFEBDF",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 17,
+  "author": "Mattheo",
+  "challenges": [
+    { "id": "victoire", "title": "🌪️ Victoire Catastrouf", "desc": "Gagne une partie de Catastrouf.", "target": 1, "badge": "🌪️ Increvable" },
+    { "id": "survivant", "title": "🆘 Survivant", "desc": "Survis à 5 catastrophes dans Catastrouf.", "target": 5, "badge": "🆘 Survivant" },
+    { "id": "marathon", "title": "🏃 Marathonien", "desc": "Survis à 10 catastrophes d'affilée en Défi Marathon.", "target": 1, "badge": "🏃 Marathonien" }
+  ]
+}
