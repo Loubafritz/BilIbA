@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Counter-Strike: Source — Biliba</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="cs.css?v=1.0">
+<!-- SDK Biliba + pont vers le cœur (salon core/net.js, comptes core/accounts.js) du hub -->
+<script src="../_sdk/biliba-game.js"></script>
+<script src="cs-core-bridge.js?v=1.0"></script>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<!-- Authentic CS:Source / CS2 Sniper Scope Overlay (Perfect Circle on ANY Aspect Ratio) -->
+<div id="awpScope">
+  <svg id="awpScopeSvg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <radialGradient id="scopeLensVignette" cx="50%" cy="50%" r="50%">
+        <stop offset="76%" stop-color="rgba(0,0,0,0)" />
+        <stop offset="93%" stop-color="rgba(0,0,0,0.42)" />
+        <stop offset="100%" stop-color="rgba(0,0,0,0.96)" />
+      </radialGradient>
+      <filter id="scopeBlurFilter" x="-10%" y="-10%" width="120%" height="120%">
+        <feGaussianBlur id="scopeBlurNode" stdDeviation="0" />
+      </filter>
+    </defs>
+    <!-- Solid pitch-black mask covering the entire screen outside the circular scope lens (r=445) -->
+    <path fill="#000000" fill-rule="evenodd" d="M -3000 -3000 H 4000 V 4000 H -3000 Z M 500 55 A 445 445 0 1 0 500 945 A 445 445 0 1 0 500 55 Z" />
+    <!-- Subtle optical lens edge shadow -->
+    <circle cx="500" cy="500" r="445" fill="url(#scopeLensVignette)" />
+    <!-- Crisp CS Sniper Crosshair & Stadia Bars (blurs dynamically when moving/jumping!) -->
+    <g id="awpReticleGroup" filter="url(#scopeBlurFilter)">
+      <!-- Ultra-fine center hairlines -->
+      <line x1="55" y1="500" x2="945" y2="500" stroke="#050505" stroke-width="1.35" />
+      <line x1="500" y1="55" x2="500" y2="945" stroke="#050505" stroke-width="1.35" />
+      <!-- Thick outer duplex stadia posts (authentic CS:Source AWP look) -->
+      <line x1="55" y1="500" x2="290" y2="500" stroke="#000" stroke-width="4.2" />
+      <line x1="710" y1="500" x2="945" y2="500" stroke="#000" stroke-width="4.2" />
+      <line x1="500" y1="710" x2="500" y2="945" stroke="#000" stroke-width="4.2" />
+      <!-- Precision Mil-Dot range ticks along horizontal & vertical hairlines -->
+      <line x1="360" y1="493" x2="360" y2="507" stroke="#050505" stroke-width="1.4" />
+      <line x1="430" y1="495" x2="430" y2="505" stroke="#050505" stroke-width="1.3" />
+      <line x1="570" y1="495" x2="570" y2="505" stroke="#050505" stroke-width="1.3" />
+      <line x1="640" y1="493" x2="640" y2="507" stroke="#050505" stroke-width="1.4" />
+      <line x1="495" y1="430" x2="505" y2="430" stroke="#050505" stroke-width="1.3" />
+      <line x1="493" y1="360" x2="507" y2="360" stroke="#050505" stroke-width="1.4" />
+      <line x1="495" y1="570" x2="505" y2="570" stroke="#050505" stroke-width="1.3" />
+      <line x1="493" y1="640" x2="507" y2="640" stroke="#050505" stroke-width="1.4" />
+    </g>
+    <!-- Crisp inner lens rim -->
+    <circle cx="500" cy="500" r="445" fill="none" stroke="#000" stroke-width="8" />
+  </svg>
+  <div id="awpZoomBadge">ZOOM ×1</div>
+</div>
+
+<div id="smokeOverlay"></div>
+<div id="nadeHint"></div>
+<div id="flashOverlay"></div>
+<div id="damageVignette"></div>
+<div id="killFlash"></div>
+
+<!-- Dynamic Crosshair -->
+<div id="crosshair">
+  <div id="chTop" class="ch-line"></div>
+  <div id="chBot" class="ch-line"></div>
+  <div id="chLeft" class="ch-line"></div>
+  <div id="chRight" class="ch-line"></div>
+  <div id="chDot"></div>
+</div>
+<svg id="dmgIndicator" viewBox="0 0 120 120">
+  <path d="M 32 16 A 48 48 0 0 1 88 16" fill="none" stroke="#ff2e2e" stroke-width="6" stroke-linecap="round" />
+</svg>
+<canvas id="soundVisCanvas" width="300" height="300"></canvas>
+<div id="reloadMini"><div id="reloadMiniFill"></div></div>
+<svg id="hitmarker" viewBox="0 0 24 24">
+  <path d="M4 4 L9 9 M20 4 L15 9 M4 20 L9 15 M20 20 L15 15" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" />
+</svg>
+
+<!-- In-Game HUD -->
+<div id="hudLayer" class="hud-layer">
+  <div id="radarWrap">
+    <canvas id="radarCanvas" width="160" height="160"></canvas>
+    <div id="calloutLabel">DE_DUST2</div>
+  </div>
+  <div id="modeWidget">
+    <div id="modeWidgetTitle">GUN GAME</div>
+    <div id="modeWidgetBody"></div>
+  </div>
+  <div id="netBadge">P2P DIRECT • 2 ms</div>
+  <div id="muteBadge">🔇 MUET [M]</div>
+
+  <div id="topBar">
+    <div class="team-box ct">
+      <div class="team-top-row">
+        <span id="tagCT" class="team-tag">CT</span>
+        <span id="scoreCT" class="team-score">0</span>
+      </div>
+      <div id="pipsCT" class="alive-pips"></div>
+    </div>
+    <div id="timerBox">
+      <div id="roundPhase">ROUND 1</div>
+      <div id="timerText">1:45</div>
+    </div>
+    <div class="team-box t">
+      <div class="team-top-row">
+        <span id="scoreT" class="team-score">0</span>
+        <span id="tagT" class="team-tag">T</span>
+      </div>
+      <div id="pipsT" class="alive-pips"></div>
+    </div>
+  </div>
+
+  <div id="buyZoneHint">Zone d'achat active — [B] Menu • [F1] Achat Rapide • [F2] Racheter</div>
+  <div id="killfeed"></div>
+  <div id="radioMenu">
+    <div id="radioMenuTitle">RADIO</div>
+    <div id="radioMenuItems"></div>
+  </div>
+  <div id="radioLog"></div>
+  <div id="chatWrap"><input id="chatInput" type="text" maxlength="90" placeholder="Message au salon... [Entrée pour envoyer, Échap pour annuler]" /></div>
+  <div id="streakToast">DOUBLE KILL!</div>
+  <div id="c4Badge">💣 C4 EN MAIN — Allez sur A ou B [E / Clic G] • [G] Lâcher</div>
+
+  <div id="centerBanner">
+    <div id="bannerMain">COUNTER-TERRORISTS WIN</div>
+    <div id="bannerSub"></div>
+  </div>
+  <div id="killerCard"></div>
+  <div id="eloToast"></div>
+  <div id="achToast"></div>
+  <div id="pingLayer"></div>
+  <div id="specXrayLayer"></div>
+  <div id="killcamBar">
+    <div id="killcamText">🎬 RALENTI KILLCAM</div>
+    <div style="font-size:11px;color:#d6ceb8;">[Espace] Passer</div>
+  </div>
+  <div id="mapVoteOverlay">
+    <div id="matchPodium" style="display:none;margin-bottom:6px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.12);"></div>
+    <div class="mv-title">🗳 Vote Prochaine Carte — Touches [1 à 9]</div>
+    <div id="mapVoteList" style="display:flex;flex-direction:column;gap:5px;"></div>
+  </div>
+
+  <div id="hoverTag"></div>
+  <div id="actionPrompt"></div>
+  <div id="progressWrap">
+    <div id="progressLabel">PLANTATION C4...</div>
+    <div id="progressTrack"><div id="progressFill"></div></div>
+  </div>
+
+  <div id="pointerHint">Cliquez pour verrouiller la souris • [Échap/P] Pause • [B] Acheter • [²/F10] Console</div>
+
+  <div id="bottomLeft">
+    <div id="hpBox" class="cs-stat">
+      <span class="cs-stat-icon">✚</span>
+      <span id="hpVal" class="cs-stat-val">100</span>
+    </div>
+    <div id="armorBox" class="cs-stat">
+      <span id="armorIcon" class="cs-stat-icon">🛡</span>
+      <span id="armorVal" class="cs-stat-val">0</span>
+    </div>
+    <div id="defuseHudBadge">✂ KIT</div>
+  </div>
+
+  <div id="netGraph">fps: 60  ms: 16.6  ping: 1ms  tick: 60</div>
+
+  <div id="bottomRight">
+    <div id="moneyBox">$800</div>
+    <div id="slotsBar">
+      <div id="slot1" class="slot-pill">1: —</div>
+      <div id="slot2" class="slot-pill">2: USP</div>
+      <div id="slot3" class="slot-pill">3: Couteau</div>
+      <div id="slot4" class="slot-pill">4: —</div>
+      <div id="slot5" class="slot-pill">5: —</div>
+    </div>
+    <div id="ammoBox">
+      <span id="statTrakBadge" title="Compteur StatTrak™ gravé sur ton arme">ST™ 0000</span>
+      <span id="weaponNameHud">USP .45</span>
+      <span id="ammoClip">12</span>
+      <span style="opacity:0.45">/</span>
+      <span id="ammoRes">48</span>
+    </div>
+  </div>
+
+  <div id="specBar" style="flex-wrap:wrap;justify-content:center;">
+    <span id="specName" style="font-weight:700;font-size:13px;color:#e8c252;">Spectateur</span>
+    <button id="specNextBtn">Joueur [Clic]</button>
+    <button id="specFreeBtn" title="Voler librement (ZQSD + Souris • Espace/E Haut • Ctrl/C Bas • Shift Rapide • Clic Droit/V = Vue Joueur)">🎥 Free-Cam [Espace / Clic D]</button>
+    <button id="specXrayBtn" class="spec-btn-on" title="Rayons X + Lignes de visée à travers les murs">👁 X-Ray [X]</button>
+    <button id="specTrailsBtn" class="spec-btn-on" title="Afficher les trajectoires de grenades">☄ Grenades [G]</button>
+    <button id="specFastBtn">x3 [F]</button>
+  </div>
+</div>
+
+<!-- Authentic CS:Source Main Menu (Left Floating Nav + VGUI Window over Live Dust2) -->
+<div id="startModal">
+  <div class="css-sidebar">
+    <div>
+      <button id="csBackToHubBtn" class="seg-btn" style="width:100%;margin-bottom:8px;padding:7px 10px;border-color:#ff66b8;color:#ffd4ec;background:rgba(255,64,160,0.16);font-weight:900;">🕹️ Menu des Jeux (Hub)</button>
+      <div class="css-logo-block">
+        <div class="css-logo-title">Counter-Strike:<br><span>Source</span></div>
+        <div class="css-logo-sub">9 Maps • Forge 3D • v28.3 Ultimate HD</div>
+      </div>
+      <div id="sidebarAcctPill" class="acct-pill" title="Ouvrir mon Profil & le Classement">
+        <div>
+          <div id="sideAcctName" class="acct-pill-name">Invité (Non connecté)</div>
+          <div id="sideAcctSub" class="acct-pill-sub">Cliquez pour créer / connecter un compte</div>
+        </div>
+        <span id="sideAcctRank" class="rank-badge" style="background:#3a4248;color:#d6dce2;">INVITÉ</span>
+      </div>
+      <nav class="css-nav">
+        <button id="tabSolo" class="css-nav-btn active">Jouer Solo <span class="css-nav-tag">1 CLIC</span></button>
+        <button id="tabHost" class="css-nav-btn">Salon Privé <span class="css-nav-tag">CRÉER</span></button>
+        <button id="tabJoin" class="css-nav-btn">Rejoindre <span class="css-nav-tag">CODE</span></button>
+        <button id="tabForge" class="css-nav-btn">🛠️ Éditeur 3D <span class="css-nav-tag" style="background:rgba(232,194,82,0.25);color:#ffe484;">FORGE</span></button>
+        <button id="tabProfile" class="css-nav-btn">Profil &amp; Rang <span class="css-nav-tag">RANKED</span></button>
+        <button id="tabOptions" class="css-nav-btn">Skins &amp; Options</button>
+        <button id="tabControls" class="css-nav-btn">Touches</button>
+      </nav>
+    </div>
+    <div class="css-sidebar-foot">
+      <div style="display:flex;gap:5px;margin-bottom:8px;">
+        <button id="menuMuteBtn" class="seg-btn" style="flex:1;padding:6px 4px;">🔊 Son [M]</button>
+        <button id="menuFsBtn" class="seg-btn" style="padding:6px 7px;" title="Plein écran">⛶</button>
+      </div>
+      <div><strong>v27.5 BilIbA :</strong> CS:Source + Fall Guys XL + 🏎️ Turbo Tacot + 🛟 Bouée Prout 3D Online !</div>
+      <div style="margin-top:4px;">En jeu : <span class="kbd">M</span> Muet • <span class="kbd">F5</span> TPS • <span class="kbd">²</span> Console.</div>
+    </div>
+  </div>
+
+  <div class="css-main-stage">
+    <div class="vgui-panel" style="max-width:810px;">
+        <div class="vgui-header">
+        <div>
+          <div id="menuPanelTitle" class="vgui-title">Jouer — Counter-Strike: Source</div>
+          <div id="menuPanelSub" class="vgui-subtitle">8 cartes cultes + Éditeur 3D Forge • Spectateur Free-Cam &amp; X-Ray • Salons Privés P2P</div>
+        </div>
+        <div id="menuMapBadge" style="font-size:11px;color:#e8c252;font-family:monospace;font-weight:800;">MAP : DE_DUST2</div>
+      </div>
+
+      <div class="vgui-body" style="max-height:84vh;overflow-y:auto;">
+        <!-- Express 1-Click Quick-Play Bar (Solo Tab Only — Zero Clutter!) -->
+        <div id="quickPlayBar" class="quick-bar">
+          <button id="qpDust5v5" class="quick-pill">⚡ 5v5 Dust2<small>Classique 1 clic</small></button>
+          <button id="qpAim1v1" class="quick-pill">🎯 1v1 Aim Map<small>Duel rapide 1 clic</small></button>
+          <button id="qpWingmanHost" class="quick-pill">👥 2v2 Wingman<small>Salon privé auto</small></button>
+          <button id="qpAwpLego" class="quick-pill">🧱 AWP Lego 2<small>AWP Only 1 clic</small></button>
+        </div>
+
+        <!-- Shared Pseudo / Camp / Join Team Row -->
+        <div id="sharedTopRow" class="settings-row">
+          <label style="display:flex;align-items:center;gap:7px;">
+            <span style="color:#b8bfa8;font-weight:700;">Pseudo :</span>
+            <input id="nickInput" class="nick-input" type="text" maxlength="16" value="Vous" />
+          </label>
+          <div id="hostCampWrap" style="display:flex;align-items:center;gap:7px;">
+            <span style="color:#b8bfa8;font-weight:700;">Camp :</span>
+            <div class="seg-group">
+              <button id="pickCT" class="seg-btn camp-btn-ct active" title="Anti-Terroristes (M4A1-S, USP, Défense C4)">CT (Anti-T)</button>
+              <button id="pickT" class="seg-btn camp-btn-t" title="Terroristes (AK-47, Glock, Pose C4)">T (Terro)</button>
+            </div>
+          </div>
+          <div id="joinTeamWrap" style="display:none;align-items:center;gap:7px;">
+            <span style="color:#9ecbff;font-weight:700;">Mon équipe :</span>
+            <div class="seg-group" id="joinTeamGroup">
+              <button class="seg-btn active" data-val="AUTO">Auto</button>
+              <button class="seg-btn camp-btn-ct" data-val="CT">CT</button>
+              <button class="seg-btn camp-btn-t" data-val="T">T</button>
+            </div>
+          </div>
+          <div id="arsenalRuleWrap" style="display:flex;align-items:center;gap:7px;">
+            <span style="color:#b8bfa8;font-weight:700;">Armes :</span>
+            <div class="seg-group" id="arsenalRuleGroup">
+              <button class="seg-btn active" data-val="classic">CS:S Fidèle</button>
+              <button class="seg-btn" data-val="all">Toutes</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- HOST PRIVATE ROOM PRO LOBBY (FRONT AND CENTER AT THE TOP!) -->
+        <div id="hostP2PPanel" class="p2p-panel">
+          <div class="room-code-box" style="flex-wrap:wrap;">
+            <div>
+              <div style="font-size:10.5px;color:#9ecbff;font-weight:800;letter-spacing:0.06em;">CODE DU SALON PRIVÉ (2, 3, 4, 5… JUSQU'À 8 POTES)</div>
+              <div id="hostRoomCode" class="room-code-val">----</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-end;">
+              <div class="p2p-actions">
+                <button id="hostCreateRoomBtn" class="seg-btn active" style="padding:7px 12px;font-size:12px;">Nouveau Code</button>
+                <button id="hostCopyCodeBtn" class="seg-btn" style="padding:7px 11px;font-size:12px;" disabled>Copier</button>
+              </div>
+              <div style="display:flex;gap:5px;align-items:center;">
+                <input id="hostRoomNameInput" class="nick-input" type="text" maxlength="24" value="Salon BilIbA CS:S" style="width:180px;padding:3px 7px;font-size:11px;" title="Nom du salon" />
+              </div>
+            </div>
+          </div>
+
+          <div class="lobby-list">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:11px;font-weight:800;color:#b8bfa8;margin-bottom:3px;">
+              <span>JOUEURS (<span id="hostLobbyCount">1 / 8</span>) — <small style="font-weight:600;color:#9aa;">⇄ Équipe • ✕ Exclure</small></span>
+              <div style="display:flex;gap:5px;align-items:center;">
+                <button id="hostShuffleBtn" class="seg-btn" style="padding:2px 8px;font-size:10.5px;" title="Mélanger les équipes aléatoirement">🎲 Mélanger</button>
+                <button id="hostNoBotsQuickBtn" class="seg-btn" style="padding:2px 8px;font-size:10.5px;" title="Jouer uniquement entre potes sans bots">👥 Sans Bots</button>
+              </div>
+            </div>
+            <div id="hostLobbyRows"></div>
+            <div id="hostLobbyChatLog" style="margin-top:5px;height:56px;overflow-y:auto;background:rgba(0,0,0,0.34);border:1px solid rgba(255,255,255,0.08);border-radius:2px;padding:4px 7px;"></div>
+            <div style="display:flex;gap:5px;margin-top:4px;">
+              <input id="hostLobbyChatInput" class="nick-input" type="text" maxlength="90" placeholder="Chat du salon privé..." style="flex:1;width:auto;font-size:11.5px;padding:4px 8px;" />
+              <button id="hostLobbyChatSend" class="seg-btn active" style="padding:4px 10px;">Envoyer</button>
+            </div>
+          </div>
+
+          <div id="hostStatus" class="p2p-status">Création du code de salon en cours...</div>
+          <button id="hostLaunchBtn" class="primary-btn" disabled>Lancer le Match avec le Salon</button>
+
+          <details class="offline-box">
+            <summary>Mode 100 % hors-ligne (PC côte à côte sans Internet / câble LAN — 2 joueurs)</summary>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+              <div class="p2p-actions">
+                <button id="hostGenBtn" class="seg-btn">1. Générer Offre hors-ligne</button>
+                <button id="hostCopyOfferBtn" class="seg-btn" disabled>Copier</button>
+                <button id="hostSaveOfferBtn" class="seg-btn" disabled>Sauver offre.txt</button>
+                <button id="hostLoadAnsBtn" class="seg-btn">Importer reponse.txt</button>
+                <input id="hostAnsFile" type="file" accept=".txt" style="display:none;" />
+                <button id="hostConnectBtn" class="seg-btn active" disabled>2. Connecter (Hors-ligne)</button>
+              </div>
+              <textarea id="hostOfferTxt" class="p2p-textarea" readonly placeholder="Code offre hors-ligne..."></textarea>
+              <textarea id="hostAnswerTxt" class="p2p-textarea" placeholder="Collez ici le code réponse hors-ligne de votre pote..."></textarea>
+            </div>
+          </details>
+        </div>
+
+        <div id="hostConfigHead" class="host-config-head">
+          <span>⚙ Configuration du Salon (Synchronisée en direct avec tes potes)</span>
+          <small style="font-weight:600;color:#9ea894;text-transform:none;">Modifie la carte, le mode ou les règles quand tu veux</small>
+        </div>
+
+        <!-- CLEAN PLAY SETTINGS BLOCK (Solo & Host) -->
+        <div id="hostSettingsBlock">
+          <div class="section-lbl"><span>1. Carte</span><small>Aperçu 3D en direct derrière le menu</small></div>
+          <div class="maps-grid" id="mapSelectGroup">
+            <button class="map-card active" data-map="de_dust2">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#e0ba72,#9c7442);"></div>
+              <div class="map-card-name"><span>de_dust2</span><span class="map-card-tag">DÉSERT</span></div>
+              <div class="map-card-desc">Long A, Mid Doors, Catwalk &amp; Tunnels B</div>
+            </button>
+            <button class="map-card" data-map="de_mirage">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#ebb66c,#c97a3e);"></div>
+              <div class="map-card-name"><span>de_mirage</span><span class="map-card-tag">MAROC</span></div>
+              <div class="map-card-desc">Palace A, Window Mid, Connector &amp; Apparts B</div>
+            </button>
+            <button class="map-card" data-map="de_inferno">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#e0986c,#a85232);"></div>
+              <div class="map-card-name"><span>de_inferno</span><span class="map-card-tag">ITALIE</span></div>
+              <div class="map-card-desc">Banana, Fontaine B, Balcon A &amp; Mid</div>
+            </button>
+            <button class="map-card" data-map="de_aztec">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#4c8248,#2d7e85);"></div>
+              <div class="map-card-name"><span>de_aztec</span><span class="map-card-tag">TEMPLE</span></div>
+              <div class="map-card-desc">Pont suspendu, rivière &amp; double portes</div>
+            </button>
+            <button class="map-card" data-map="fy_iceworld">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#9ce0ff,#4f9cc9);"></div>
+              <div class="map-card-name"><span>fy_iceworld</span><span class="map-card-tag">GLACE</span></div>
+              <div class="map-card-desc">4 piliers glacés • Culte en LAN !</div>
+            </button>
+            <button class="map-card" data-map="aim_map">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#cf764c,#7a5b4a);"></div>
+              <div class="map-card-name"><span>aim_map</span><span class="map-card-tag">1V1</span></div>
+              <div class="map-card-desc">Brique, caisses &amp; duels symétriques</div>
+            </button>
+            <button class="map-card" data-map="aim_botz">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#4fc3f7,#2b5876);"></div>
+              <div class="map-card-name"><span>aim_botz</span><span class="map-card-tag">TRAIN</span></div>
+              <div class="map-card-desc">Stand 360° • Échauffement flick AWP &amp; AK</div>
+            </button>
+            <button class="map-card" data-map="awp_lego_2">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#f0c428,#d6362c,#276cd4);"></div>
+              <div class="map-card-name"><span>awp_lego_2</span><span class="map-card-tag">AWP</span></div>
+              <div class="map-card-desc">Tour centrale Lego mythique !</div>
+            </button>
+            <button class="map-card" data-map="custom_forge">
+              <div class="map-swatch" style="background:linear-gradient(90deg,#e8c252,#4fc3f7,#ff6a3d);"></div>
+              <div class="map-card-name"><span id="forgeMapCardName">ma_map_forge</span><span class="map-card-tag">🛠️ FORGE</span></div>
+              <div class="map-card-desc">Ta map 3D custom (.json &amp; jouable en P2P avec tes potes !)</div>
+            </button>
+          </div>
+
+          <div class="section-lbl"><span>2. Mode de jeu (8 Modes CS:Source)</span><small>Classique, FFA, Zombie, Scoutzknivez &amp; Cache-Cache</small></div>
+          <div class="modes-grid" id="gameModeGroup">
+            <button class="mode-card active" data-val="5v5">
+              <div class="mode-card-hdr"><span>5v5 Classique</span><span class="mode-card-badge">C4</span></div>
+              <div class="mode-card-desc">Le vrai CS:Source : économie, mi-temps, MVP &amp; bombe C4.</div>
+            </button>
+            <button class="mode-card" data-val="2v2">
+              <div class="mode-card-hdr"><span>2v2 Wingman</span><span class="mode-card-badge">DUO</span></div>
+              <div class="mode-card-desc">Duos tactiques C4 (co-op à 2 vs bots, ou 2v2 à 4 potes !).</div>
+            </button>
+            <button class="mode-card" data-val="1v1_inf">
+              <div class="mode-card-hdr"><span>1v1 Duel Aim</span><span class="mode-card-badge">1V1</span></div>
+              <div class="mode-card-desc">Face-à-face rapide en arène contre ton pote ou 1 bot.</div>
+            </button>
+            <button class="mode-card" data-val="dm">
+              <div class="mode-card-hdr"><span>Deathmatch FFA</span><span class="mode-card-badge">30 KILLS</span></div>
+              <div class="mode-card-desc">Chacun pour soi ! Respawn 2s &amp; armes libres (top à 2-8).</div>
+            </button>
+            <button class="mode-card" data-val="gungame">
+              <div class="mode-card-hdr"><span>Gun Game FFA</span><span class="mode-card-badge">15 NIV.</span></div>
+              <div class="mode-card-desc">Chacun pour soi : 1 kill = nouvelle arme → Couteau d'Or.</div>
+            </button>
+            <button class="mode-card" data-val="zombie">
+              <div class="mode-card-hdr"><span>☣ Zombie ZM</span><span class="mode-card-badge">SURVIE</span></div>
+              <div class="mode-card-desc">1 Zombie Alpha infecte les humains au couteau !</div>
+            </button>
+            <button class="mode-card" data-val="scoutz">
+              <div class="mode-card-hdr"><span>🌙 Scoutzknivez</span><span class="mode-card-badge">LOW GRAV</span></div>
+              <div class="mode-card-desc">Faible gravité, sauts lunaires, Scout + Couteau uniquement !</div>
+            </button>
+            <button class="mode-card" data-val="prophunt">
+              <div class="mode-card-hdr"><span>📦 Cache-Cache</span><span class="mode-card-badge">PROP HUNT</span></div>
+              <div class="mode-card-desc">T déguisés en objets 3D ([F] changer, [E] figer) vs CT chasseurs !</div>
+            </button>
+          </div>
+
+          <div class="settings-row" style="margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:7px;">
+              <span style="color:#b8bfa8;font-weight:700;">Bots :</span>
+              <div class="seg-group" id="diffGroup">
+                <button class="seg-btn" data-val="easy">Facile</button>
+                <button class="seg-btn active" data-val="normal">Normal</button>
+                <button class="seg-btn" data-val="hard">Difficile</button>
+                <button class="seg-btn" data-val="expert">Expert</button>
+              </div>
+            </div>
+            <div id="roundsSettingWrap" style="display:flex;align-items:center;gap:7px;">
+              <span style="color:#b8bfa8;font-weight:700;">Victoire :</span>
+              <div class="seg-group" id="roundsGroup">
+                <button class="seg-btn active" data-val="8">8 Rounds</button>
+                <button class="seg-btn" data-val="12">12 Rounds</button>
+                <button class="seg-btn" data-val="16">16 Rounds</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-row" style="gap:7px;margin-bottom:4px;">
+            <span style="color:var(--vgui-amber);font-weight:800;">Règles &amp; Fun :</span>
+            <div class="seg-group" id="mutatorGroup">
+              <button class="seg-btn" data-mut="infMoney" title="Argent illimité ($∞) + Kevlar gratuit">💰 $∞</button>
+              <button class="seg-btn" data-mut="awpOnly" title="AWP + Couteau uniquement sur ce mode !">🎯 AWP Only</button>
+              <button class="seg-btn" data-mut="pistolOnly" title="Pistolets uniquement (Deagle, USP, Glock, Elites)">🔫 Pistols</button>
+              <button class="seg-btn" data-mut="hsOnly" title="Seuls les Headshots font des dégâts !">💀 HS Only</button>
+              <button class="seg-btn" data-mut="lowGrav" title="Gravité lunaire + tirs précis en plein saut !">🌙 Low Grav</button>
+              <button class="seg-btn" data-mut="vampire" title="+25 HP par kill (jusqu'à 125 HP)">🩸 Vampire</button>
+              <button class="seg-btn" data-mut="turbo" title="Vitesse de déplacement +32%">⚡ Turbo</button>
+              <button class="seg-btn" data-mut="noBots" title="Uniquement entre potes sans bots (dès 2 joueurs)">👥 Sans Bots</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- JOIN PRIVATE ROOM PRO LOBBY -->
+        <div id="joinP2PPanel" class="p2p-panel">
+          <div class="room-code-box" style="border-color:#5aa4ff;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:11px;color:#9ecbff;font-weight:800;letter-spacing:0.06em;">REJOINDRE UN SALON PRIVÉ (CODE À 4 CHIFFRES)</div>
+              <div style="font-size:11.5px;color:#b5c4d6;margin-top:2px;">Connexion P2P directe (2 à 8 potes) • 6 maps &amp; 6 modes</div>
+            </div>
+            <div class="p2p-actions">
+              <input id="joinRoomCodeInput" class="code-input-big" type="text" maxlength="6" placeholder="4829" style="width:140px;" />
+              <button id="joinRoomBtn" class="primary-btn" style="width:auto;padding:10px 18px;">Rejoindre</button>
+            </div>
+          </div>
+
+          <div id="joinLobbyWrap" class="lobby-list" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:#b8bfa8;margin-bottom:4px;gap:8px;flex-wrap:wrap;">
+              <span id="joinLobbyTitle" style="color:#ffe58a;">SALON CONNECTÉ</span>
+              <span id="joinLobbyMode">5v5</span>
+            </div>
+            <div id="joinLobbyRows"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px;">
+              <span style="font-size:11px;color:#9ecbff;">Tu peux changer ton équipe en haut à tout moment !</span>
+              <button id="joinReadyBtn" class="seg-btn" style="padding:5px 12px;">○ Cliquer quand Prêt</button>
+            </div>
+            <div id="joinLobbyChatLog" style="margin-top:6px;height:66px;overflow-y:auto;background:rgba(0,0,0,0.34);border:1px solid rgba(255,255,255,0.08);border-radius:2px;padding:4px 7px;"></div>
+            <div style="display:flex;gap:5px;margin-top:4px;">
+              <input id="joinLobbyChatInput" class="nick-input" type="text" maxlength="90" placeholder="Discuter avec le salon..." style="flex:1;width:auto;font-size:11.5px;padding:4px 8px;" />
+              <button id="joinLobbyChatSend" class="seg-btn active" style="padding:4px 10px;">Envoyer</button>
+            </div>
+          </div>
+
+          <div id="joinStatus" class="p2p-status">Tapez le code à 4 chiffres affiché sur le PC de ton pote puis cliquez sur « Rejoindre ».</div>
+
+          <details class="offline-box">
+            <summary>Mode 100 % hors-ligne (PC côte à côte sans Internet / câble LAN)</summary>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+              <div class="p2p-actions">
+                <button id="joinLoadOfferBtn" class="seg-btn">Importer offre.txt</button>
+                <input id="joinOfferFile" type="file" accept=".txt" style="display:none;" />
+                <button id="joinGenAnsBtn" class="seg-btn active">1. Générer Réponse hors-ligne</button>
+                <button id="joinCopyAnsBtn" class="seg-btn" disabled>Copier</button>
+                <button id="joinSaveAnsBtn" class="seg-btn" disabled>Sauver reponse.txt</button>
+              </div>
+              <textarea id="joinOfferTxt" class="p2p-textarea" placeholder="Collez ici le code offre hors-ligne de l'hôte..."></textarea>
+              <textarea id="joinAnswerTxt" class="p2p-textarea" readonly placeholder="Votre code réponse hors-ligne apparaîtra ici..."></textarea>
+            </div>
+          </details>
+        </div>
+
+        <!-- OPTIONS & CROSSHAIR PANEL (Inside Main Menu!) -->
+        <div id="optionsMenuPanel" style="display:none;flex-direction:column;gap:10px;">
+          <div class="settings-row">
+            <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:220px;">
+              <span style="min-width:130px;">Sensibilité : <strong id="mSensReadout">1.0</strong></span>
+              <input id="mSensSlider" type="range" min="0.2" max="3.5" step="0.1" value="1.0" style="flex:1;" />
+            </label>
+            <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:220px;">
+              <span style="min-width:110px;">Volume : <strong id="mVolReadout">70%</strong></span>
+              <input id="mVolSlider" type="range" min="0" max="100" step="5" value="70" style="flex:1;" />
+            </label>
+          </div>
+          <div class="settings-row">
+            <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:220px;">
+              <span style="min-width:130px;">FOV Caméra : <strong id="mFovReadout">78°</strong></span>
+              <input id="mFovSlider" type="range" min="65" max="105" step="1" value="78" style="flex:1;" />
+            </label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span>Qualité PC :</span>
+              <div id="mGfxGroup" class="seg-group">
+                <button class="seg-btn" data-val="ultra">Ultra HD</button>
+                <button class="seg-btn active" data-val="high">Élevé (Recommandé)</button>
+                <button class="seg-btn" data-val="perf">Perf Lycée</button>
+              </div>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-weight:700;color:var(--vgui-amber);">Effets HD :</span>
+              <div class="seg-group">
+                <button class="seg-btn fx-toggle" data-fx="bloom" title="Halo lumineux sur le soleil, flammes et tirs">✨ Bloom</button>
+                <button class="seg-btn fx-toggle" data-fx="rays" title="Rayons de soleil volumétriques (Ultra HD uniquement)">☀ Rayons (Ultra)</button>
+                <button class="seg-btn fx-toggle" data-fx="cinematic" title="Vignettage + étalonnage + grain film">🎬 Cinéma</button>
+                <button class="seg-btn fx-toggle" data-fx="dynres" title="Baisse la résolution interne si les FPS chutent (idéal PC lycée)">⚡ Rés. dynamique</button>
+              </div>
+            </div>
+            <span style="font-size:11.5px;opacity:0.75;">« Perf Lycée » coupe tous les effets. La qualité baisse toute seule si le PC rame.</span>
+          </div>
+          <div class="settings-row">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-weight:700;color:#7ff08a;">Skin Perso (Agent) :</span>
+              <div id="agentSkinGroup" class="seg-group">
+                <button class="seg-btn active" data-val="random" title="Choisit un skin de personnage aléatoire à chaque partie">🎲 Aléatoire</button>
+                <button class="seg-btn" data-val="kofi_green" title="Homme noir habillé en vert avec locs 3D et sac rouge">🟢 Kofi (Locs • Sac Rouge)</button>
+                <button class="seg-btn" data-val="gign_blue">GIGN Bleu</button>
+                <button class="seg-btn" data-val="phoenix_sand">Phoenix Désert</button>
+                <button class="seg-btn" data-val="sas_stealth">SAS Noir</button>
+                <button class="seg-btn" data-val="guerrilla_olive">Guérilla</button>
+                <button class="seg-btn" data-val="arctic_snow">Arctique</button>
+              </div>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-weight:700;color:var(--vgui-amber);">Skin Armes :</span>
+              <div id="skinGroup" class="seg-group">
+                <button class="seg-btn active" data-val="default">Classique</button>
+                <button class="seg-btn" data-val="asiimov">Asiimov</button>
+                <button class="seg-btn" data-val="redline">Redline</button>
+                <button class="seg-btn" data-val="gold">Gold</button>
+                <button class="seg-btn" data-val="hyper">Hyper</button>
+                <button class="seg-btn" data-val="fade">Fade</button>
+                <button class="seg-btn" data-val="doppler">Doppler</button>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-weight:700;color:var(--vgui-amber);">Couteau :</span>
+              <div id="knifeGroup" class="seg-group">
+                <button class="seg-btn active" data-val="classic">Tactique</button>
+                <button class="seg-btn" data-val="karambit">Karambit</button>
+                <button class="seg-btn" data-val="butterfly">Papillon</button>
+                <button class="seg-btn" data-val="bayonet">M9 Baïonnette</button>
+              </div>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-weight:700;color:#8cc2ff;">Aperçu 3D Live (à gauche) :</span>
+              <div id="showcaseGroup" class="seg-group">
+                <button class="seg-btn active" data-val="agent">🧍 Agent 3D</button>
+                <button class="seg-btn" data-val="knife">🔪 Couteau</button>
+                <button class="seg-btn" data-val="ak47">AK-47</button>
+                <button class="seg-btn" data-val="m4a1">M4A1-S</button>
+                <button class="seg-btn" data-val="awp">AWP</button>
+                <button class="seg-btn" data-val="deagle">Deagle</button>
+              </div>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input id="mVoiceChk" type="checkbox" checked />
+              <span>🔊 Voix Radio CS:S</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;" title="Affiche un anneau directionnel autour du viseur (pas, tirs, C4, grenades)">
+              <input id="mSoundVisChk" type="checkbox" checked />
+              <span>👁️ Visualisateur de son</span>
+            </label>
+          </div>
+          <div class="settings-row">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>Tag / Spray <span class="kbd">V</span> :</span>
+              <div id="sprayGroup" class="seg-group">
+                <button class="seg-btn active" data-val="target">🎯 Cible</button>
+                <button class="seg-btn" data-val="skull">☠ Crâne</button>
+                <button class="seg-btn" data-val="lambda">λ Source</button>
+                <button class="seg-btn" data-val="gg">★ GG</button>
+                <button class="seg-btn" data-val="crown">👑 Roi</button>
+                <button class="seg-btn" data-val="flame">🔥 Feu</button>
+                <button class="seg-btn" data-val="bolt">⚡ Éclair</button>
+                <button class="seg-btn" data-val="custom">✏ Mon Pseudo</button>
+              </div>
+            </div>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;">
+              <input id="mNetGraphChk" type="checkbox" checked />
+              <span>Afficher FPS / Ping (<span style="font-family:monospace;color:#e8c252;">net_graph</span>)</span>
+            </label>
+          </div>
+          <!-- Live Crosshair Customizer -->
+          <div class="settings-row" style="align-items:center;gap:14px;">
+            <div class="ch-preview-box" id="chPreviewBox">
+              <div id="chPrevTop" class="ch-line"></div>
+              <div id="chPrevBot" class="ch-line"></div>
+              <div id="chPrevLeft" class="ch-line"></div>
+              <div id="chPrevRight" class="ch-line"></div>
+              <div id="chPrevDot" style="position:absolute;width:2px;height:2px;left:54px;top:37px;display:none;"></div>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:7px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <span style="font-weight:700;color:var(--vgui-amber);">Viseur CS:Source</span>
+                <div id="mChColors" style="display:flex;gap:6px;">
+                  <button class="ch-swatch active" data-col="#3cff4a" style="background:#3cff4a;"></button>
+                  <button class="ch-swatch" data-col="#38e8ff" style="background:#38e8ff;"></button>
+                  <button class="ch-swatch" data-col="#ffe845" style="background:#ffe845;"></button>
+                  <button class="ch-swatch" data-col="#ffffff" style="background:#ffffff;"></button>
+                  <button class="ch-swatch" data-col="#ff4444" style="background:#ff4444;"></button>
+                  <button class="ch-swatch" data-col="#ff55e6" style="background:#ff55e6;"></button>
+                </div>
+              </div>
+              <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+                <label style="display:flex;align-items:center;gap:5px;">Taille <input id="chSizeSlider" type="range" min="4" max="14" value="8" style="width:76px;" /></label>
+                <label style="display:flex;align-items:center;gap:5px;">Écart <input id="chGapSlider" type="range" min="1" max="10" value="4" style="width:76px;" /></label>
+                <label style="display:flex;align-items:center;gap:5px;">Épais. <input id="chThickSlider" type="range" min="1" max="4" value="2" style="width:62px;" /></label>
+              </div>
+              <div style="display:flex;gap:16px;flex-wrap:wrap;">
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input id="mChDotChk" type="checkbox" /> Point central</label>
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input id="mChDynChk" type="checkbox" checked /> Dynamique (mouvement)</label>
+              </div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:#9ea894;">Toutes vos préférences (pseudo, sensibilité, viseur, graphismes) sont sauvegardées automatiquement dans le navigateur.</div>
+        </div>
+
+        <!-- PROFILE, ACCOUNTS, RANK & LEADERBOARD PANEL (v9.0 Ranked) -->
+        <div id="profileMenuPanel" style="display:none;flex-direction:column;gap:10px;">
+          <!-- Auth Box (Shown when Guest / Logged Out) -->
+          <div id="authBox" class="profile-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <div style="font-size:12.5px;font-weight:900;color:var(--vgui-amber);text-transform:uppercase;">Connexion ou Création de Compte</div>
+              <div style="font-size:11px;color:#9ea894;">Garde vos réglages, skins, viseur, rang ELO &amp; stats</div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <input id="authUserInput" class="nick-input" type="text" maxlength="16" placeholder="Pseudo (ex: Matteo)" style="flex:1;min-width:140px;" />
+              <input id="authPinInput" class="nick-input" type="password" maxlength="20" placeholder="Code PIN / Mot de passe" style="flex:1;min-width:140px;" />
+              <button id="authLoginBtn" class="seg-btn active" style="padding:7px 14px;">Connexion</button>
+              <button id="authRegisterBtn" class="seg-btn" style="padding:7px 14px;">Créer le compte</button>
+            </div>
+            <div id="authStatus" class="p2p-status" style="display:none;"></div>
+            <div id="quickAccountsWrap" style="display:none;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:#b8bfa8;">
+              <span>Comptes sur ce PC :</span>
+              <div id="quickAccountsList" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
+            </div>
+          </div>
+
+          <!-- Logged-In Profile Overview -->
+          <div id="loggedProfileBox" class="profile-card" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span id="profRankBadge" class="rank-badge" style="font-size:13px;padding:4px 9px;">GN1</span>
+                <div>
+                  <div style="font-size:15px;font-weight:900;color:#fff4d2;">
+                    <span id="profName">Joueur</span>
+                    <span id="profRankTitle" style="font-size:12px;color:#e8c252;margin-left:6px;">Gold Nova I</span>
+                  </div>
+                  <div id="profEloSub" style="font-size:11px;color:#aeb8a4;">1000 ELO • Prochain rang : 1150 ELO</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="profExportFileBtn" class="seg-btn" title="Sauver sur clé USB / ENT">💾 Exporter (.json)</button>
+                <button id="profCopyCodeBtn" class="seg-btn" title="Copier le code portable de ton compte">📋 Copier Code</button>
+                <button id="authLogoutBtn" class="seg-btn" style="border-color:#d66;color:#ffadad;">Déconnexion</button>
+              </div>
+            </div>
+            <div class="elo-bar-bg"><div id="profEloFill" class="elo-bar-fill" style="width:40%;"></div></div>
+            <div class="stats-grid" id="profStatsGrid"></div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <div style="font-size:10.5px;font-weight:800;color:#aeb8a4;text-transform:uppercase;letter-spacing:0.06em;">Derniers Matchs</div>
+              <div id="profHistoryList" style="display:flex;flex-direction:column;gap:4px;"></div>
+            </div>
+          </div>
+
+          <!-- Portable Import Bar (Works logged in or out — ideal for switching school PCs!) -->
+          <div class="settings-row" style="margin-bottom:0;gap:8px;">
+            <span style="font-size:11.5px;color:#b8bfa8;font-weight:700;">PC différent / Clé USB :</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button id="profImportFileBtn" class="seg-btn">📂 Importer .json</button>
+              <input id="profImportFileInput" type="file" accept=".json,.txt" style="display:none;" />
+              <button id="profImportCodeBtn" class="seg-btn">📥 Coller Code Compte</button>
+            </div>
+          </div>
+
+          <!-- Auto-Export into index.html folder (File System Access API + Match-End fallback) -->
+          <div class="settings-row" style="margin-bottom:0;gap:8px;flex-direction:column;align-items:stretch;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <span style="font-size:11.5px;color:#e8c252;font-weight:800;">⚡ Auto-Export dans le dossier du jeu :</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="profAutoLinkBtn" class="seg-btn active">📁 Lier dossier (Auto-Export)</button>
+                <button id="profAutoUnlinkBtn" class="seg-btn" style="display:none;border-color:#c66;color:#ffadad;">✕ Délier</button>
+              </div>
+            </div>
+            <div id="profAutoStatus" style="font-size:11px;color:#a8b29a;">Choisis 1 fois un dossier local pour sauvegarder automatiquement ton profil (.json).</div>
+          </div>
+
+          <!-- 🏆 Succès / Défis & StatTrak™ -->
+          <div class="profile-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <div style="font-size:12.5px;font-weight:900;color:var(--vgui-amber);text-transform:uppercase;">🏅 Succès &amp; Compteur StatTrak™</div>
+              <div id="profAchSummary" style="font-size:11px;color:#ffd559;font-weight:800;">0/8 succès • StatTrak™ total : 0 kills</div>
+            </div>
+            <div id="profAchGrid" class="ach-grid"></div>
+          </div>
+
+          <!-- Live Leaderboard (Local Accounts + Auto-Synced P2P Friends!) -->
+          <div class="profile-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <div>
+                <div style="font-size:12.5px;font-weight:900;color:var(--vgui-amber);text-transform:uppercase;">🏆 Classement (Ce PC + Potes P2P)</div>
+                <div style="font-size:10.5px;color:#9ea894;">Se synchronise automatiquement avec tes potes quand vous jouez ensemble !</div>
+              </div>
+              <div id="lbSortGroup" class="seg-group">
+                <button class="seg-btn active" data-sort="elo">Rang / ELO</button>
+                <button class="seg-btn" data-sort="kills">Kills</button>
+                <button class="seg-btn" data-sort="kd">K/D</button>
+                <button class="seg-btn" data-sort="wins">Victoires</button>
+              </div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="lb-table">
+                <thead>
+                  <tr><th>#</th><th>Joueur</th><th>Rang</th><th>ELO</th><th>V / M</th><th>K / D</th><th>%HS</th><th>★MVP</th></tr>
+                </thead>
+                <tbody id="lbTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONTROLS & HELP PANEL -->
+        <div id="controlsMenuPanel" style="display:none;flex-direction:column;gap:10px;">
+          <div class="controls-grid">
+            <div><span class="kbd">Z Q S D</span> / <span class="kbd">W A S D</span> Déplacer</div>
+            <div><span class="kbd">Souris</span> Viser • <span class="kbd">Clic G</span> Tirer</div>
+            <div><span class="kbd">Clic D</span> Zoom / Silencieux / Rafale Glock / Coup lourd Couteau</div>
+            <div><span class="kbd">Grenades [4]</span> HE · Flash · Smoke · 🔥 Molotov (Maintenir <span class="kbd">Clic G</span>/<span class="kbd">D</span> • <span class="kbd">Espace</span>/<span class="kbd">N</span> Jump-Throw)</div>
+            <div><span class="kbd">B</span> Menu d'achat (<span class="kbd">Clic D</span> Vendre • <span class="kbd">Ctrl+Clic</span> Drop pote)</div>
+            <div><span class="kbd">F1</span> Achat Rapide • <span class="kbd">F2</span> Racheter</div>
+            <div><span class="kbd">Clic Milieu</span> / <span class="kbd">H</span> Ping tactique 3D (Ennemi / Bombe / Position)</div>
+            <div><span class="kbd">R</span> Recharger • <span class="kbd">1-5</span> Armes • <span class="kbd">Q</span> Arme précédente</div>
+            <div><span class="kbd">G</span> Lâcher arme / C4 • <span class="kbd">E</span> Planter / Désamorcer / Ramasser</div>
+            <div><span class="kbd">W/Z</span> <span class="kbd">X</span> <span class="kbd">C</span> Radio tactique (les bots obéissent !)</div>
+            <div><span class="kbd">V</span> Tag / Spray sur un mur</div>
+            <div><span class="kbd">F</span> Inspecter arme • <span class="kbd">Y</span> Chat texte • <span class="kbd">T</span> Taunt rapide</div>
+            <div><span class="kbd">Espace</span> Sauter / Passer Killcam • <span class="kbd">Ctrl</span> Accroupir • <span class="kbd">Shift</span> Marcher</div>
+            <div><span class="kbd">Tab</span> Tableau des Scores • <span class="kbd">²</span> / <span class="kbd">F10</span> Console CS:S • <span class="kbd">F11</span> Plein écran</div>
+            <div><span class="kbd">F5</span> Caméra 3e personne (TPS) / 1re personne (FPS)</div>
+            <div><span class="kbd">Spectateur</span> <span class="kbd">Espace</span> Free-Cam • <span class="kbd">X</span> Rayons X • <span class="kbd">G</span> Trajectoires grenades</div>
+            <div><span class="kbd">Éditeur Forge</span> <span class="kbd">Clic D</span> Caméra • <span class="kbd">ZQSD</span> Voler • <span class="kbd">Clic G</span> Placer • <span class="kbd">R</span> Tourner • <span class="kbd">Ctrl+Z</span> Annuler</div>
+            <div><span class="kbd">M</span> Son ON/OFF</div>
+          </div>
+        </div>
+
+        <button id="startMatchBtn" class="primary-btn" style="margin-top:10px;">Lancer la Partie sur de_dust2</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Authentic CS:Source 3-Column Buy Menu Modal -->
+<div id="buyModal" class="modal-backdrop">
+  <div class="vgui-panel" style="max-width:860px;">
+    <div class="vgui-header">
+      <div>
+        <div class="vgui-title">Menu d'Achat — Counter-Strike: Source</div>
+        <div class="vgui-subtitle">[1-6] Raccourcis • 💸 Clic droit : Vendre • 🎁 Ctrl + Clic : Drop pote • [B] Fermer</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="quickBuyBtn" class="seg-btn active" style="padding:6px 10px;">⚡ Autobuy [F1]</button>
+        <button id="rebuyBtn" class="seg-btn" style="padding:6px 10px;">↺ Rebuy [F2]</button>
+        <div id="buyMoney" style="font-size:20px;font-weight:900;color:#84e67e;font-variant-numeric:tabular-nums;margin-left:6px;">$800</div>
+      </div>
+    </div>
+    <div class="vgui-body">
+      <div class="css-buy-layout">
+        <div id="buyCats" class="css-buy-cats"></div>
+        <div id="buyGrid" class="buy-items-list"></div>
+        <div id="buyPreview" class="buy-preview">
+          <div class="buy-prev-title">Sélectionnez une arme</div>
+          <div class="buy-prev-sub">Survolez une arme pour consulter ses statistiques balistiques CS:Source.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Scoreboard Modal -->
+<div id="scoreboardModal" class="modal-backdrop">
+  <div class="vgui-panel" style="max-width:720px;">
+    <div class="vgui-header">
+      <div class="vgui-title">de_dust2 — Tableau des Scores</div>
+      <div id="sbRoundInfo" class="vgui-subtitle">Round 1</div>
+    </div>
+    <div class="vgui-body" style="padding:12px 16px;">
+      <div id="sbTeamView">
+        <div class="sb-ct-hdr">Anti-Terroristes — <span id="sbCTScore">0</span></div>
+        <table class="sb-table">
+          <thead><tr><th>Joueur</th><th>Statut</th><th>Arme</th><th>$</th><th>K</th><th>D</th><th>★</th><th>Ping</th></tr></thead>
+          <tbody id="sbCTBody"></tbody>
+        </table>
+        <div class="sb-t-hdr">Terroristes — <span id="sbTScore">0</span></div>
+        <table class="sb-table">
+          <thead><tr><th>Joueur</th><th>Statut</th><th>Arme</th><th>$</th><th>K</th><th>D</th><th>★</th><th>Ping</th></tr></thead>
+          <tbody id="sbTBody"></tbody>
+        </table>
+      </div>
+      <div id="sbFfaView" style="display:none;">
+        <div class="sb-ct-hdr" style="color:var(--vgui-amber);">Classement Général — Chacun pour soi (FFA)</div>
+        <table class="sb-table">
+          <thead><tr><th>#</th><th>Joueur</th><th>Statut</th><th>Arme</th><th>K</th><th>D</th><th>Ping</th></tr></thead>
+          <tbody id="sbFfaBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pause / Quick Options Modal -->
+<div id="pauseModal" class="modal-backdrop">
+  <div class="vgui-panel" style="max-width:500px;">
+    <div class="vgui-header">
+      <div class="vgui-title">Pause — Counter-Strike: Source</div>
+      <div id="pauseMapLabel" class="vgui-subtitle">de_dust2 • v1.0</div>
+    </div>
+    <div class="vgui-body" style="display:flex;flex-direction:column;gap:10px;">
+      <div id="pauseQuickChange" class="settings-row" style="margin-bottom:0;gap:8px;">
+        <span style="font-weight:800;color:var(--vgui-amber);">Changer vite :</span>
+        <select id="pauseMapSelect" class="nick-input" style="width:128px;padding:4px 6px;">
+          <option value="de_dust2">de_dust2</option>
+          <option value="de_mirage">de_mirage</option>
+          <option value="de_inferno">de_inferno</option>
+          <option value="de_aztec">de_aztec</option>
+          <option value="fy_iceworld">fy_iceworld</option>
+          <option value="aim_map">aim_map</option>
+          <option value="aim_botz">aim_botz</option>
+          <option value="awp_lego_2">awp_lego_2</option>
+          <option value="custom_forge">🛠️ custom_forge</option>
+        </select>
+        <select id="pauseModeSelect" class="nick-input" style="width:142px;padding:4px 6px;">
+          <option value="5v5">5v5 Classique</option>
+          <option value="2v2">2v2 Wingman</option>
+          <option value="1v1_inf">1v1 Duel Aim</option>
+          <option value="dm">Deathmatch FFA</option>
+          <option value="gungame">Gun Game FFA</option>
+          <option value="zombie">☣ Zombie ZM</option>
+        </select>
+        <button id="pauseApplyMapBtn" class="seg-btn active" style="padding:5px 9px;">Go</button>
+      </div>
+      <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+        <span>Sensibilité souris : <strong id="sensReadout">1.0</strong></span>
+        <input id="sensSlider" type="range" min="0.2" max="3.5" step="0.1" value="1.0" style="width:185px;" />
+      </label>
+      <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+        <span>Volume audio : <strong id="volReadout">70%</strong></span>
+        <input id="volSlider" type="range" min="0" max="100" step="5" value="70" style="width:185px;" />
+      </label>
+      <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+        <span>FOV Caméra : <strong id="fovReadout">78°</strong></span>
+        <input id="fovSlider" type="range" min="65" max="105" step="1" value="78" style="width:185px;" />
+      </label>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+        <span>Qualité graphique :</span>
+        <div id="gfxGroup" class="seg-group">
+          <button class="seg-btn" data-val="ultra">Ultra HD</button>
+          <button class="seg-btn active" data-val="high">Élevé</button>
+          <button class="seg-btn" data-val="perf">Perf</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+        <span>Effets HD :</span>
+        <div class="seg-group">
+          <button class="seg-btn fx-toggle" data-fx="bloom">Bloom</button>
+          <button class="seg-btn fx-toggle" data-fx="rays">Rayons</button>
+          <button class="seg-btn fx-toggle" data-fx="cinematic">Cinéma</button>
+          <button class="seg-btn fx-toggle" data-fx="dynres">Rés. dyn.</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+        <span>Couleur viseur :</span>
+        <div id="chColors" style="display:flex;gap:6px;align-items:center;">
+          <button class="ch-swatch active" data-col="#3cff4a" style="background:#3cff4a;"></button>
+          <button class="ch-swatch" data-col="#38e8ff" style="background:#38e8ff;"></button>
+          <button class="ch-swatch" data-col="#ffe845" style="background:#ffe845;"></button>
+          <button class="ch-swatch" data-col="#ffffff" style="background:#ffffff;"></button>
+          <button class="ch-swatch" data-col="#ff4444" style="background:#ff4444;"></button>
+          <button class="ch-swatch" data-col="#ff55e6" style="background:#ff55e6;"></button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;gap:6px;flex-wrap:wrap;">
+        <label style="cursor:pointer;"><input id="chDotChk" type="checkbox" /> Point</label>
+        <label style="cursor:pointer;"><input id="netGraphChk" type="checkbox" checked /> FPS</label>
+        <label style="cursor:pointer;" title="Visualisateur de son style Fortnite"><input id="pauseSoundVisChk" type="checkbox" checked /> Visu Son</label>
+        <button id="pauseMuteBtn" class="seg-btn">🔇 Muet [M]</button>
+        <button id="pauseFsBtn" class="seg-btn" title="Plein écran">⛶ Écran</button>
+      </div>
+      <button id="resumeBtn" class="primary-btn">Reprendre la partie</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button id="openBuyFromPauseBtn" class="seg-btn" style="padding:8px;">Menu d'Achat [B]</button>
+        <button id="openConsoleFromPauseBtn" class="seg-btn" style="padding:8px;">Console CS:S [²]</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button id="pauseSpecCasterBtn" class="seg-btn" style="padding:8px;border-color:#3ec6ff;color:#c2f0ff;">🎥 Spectateur Free-Cam</button>
+        <button id="pauseOpenForgeBtn" class="seg-btn" style="padding:8px;border-color:#e8c252;color:#fff0b8;">🛠️ Éditeur 3D Forge</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button id="swapTeamInGameBtn" class="seg-btn" style="padding:8px;">Changer d'équipe</button>
+        <button id="switchTeamBtn" class="seg-btn" style="padding:8px;">Menu CS:Source</button>
+      </div>
+      <button id="pauseBackToHubBtn" class="seg-btn" style="padding:8px;border-color:#ff66b8;color:#ffd4ec;background:rgba(255,64,160,0.16);font-weight:900;">🕹️ Changer de Jeu (BilIbA)</button>
+      <button id="returnLobbyBtn" class="seg-btn active" style="display:none;padding:8px;">👥 Retour au Salon Privé (Garder les potes)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Authentic CS:Source Developer Console -->
+<div id="consoleModal">
+  <div class="console-box">
+    <div class="vgui-header">
+      <div class="vgui-title">Console Développeur — CS:Source</div>
+      <button id="closeConsoleBtn" class="seg-btn">Fermer [Échap]</button>
+    </div>
+    <div id="consoleOutput"></div>
+    <div class="console-input-row">
+      <input id="consoleInput" type="text" placeholder="Tapez une commande (ex: help, net_graph 1, sv_gravity 220, mp_restartgame 1)..." />
+      <button id="consoleSubmitBtn" class="seg-btn active" style="padding:0 14px;">Exécuter</button>
+    </div>
+  </div>
+</div>
+
+<!-- Secondary Overlay Container -->
+<div id="bossOverlay">
+  <div class="boss-top">
+    <div><strong>ENT Lycée • Mathématiques &amp; NSI</strong> — Fiche de révision : Dérivation, Suites &amp; Algorithme de Newton</div>
+    <button id="bossCloseBtn" style="background:#eef3f8;border:1px solid #c5d1df;border-radius:4px;padding:4px 10px;cursor:pointer;font-size:12px;color:#334155;">↻ Actualiser la fiche</button>
+  </div>
+  <div class="boss-doc">
+    <h1>Chapitre 4 : Dérivation, Convexité et Étude de Suites</h1>
+    <h2>1. Théorème de la bijection &amp; dérivée composée</h2>
+    <p>Soit <em>f</em> une fonction dérivable sur un intervalle <em>I</em>, et <em>u</em> une fonction dérivable sur <em>J</em> telle que pour tout <em>x</em> de <em>J</em>, <em>u(x) &isin; I</em>. La fonction composée <em>g = f &circ; u</em> est dérivable sur <em>J</em> et sa dérivée vérifie :</p>
+    <div class="boss-formula">(f &circ; u)'(x) = u'(x) &times; f'(u(x)) &nbsp;&nbsp;|&nbsp;&nbsp; (e<sup>u</sup>)' = u' &middot; e<sup>u</sup> &nbsp;&nbsp;|&nbsp;&nbsp; (ln(u))' = u' / u</div>
+    <h2>2. Convergence d'une suite récurrente u<sub>n+1</sub> = f(u<sub>n</sub>)</h2>
+    <p>Si <em>(u<sub>n</sub>)</em> est croissante et majorée par un réel <em>M</em>, alors elle converge vers une limite finie <em>&ell; &le; M</em>. De plus, si <em>f</em> est continue en <em>&ell;</em>, alors <em>f(&ell;) = &ell;</em> (point fixe).</p>
+    <h2>3. Implémentation Python (NSI — Méthode de dichotomie)</h2>
+    <div class="boss-code">def dichotomie(f, a, b, eps=1e-6):
+    while (b - a) &gt; eps:
+        m = (a + b) / 2.0
+        if f(a) * f(m) &lt;= 0:
+            b = m
+        else:
+            a = m
+    return (a + b) / 2.0
+
+# Application : résoudre x^3 + x - 3 = 0 sur [1, 2]
+print(round(dichotomie(lambda x: x**3 + x - 3, 1.0, 2.0), 5))</div>
+    <h2>4. Exercice d'application (à finir avant la fin de l'heure)</h2>
+    <p>Étudier les variations de <em>f(x) = (2x - 1)e<sup>-x</sup></em> sur <strong>R</strong>, déterminer le point d'inflexion éventuel où <em>f''(x) = 0</em>, puis encadrer la solution positive de <em>f(x) = 0,5</em> à 10<sup>-2</sup> près.</p>
+  </div>
+</div>
+
+<!-- 🛠️ FORGE / HAMMER LITE 3D MAP EDITOR OVERLAY (v16.0) -->
+<div id="forgeOverlay">
+  <div id="forgeCrosshair"></div>
+  <div id="forgeTopBar" class="forge-bar">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <strong style="color:var(--vgui-amber);font-size:13.5px;letter-spacing:0.04em;">🛠️ FORGE 3D — HAMMER LITE</strong>
+      <input id="forgeMapName" class="nick-input" type="text" maxlength="24" value="ma_map_forge" style="width:146px;padding:4px 8px;font-size:12px;" title="Nom de votre carte custom" />
+      <span id="forgeStatsPill" class="forge-stat-pill">0 objets • CT:2 T:2</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      <button id="forgeUndoBtn" class="seg-btn" title="Annuler la dernière action (Ctrl+Z)">↩ Annuler</button>
+      <button id="forgeExportBtn" class="seg-btn" title="Télécharger la map en fichier .json">💾 Exporter .json</button>
+      <button id="forgeImportBtn" class="seg-btn" title="Charger une map .json d'un pote">📂 Importer .json</button>
+      <input id="forgeImportInput" type="file" accept=".json" style="display:none;" />
+      <button id="forgeTestBtn" class="seg-btn active" style="padding:6px 12px;">▶ Tester (Solo)</button>
+      <button id="forgeHostBtn" class="seg-btn" style="padding:6px 10px;border-color:#4fc3f7;color:#c8f0ff;">👥 Jouer en P2P</button>
+      <button id="forgeExitBtn" class="seg-btn" style="border-color:#d66;color:#ffb4b4;">✕ Menu</button>
+    </div>
+  </div>
+
+  <div id="forgeLeftPanel" class="forge-bar">
+    <div class="forge-sec-lbl">Outils [1-9]</div>
+    <div id="forgeToolGrid" class="forge-tool-grid">
+      <button class="forge-tool-btn active" data-tool="wall">1. 🧱 Mur</button>
+      <button class="forge-tool-btn" data-tool="crate">2. 📦 Caisse</button>
+      <button class="forge-tool-btn" data-tool="ramp">3. 🪜 Rampe</button>
+      <button class="forge-tool-btn" data-tool="plat">4. 🏛️ Platef.</button>
+      <button class="forge-tool-btn" data-tool="palm">5. 🌴 Palmier</button>
+      <button class="forge-tool-btn" data-tool="spawn_ct">6. 🔵 Spawn CT</button>
+      <button class="forge-tool-btn" data-tool="spawn_t">7. 🟠 Spawn T</button>
+      <button class="forge-tool-btn" data-tool="site_a">8. 🅰️ Site A</button>
+      <button class="forge-tool-btn" data-tool="site_b">9. 🅱️ Site B</button>
+      <button class="forge-tool-btn erase" data-tool="erase">0. 🗑️ Gomme</button>
+    </div>
+
+    <div class="forge-sec-lbl">Dimensions &amp; Rotation [R]</div>
+    <div class="forge-row"><span>Largeur : <strong id="forgeWVal">4m</strong></span><input id="forgeWSlider" type="range" min="1" max="14" step="1" value="4" /></div>
+    <div class="forge-row"><span>Hauteur : <strong id="forgeHVal">3.5m</strong></span><input id="forgeHSlider" type="range" min="0.5" max="8" step="0.5" value="3.5" /></div>
+    <div class="forge-row"><span>Profond. : <strong id="forgeDVal">1m</strong></span><input id="forgeDSlider" type="range" min="1" max="12" step="1" value="1" /></div>
+    <div class="forge-row">
+      <span>Orientation : <strong id="forgeRotVal">NORD</strong></span>
+      <button id="forgeRotBtn" class="seg-btn" style="padding:3px 8px;">↻ [R]</button>
+    </div>
+    <div class="forge-row">
+      <span>Grille :</span>
+      <div class="seg-group" id="forgeGridGroup">
+        <button class="seg-btn active" data-grid="1">1m</button>
+        <button class="seg-btn" data-grid="0.5">0.5m</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="forgeRightPanel" class="forge-bar">
+    <div class="forge-sec-lbl">Texture du bloc</div>
+    <select id="forgeTexSelect" class="nick-input" style="width:100%;padding:5px 7px;font-size:11.5px;">
+      <option value="SAND_WALL">🏜️ Mur Sable (Dust2)</option>
+      <option value="WOOD_CRATE">📦 Caisse Bois</option>
+      <option value="CS2_CRATE_OLIVE">🪖 Caisse Olive CS2</option>
+      <option value="BRICK_WALL">🧱 Brique Rouge</option>
+      <option value="CONCRETE_FLOOR">⬜ Béton / Sol</option>
+      <option value="METAL_BLUE">🔩 Métal Bleu</option>
+      <option value="ICE_WALL">❄️ Glace (Iceworld)</option>
+      <option value="AZTEC_STONE">🗿 Pierre Temple</option>
+      <option value="INFERNO_PLASTER">🏛️ Plâtre Italie</option>
+      <option value="CS2_TEAL">🎨 Volet Turquoise</option>
+      <option value="LEGO_YELLOW">🟨 Lego Jaune</option>
+      <option value="LEGO_RED">🟥 Lego Rouge</option>
+      <option value="LEGO_BLUE">🟦 Lego Bleu</option>
+      <option value="LEGO_GREEN">🟩 Lego Vert</option>
+    </select>
+
+    <div class="forge-sec-lbl">Ambiance &amp; Ciel</div>
+    <select id="forgeThemeSelect" class="nick-input" style="width:100%;padding:5px 7px;font-size:11.5px;">
+      <option value="dust2">☀️ Désert Dust2</option>
+      <option value="mirage">🌅 Maroc Mirage</option>
+      <option value="iceworld">❄️ Neige Iceworld</option>
+      <option value="aztec">🌿 Jungle Aztec</option>
+      <option value="lego">🧱 Ciel Lego</option>
+      <option value="inferno">🌇 Village Inferno</option>
+    </select>
+
+    <div class="forge-sec-lbl">Modèles de départ</div>
+    <div style="display:flex;flex-direction:column;gap:5px;">
+      <button id="forgeTplAim" class="seg-btn" style="text-align:left;padding:5px 8px;">🎯 Arène Aim Symétrique</button>
+      <button id="forgeTplBomb" class="seg-btn" style="text-align:left;padding:5px 8px;">💣 Mini Map Bombsite A/B</button>
+      <button id="forgeTplEmpty" class="seg-btn" style="text-align:left;padding:5px 8px;border-color:#c77;color:#ffc4c4;">🧹 Terrain Vide (Reset)</button>
+    </div>
+
+    <div class="forge-sec-lbl">Status</div>
+    <div id="forgeToast" style="font-size:11px;color:#b8e6b4;min-height:28px;line-height:1.35;">Prêt ! Clic G pour poser, Clic D maintenu pour tourner la caméra.</div>
+  </div>
+
+  <div id="forgeBottomBar" class="forge-bar">
+    <span><strong>Clic G</strong> Poser/Suppr</span>
+    <span><strong>Clic D + Souris</strong> Caméra</span>
+    <span><strong>ZQSD</strong> Voler</span>
+    <span><strong>Espace/Ctrl</strong> Monter/Desc.</span>
+    <span><strong>R / Molette</strong> Tourner</span>
+    <span><strong>Ctrl+Z</strong> Annuler</span>
+  </div>
+</div>
+
+<script src="cs-engine.js?v=1.0"></script>
+<script>CS_CORE_BRIDGE.ready();</script>
+</body>
+</html>

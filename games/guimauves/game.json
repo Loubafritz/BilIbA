@@ -1,0 +1,21 @@
+{
+  "id": "guimauves",
+  "name": "Guimauves en bagarre",
+  "short": "Guimauves",
+  "genre": "Arène",
+  "desc": "Bagarre physique sur 4 arènes en solo ou multi P2P.",
+  "emoji": "🥊",
+  "players": "1–4",
+  "multiplayer": true,
+  "categories": [
+    "p2p",
+    "fun"
+  ],
+  "accent": "#E09B12",
+  "accentSoft": "#FFF5DB",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 50,
+  "author": "Biliba"
+}

@@ -24,14 +24,17 @@ git merge origin/main
 ## 2. Créer un nouveau jeu = un nouveau dossier `games/<id>/` (sans toucher au cœur)
 
 Le hub découvre **tout seul** les dossiers de `games/` présents sur `main`.
-Il ne faut **PAS** modifier `index.html`, `hub/`, `cs-source/`, `version.json`
-ni la version du hub. La PR ne doit toucher **que** `games/<id>/`.
+Il ne faut **PAS** modifier `index.html`, `hub/`, `core/`, `version.json`
+ni la version du hub. La PR ne doit toucher **que** `games/<id>/` (et, si le dépôt
+est privé, ajouter l'id dans `games/index.json`).
 
 ### Étapes
 
 1. `git fetch origin main && git merge origin/main`
 2. `cp -r games/_template games/<id>` — id : minuscules, chiffres, tirets, 2–32 caractères,
-   ne commence pas par `_`, et différent de `cs rb tt bp bl gm pc kr fg hub`.
+   ne commence pas par `_`, différent de `cs rb tt bp bl gm pc kr fg hub` et d'un jeu existant
+   (`cs-source`, `roule-boule`, `turbo-tacot`, `bouee-prout`, `guimauves`, `panique-cuisine`,
+   `kofi-rythmique`, `fall-guys`).
 3. Remplir `games/<id>/game.json` :
    ```json
    { "id": "<id>", "name": "Nom du jeu", "short": "Nom court", "genre": "Arcade",
@@ -54,6 +57,8 @@ ni la version du hub. La PR ne doit toucher **que** `games/<id>/`.
    BILIBA.on('input', (cid, i) => { /* appliquer */ });   BILIBA.sendInput({ x, y });
    BILIBA.sendEvent({ ... }); BILIBA.on('event', (ev, cid) => {}); BILIBA.on('peerLeft', cid => {});
    BILIBA.result(score, { label: 'pts' });   // record affiché sur la carte du hub
+   // aussi : BILIBA.challenge(id, n), BILIBA.submitRecord(tableau, valeur), BILIBA.worldRecords,
+   // BILIBA.storage (préfixé), BILIBA.account (pseudo, rang, skin), BILIBA.onLeave(fn)
    ```
    Le jeu doit aussi marcher en `SOLO` (ouvert seul ou sans salon).
 6. Tester : ouvrir `games/<id>/index.html` directement (mode SOLO), puis le site avec
@@ -62,12 +67,20 @@ ni la version du hub. La PR ne doit toucher **que** `games/<id>/`.
 
 Exemple complet et commenté : `games/_template/index.html`. Guide détaillé : `games/README.md`.
 
-## 3. Modifier le cœur (hub, salon, CS:Source, jeux historiques)
+## 3. Modifier le cœur (`core/`, `hub/`, `index.html`) ou un jeu historique
+
+Architecture (v1) : `core/net.js` = salon multi, `core/accounts.js` = comptes / records /
+défis, `core/api.js` = API `window.BILIBA_CORE` (alias `CS_BRIDGE`), `hub/` = le menu,
+`games/<id>/` = TOUS les jeux (CS:Source = `games/cs-source/`). Aucun code propre à un
+jeu dans `core/` ou `hub/`.
+
 
 - Modifications **ciblées** uniquement (jamais de réécriture complète d'un gros fichier).
 - Change la version avec l'outil (il met à jour tous les fichiers d'un coup) :
-  `node tools/bump-version.js v28.XX "Titre"` puis complète l'entrée du changelog
-  dans `README.md`.
+  `node tools/bump-version.js v1.X "Titre"` puis complète l'entrée du changelog
+  dans `README.md`. (Un jeu `games/<id>/` seul n'a besoin que de son `"version"`.)
+- Code déplacé d'un fichier à un autre : le déclarer dans `tools/restructure.json`.
+- Tester : `node tools/e2e/run.js all` (deux navigateurs, salon réel — voir `tools/e2e/README.md`).
 - Ne supprime aucun jeu, aucun fichier, aucune entrée de changelog.
   Suppression voulue → l'ajouter dans `tools/allowed-deletions.txt` et l'expliquer.
 - Nouveau jeu ajouté au cœur (déconseillé) → l'ajouter dans `tools/protected.json`.
@@ -87,7 +100,7 @@ valides, aucun secret en clair.
 ## 5. Sécurité
 
 - **Ne JAMAIS écrire de mot de passe, clé ou secret en clair** dans le dépôt
-  (`index.html`, `hub/`, `cs-source/`, `games/`, `version.json`, `README.md`, Releases).
+  (`index.html`, `core/`, `hub/`, `games/`, `version.json`, `README.md`, Releases).
 - Garder intact le bloc chiffré `/*__HUB_LOCK_CFG_START__*/ … /*__HUB_LOCK_CFG_END__*/`.
 - Pas d'information privée (pseudos réels, emails, URL internes) dans le changelog.
 

@@ -2,7 +2,7 @@
 /* =========================================================================
    BILIBA — CHANGER LA VERSION PARTOUT EN UNE COMMANDE
      node tools/bump-version.js v28.19 "Titre court de la mise à jour" ["note 1" "note 2" …]
-   Met à jour : cs-engine GAME_VERSION, hub-controller LOCAL_VER (+ commentaire),
+   Met à jour : cs-engine GAME_VERSION (games/cs-source/), hub-controller LOCAL_VER (+ commentaire),
    index.html (toutes les mentions vX.Y et ?v=X.Y), version.json,
    README (titre, « Version actuelle », « Dernière mise à jour ») et ajoute
    une entrée de changelog à compléter.
@@ -28,18 +28,29 @@ const today = new Date();
 const iso = today.toISOString().slice(0, 10);
 const fr = iso.split('-').reverse().join('/');
 
+// cœur : core/version.js
+if (fs.existsSync(path.join(ROOT, 'core/version.js'))) {
+  let cv = rd('core/version.js');
+  cv = cv.replace(/BILIBA_VERSION = '[^']*';/, `BILIBA_VERSION = '${NEW}';`);
+  wr('core/version.js', cv);
+}
 // cs-engine
-let ce = rd('cs-source/cs-engine.js');
+const CE = fs.existsSync(path.join(ROOT, 'games/cs-source/cs-engine.js')) ? 'games/cs-source/cs-engine.js' : 'cs-source/cs-engine.js';
+let ce = rd(CE);
 ce = ce.replace(/const GAME_VERSION = '[^']*';/, `const GAME_VERSION = '${NEW}';`);
-wr('cs-source/cs-engine.js', ce);
+wr(CE, ce);
 // hub-controller
 let hc = rd('hub/hub-controller.js');
 hc = hc.replace(/(LOCAL_VER = [^;]*')v[\d.]+(')/, `$1${NEW}$2`).replace(/(AUTO-UPDATE CHECKER \()v[\d.]+(\))/, `$1${NEW}$2`);
 wr('hub/hub-controller.js', hc);
 // index.html : toutes les mentions de la version courante
-let ix = rd('index.html');
-ix = ix.replace(new RegExp(esc(OLD) + '(?![\\d])', 'g'), NEW).replace(new RegExp('\\?v=' + esc(oldN) + '(?![\\d])', 'g'), '?v=' + newN);
-wr('index.html', ix);
+// (v1) + pages des jeux du cœur (CS:Source, Fall Guys) qui affichent la version et chargent leurs scripts avec ?v=
+for (const f of ['index.html', 'games/cs-source/index.html', 'games/fall-guys/index.html']) {
+  if (!fs.existsSync(path.join(ROOT, f))) continue;
+  let ix = rd(f);
+  ix = ix.replace(new RegExp(esc(OLD) + '(?![\\d])', 'g'), NEW).replace(new RegExp('\\?v=' + esc(oldN) + '(?![\\d])', 'g'), '?v=' + newN);
+  wr(f, ix);
+}
 // version.json
 vj.version = NEW; vj.date = iso; vj.title = TITLE; vj.notes = NOTES.length ? NOTES : [TITLE];
 wr('version.json', JSON.stringify(vj, null, 2) + '\n');

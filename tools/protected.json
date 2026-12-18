@@ -1,12 +1,16 @@
 {
-  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Quand un nouveau jeu HISTORIQUE est ajouté au cœur, ajoute-le ici. Les jeux plugins games/<id>/ n'ont pas besoin d'y figurer.",
+  "_doc": "Liste de ce qui ne doit JAMAIS disparaître (vérifié par tools/biliba-check.js et la CI). Depuis la v1, tous les jeux sont dans games/<id>/ : les jeux du site sont listés ici (requiredFiles) et dans games/index.json.",
   "coreFiles": [
     "index.html",
     "hub/hub-controller.js",
     "hub/game-plugins.js",
     "hub/style.css",
-    "cs-source/cs-engine.js",
-    "README.md"
+    "games/cs-source/cs-engine.js",
+    "README.md",
+    "core/version.js",
+    "core/accounts.js",
+    "core/net.js",
+    "core/api.js"
   ],
   "requiredFiles": [
     "index.html",
@@ -15,7 +19,7 @@
     "hub/hub-controller.js",
     "hub/game-plugins.js",
     "hub/style.css",
-    "cs-source/cs-engine.js",
+    "games/cs-source/cs-engine.js",
     "roule-boule/hub.html",
     "roule-boule/index.html",
     "guimauves/hub.html",
@@ -27,51 +31,94 @@
     "breachline/index.html",
     "games/_sdk/biliba-game.js",
     "games/_template/game.json",
-    "games/_template/index.html"
+    "games/_template/index.html",
+    "core/version.js",
+    "core/accounts.js",
+    "core/net.js",
+    "core/api.js",
+    "games/turbo-tacot/index.html",
+    "games/turbo-tacot/game.json",
+    "games/bouee-prout/index.html",
+    "games/bouee-prout/game.json",
+    "games/roule-boule/index.html",
+    "games/roule-boule/game.json",
+    "games/guimauves/index.html",
+    "games/guimauves/game.json",
+    "games/panique-cuisine/index.html",
+    "games/panique-cuisine/game.json",
+    "games/kofi-rythmique/index.html",
+    "games/kofi-rythmique/game.json",
+    "games/_sdk/biliba-legacy.js",
+    "games/index.json",
+    "games/cs-source/index.html",
+    "games/cs-source/game.json",
+    "games/cs-source/cs-core-bridge.js",
+    "games/cs-source/cs.css",
+    "games/fall-guys/index.html",
+    "games/fall-guys/game.json",
+    "games/fall-guys/fall-guys.js",
+    "games/fall-guys/fg-bridge.js"
   ],
   "requiredMarkers": {
     "index.html": [
       "id=\"gameHub\"",
-      "id=\"fgRoot\"",
-      "id=\"ttRoot\"",
-      "id=\"bpRoot\"",
-      "id=\"rbRoot\"",
-      "id=\"gmRoot\"",
-      "id=\"pcRoot\"",
-      "id=\"krRoot\"",
-      "<script src=\"cs-source/cs-engine.js",
       "<script src=\"hub/hub-controller.js",
-      "<script src=\"hub/game-plugins.js"
+      "<script src=\"hub/game-plugins.js",
+      "<script src=\"core/net.js",
+      "<script src=\"core/accounts.js",
+      "<script src=\"core/api.js"
     ],
     "hub/hub-controller.js": [
       "__HUB_LOCK_CFG_START__",
       "__HUB_LOCK_CFG_END__",
-      "\"id\":\"cs\"",
-      "\"id\":\"rb\"",
-      "\"id\":\"tt\"",
-      "\"id\":\"bp\"",
       "\"id\":\"bl\"",
-      "\"id\":\"gm\"",
-      "\"id\":\"pc\"",
-      "\"id\": \"kr\"",
-      "\"id\":\"fg\"",
-      "const PANIQUE_CUISINE = {",
-      "const KOFI_RYTHMIQUE = {",
-      "const GUIMAUVES = {",
-      "const ROULE_BOULE = {",
-      "const TURBO_TACOT = {",
-      "const BOUEE_PROUT = {",
       "const HUB_UPDATER = ",
       "registerGame",
       "BILIBA_PLUGINS"
     ],
-    "cs-source/cs-engine.js": [
-      "const GAME_VERSION = ",
+    "core/net.js": [
+      "const NET = {",
       "sigSubscribe",
       "NET_TAB_ID",
       "PUB_ROOM_SEEN",
+      "getRelayCloudBase",
+      "hostCreateShortRoom",
+      "joinShortRoom",
+      "publishPublicRoom",
+      "NET.hooks",
+      "window.NET = NET"
+    ],
+    "core/accounts.js": [
+      "const ACCOUNTS = {",
+      "ACCOUNTS_DB_KEY",
+      "__HUB_CLOUD_CFG_START__",
+      "syncLocalGameRecordsToAccount",
+      "sendInviteToOnlineUser",
+      "PROFILE_AUTO_SYNC",
+      "window.ACCOUNTS = ACCOUNTS"
+    ],
+    "core/api.js": [
+      "const BILIBA_CORE = {",
+      "window.CS_BRIDGE = BILIBA_CORE",
       "broadcastPluginState",
-      "BILIBA_PLUGINS"
+      "getPartyState",
+      "getLeaderboardData"
+    ],
+    "games/index.json": [
+      "\"turbo-tacot\"",
+      "\"bouee-prout\"",
+      "\"roule-boule\"",
+      "\"guimauves\"",
+      "\"panique-cuisine\"",
+      "\"kofi-rythmique\"",
+      "\"cs-source\"",
+      "\"fall-guys\""
+    ],
+    "games/cs-source/cs-engine.js": [
+      "const GAME_VERSION = "
+    ],
+    "games/fall-guys/game.json": [
+      "\"adminOnly\": true"
     ]
   }
 }

@@ -1,0 +1,21 @@
+{
+  "id": "roule-boule",
+  "name": "Roulé-Boulé 3D",
+  "short": "Roulé-Boulé",
+  "genre": "Course d’obstacles",
+  "desc": "Course d’obstacles sur 15 cartes avec skin Kofi 3D.",
+  "emoji": "🎳",
+  "players": "1–8",
+  "multiplayer": true,
+  "categories": [
+    "p2p",
+    "fun"
+  ],
+  "accent": "#2B8AE2",
+  "accentSoft": "#E3F2FF",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 10,
+  "author": "Biliba"
+}

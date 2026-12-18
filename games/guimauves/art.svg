@@ -1,0 +1,17 @@
+<svg viewBox="0 0 280 160" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="280" height="160" fill="#FFF3D6"/>
+        <ellipse cx="140" cy="126" rx="108" ry="20" fill="#F4C95D" stroke="#181A1F" stroke-width="2.5"/>
+        <g class="svg-gm-left"><g transform="rotate(-10 91 85)">
+          <rect x="64" y="54" width="54" height="62" rx="22" fill="#FF92A5" stroke="#181A1F" stroke-width="2.5"/>
+          <circle cx="83" cy="78" r="3.2" fill="#181A1F"/>
+          <circle cx="99" cy="78" r="3.2" fill="#181A1F"/>
+          <path d="M84 90 Q91 96 98 90" stroke="#181A1F" stroke-width="2.5" stroke-linecap="round"/>
+        </g></g>
+        <g class="svg-gm-right"><g transform="rotate(10 187 83)">
+          <rect x="160" y="52" width="54" height="62" rx="22" fill="#FFFFFF" stroke="#181A1F" stroke-width="2.5"/>
+          <circle cx="179" cy="76" r="3.2" fill="#181A1F"/>
+          <circle cx="195" cy="76" r="3.2" fill="#181A1F"/>
+          <path d="M180 88 Q187 94 194 88" stroke="#181A1F" stroke-width="2.5" stroke-linecap="round"/>
+        </g></g>
+        <path class="svg-gm-bolt" d="M134 36 L146 52 L134 52 L144 68" stroke="#E09B12" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>

@@ -1,0 +1,15 @@
+<svg viewBox="0 0 280 160" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="280" height="160" fill="#FFE8E2"/>
+        <path d="M0 112 L280 76 L280 160 L0 160 Z" fill="#2A2F3A" stroke="#181A1F" stroke-width="2.5"/>
+        <line class="svg-tt-road" x1="-20" y1="141" x2="300" y2="99" stroke="#FFD166" stroke-width="4.5" stroke-dasharray="18 14" stroke-linecap="round"></line>
+        <g class="svg-tt-lines"><line x1="24" y1="54" x2="82" y2="54" stroke="#E64833" stroke-width="3.5" stroke-linecap="round"/>
+        <line x1="40" y1="68" x2="78" y2="68" stroke="#E64833" stroke-width="3.5" stroke-linecap="round"/></g>
+        <g class="svg-tt-car"><g transform="translate(94, 48) rotate(-7)">
+          <rect x="0" y="24" width="118" height="32" rx="10" fill="#E64833" stroke="#181A1F" stroke-width="2.5"/>
+          <path d="M26 24 L42 6 L84 6 L96 24 Z" fill="#FFFFFF" stroke="#181A1F" stroke-width="2.5"/>
+          <circle cx="28" cy="56" r="14" fill="#181A1F"/>
+          <circle cx="28" cy="56" r="6" fill="#FFD166"/>
+          <circle cx="92" cy="56" r="14" fill="#181A1F"/>
+          <circle cx="92" cy="56" r="6" fill="#FFD166"/>
+        </g></g>
+      </svg>

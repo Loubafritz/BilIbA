@@ -1,0 +1,21 @@
+{
+  "id": "panique-cuisine",
+  "name": "Panique en Cuisine",
+  "short": "Panique en Cuisine",
+  "genre": "Coop cuisine",
+  "desc": "Cuisine en coop ou en Versus 2v2 dans 8 cuisines folles, commis IA, garde-robe et skin Kofi.",
+  "emoji": "🍳",
+  "players": "1–4",
+  "multiplayer": true,
+  "categories": [
+    "p2p",
+    "fun"
+  ],
+  "accent": "#FF5A36",
+  "accentSoft": "#FFE9DF",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "order": 60,
+  "author": "Biliba"
+}
