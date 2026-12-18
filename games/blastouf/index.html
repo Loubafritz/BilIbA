@@ -1837,7 +1837,7 @@ function updTags(){const me=G.me;
 }
 // ---------- démarrage ----------
 // (v4) Branché au salon AVANT tout le reste : si le menu plante (vieux réglages…), le jeu reste en ligne.
-try{bfBridge()}catch(e){console.warn('BF bridge',e)}
+(function linkHub(n){if(window.BILIBA){try{bfBridge()}catch(e){console.warn('BF bridge',e)}return}if(window.parent!==window&&n<40)setTimeout(()=>linkHub(n+1),400)})(0); // SDK rechargé par le hub s'il manquait
 try{buildMenu()}catch(e){console.warn('BF menu, réglages remis à zéro',e);Object.assign(sel,JSON.parse(JSON.stringify(DEF_SEL)));try{lsSet('blastouf-sel','')}catch(_){}buildMenu()}
 requestAnimationFrame(frame);
 if(TEST){window.__T={sel,startMatch,beginMatch,NET,MAPS,SKINS,makeWorld,pathTo,get G(){return G}};

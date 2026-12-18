@@ -13,6 +13,7 @@
     "core/api.js"
   ],
   "requiredFiles": [
+    ".nojekyll",
     "index.html",
     "version.json",
     "README.md",

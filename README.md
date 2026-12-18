@@ -1,8 +1,8 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.5`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.6`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.5` (*Jeux masqués par les admins, Blastouf en ligne réparé*).
+- **Version actuelle** : `v1.6` (*Œil admin visible à côté de l'étoile*).
 - **Site** : `https://loubafritz.github.io/biliba-game/`
 - **Dépôt GitHub** : `Loubafritz/biliba-game`
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
@@ -211,6 +211,13 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.6 (18/12/2026)
+- **Œil admin visible à côté de l'étoile**
+- **🔧 Multijoueur réparé sur le site en ligne** : GitHub Pages passe le site dans Jekyll, qui **ignore les dossiers commençant par `_`**. `games/_sdk/biliba-game.js` répondait donc 404 en ligne : aucun jeu n'avait le SDK (pas de salon, pas de bouton « Retour Biliba », chaque joueur seul dans sa partie). Ajout d'un fichier vide `.nojekyll` à la racine (protégé dans `tools/protected.json`). En local et dans le banc de test, tout marchait, car Jekyll n'y passe pas.
+- **Diagnostic des jeux** (`hub/game-plugins.js`) : au chargement d'un jeu, le hub vérifie que le SDK est là et que le jeu répond au salon. Sinon, il recharge le SDK dans le jeu et l'écrit dans Admin › Journal (avec les erreurs du jeu), avec un message à l'écran.
+- **Blastouf v5** : se branche au salon même si le SDK arrive en retard.
+- Correctif v1.5 : l'étoile des favoris réutilisait l'élément de l'œil 👁 (même classe `hx-star`), si bien que l'œil n'apparaissait jamais. Elle cherche maintenant `.hx-star:not(.hx-eye)`.
 
 ### v1.5 (18/12/2026)
 - **Jeux masqués par les admins, Blastouf en ligne réparé**

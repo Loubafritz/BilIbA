@@ -206,11 +206,40 @@
     iframe.setAttribute('allowfullscreen', '');
     iframe.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;display:block;';
     iframe.src = `games/${encodeURIComponent(id)}/${m.entry}?v=${encodeURIComponent(m.version || '1')}`;
-    iframe.onload = () => { try { iframe.contentWindow.focus(); } catch (_) {} pushPartyState(); };
+    iframe.onload = () => {
+      try { iframe.contentWindow.focus(); } catch (_) {} pushPartyState();
+      checkSdk(iframe, id, seq);
+    };
     root.innerHTML = '';
     root.appendChild(iframe);
     root.style.display = 'block';
     active = { id, frame: iframe, root, ready: false, queue: [] };
+  }
+
+  // (v1.6) Diagnostic : le jeu chargé doit avoir le SDK (window.BILIBA) et répondre BG_READY.
+  // Sinon on l'écrit dans le journal admin et on recharge le SDK dans le jeu (même origine).
+  const LOG = (k, m) => { try { if (window.BILIBA_LOG) window.BILIBA_LOG.add(k, m); } catch (_) {} };
+  function checkSdk(iframe, id, seq) {
+    let cw = null; try { cw = iframe.contentWindow; } catch (_) {}
+    if (!cw) return;
+    try { cw.addEventListener('error', e => LOG('erreur', '[' + id + '] ' + (e.message || 'erreur') + (e.filename ? ' (' + String(e.filename).split('/').pop() + ':' + e.lineno + ')' : ''))); } catch (_) {}
+    let info = '';
+    try {
+      const doc = cw.document;
+      const tag = doc.querySelector('script[src*="_sdk/biliba-game.js"]');
+      info = `SDK ${cw.BILIBA ? 'chargé' : 'ABSENT'} · balise ${tag ? 'présente' : 'absente'} · dans le hub ${cw.parent !== cw ? 'oui' : 'non'} · ${String(cw.location.pathname).split('/').slice(-2).join('/')}`;
+      if (!cw.BILIBA && doc.body) {
+        LOG('alerte', '[' + id + '] SDK absent dans le jeu, rechargement : ' + info);
+        const sc = doc.createElement('script'); sc.src = '../_sdk/biliba-game.js?retry=' + Date.now();
+        sc.onerror = () => LOG('erreur', '[' + id + '] SDK impossible à charger (' + sc.src + ')');
+        doc.body.appendChild(sc);
+      }
+    } catch (e) { info = 'inaccessible : ' + e.message; }
+    setTimeout(() => {
+      if (seq !== enterSeq || !active || active.frame !== iframe) return;
+      if (!active.ready) { LOG('alerte', '[' + id + '] le jeu ne répond pas au salon (pas de BG_READY) · ' + info); toast('⚠️ ' + id + ' ne répond pas au salon : détails dans Admin › Journal.', 'err'); }
+      else LOG('jeu', '[' + id + '] branché au salon (' + (partyPayload().role || 'SOLO') + ') · ' + info);
+    }, 4000);
   }
 
   function launch(id, fromHostSignal) {
