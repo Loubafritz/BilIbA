@@ -1,0 +1,180 @@
+<script src="three.min.js"></script>
+<script src="../_sdk/biliba-game.js"></script>
+<script>
+'use strict';
+// =====================================================================
+//  BLASTOUF — FPS cartoon original. Un seul fichier, Three.js r128.
+//  Jeu Biliba (games/blastouf/) : multijoueur via le SDK ../_sdk/biliba-game.js.
+//  Le réseau interne garde ses messages BF_… ; NET.toParent / bfBridge les traduisent en appels BILIBA.
+// =====================================================================
+const $=id=>document.getElementById(id);
+const cl=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), rint=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[Math.floor(Math.random()*a.length)];
+const wrapA=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TEST=/[?&]test/.test(location.search);
+
+// ---------- Stockage : window.__BF_LS__ dans BilIbA, sinon localStorage ----------
+const LS=(()=>{const W=window.__BF_LS__;if(W&&W.getItem)return W;try{const t='__bf';localStorage.setItem(t,'1');localStorage.removeItem(t);return localStorage}catch(e){const m={};return{getItem:k=>k in m?m[k]:null,setItem:(k,v)=>{m[k]=String(v)},removeItem:k=>{delete m[k]}}}})();
+const lsGet=k=>{try{return LS.getItem(k)}catch(e){return null}}, lsSet=(k,v)=>{try{LS.setItem(k,v)}catch(e){}};
+
+// ---------- Armes ----------
+// type : hit (balles instantanées), proj (projectile qui éclate), melee
+const WEAP={
+  gresil:  {name:'Grêlon',        kind:'Mitraillette à bonbons', type:'hit', dmg:11, head:1.6, rate:.085,auto:1,mag:30,res:150,rel:1.6,spr:.03, rng:70, col:'#ff7ac8',rec:.012,snd:'smg',  icon:'🍬',zoom:1.25},
+  tromblon:{name:'Tromblon',      kind:'Fusil à confettis',      type:'hit', dmg:10, head:1.4, rate:.85, auto:0,mag:6, res:30, rel:2.0,spr:.085,rng:28, col:'#ffd23f',rec:.06, snd:'shot', icon:'🎉',pel:9,zoom:1.15},
+  longpif: {name:'Long Pif',      kind:'Fusil de précision',     type:'hit', dmg:80, head:2.1, rate:1.15,auto:0,mag:5, res:20, rel:2.3,spr:.07, rng:200,col:'#5cc6ff',rec:.09, snd:'snipe',icon:'🔭',scope:1,zoom:3.2},
+  tomatator:{name:'Tomatator',    kind:'Lance-tomates',          type:'proj',dmg:95, head:1,   rate:1.0, auto:0,mag:4, res:12, rel:2.2,spr:.0,  spd:32, col:'#ff4d3d',rec:.07, snd:'tomato',icon:'🍅',splash:3.6,grav:6,zoom:1.15},
+  bulleur: {name:'Bulleur',       kind:'Pistolet à bulles',      type:'hit', dmg:20, head:1.8, rate:.26, auto:0,mag:12,res:Infinity,rel:1.1,spr:.012,rng:80, col:'#9be564',rec:.03, snd:'pop',  icon:'🫧',zoom:1.3},
+  maillet: {name:'Maillet Pouet', kind:'Marteau qui couine',     type:'melee',dmg:55,head:1,   rate:.55, auto:1,mag:0, res:0,  rel:0,  spr:0,   rng:2.5,col:'#ff5fa2',rec:.0,  snd:'squeak',icon:'🔨',zoom:1},
+  fumi:    {name:'Fumigène',      kind:'Nuage de barbe à papa',  type:'proj',dmg:0,  head:1,   rate:.8,  auto:0,mag:0, res:0,  rel:0,  spr:0,   spd:16, col:'#ff9ed2',rec:0,   snd:'throw',icon:'☁️',splash:0,grav:18,bounce:1,fuse:1.3},
+  flash:   {name:'Flash Paillettes',kind:'Grenade aveuglante',   type:'proj',dmg:0,  head:1,   rate:.8,  auto:0,mag:0, res:0,  rel:0,  spr:0,   spd:17, col:'#fff27a',rec:0,   snd:'throw',icon:'✨',splash:0,grav:18,bounce:1,fuse:1.15},
+  bombe:   {name:'Bombe à eau',   kind:'Grenade',                type:'proj',dmg:85, head:1,   rate:.8,  auto:0,mag:0, res:0,  rel:0,  spr:0,   spd:17, col:'#4aa8ff',rec:0,   snd:'throw',icon:'💧',splash:4.2,grav:18,bounce:1,fuse:1.6},
+};
+const PRIMS=['gresil','tromblon','longpif','tomatator'];
+// recul façon CS : montée par tir (ru) et balancement gauche/droite (rs)
+const RECOIL={gresil:{ru:.011,rs:.007,max:.17},tromblon:{ru:.05,rs:.01,max:.12},longpif:{ru:.07,rs:.01,max:.12},tomatator:{ru:.04,rs:.01,max:.1},bulleur:{ru:.022,rs:.006,max:.1},maillet:{ru:0,rs:0,max:0}};
+// boutique (mode Bombe / Élimination avec économie)
+const SHOP=[{id:'gresil',c:1500},{id:'tromblon',c:1200},{id:'tomatator',c:2700},{id:'longpif',c:4200},
+ {id:'armor',c:650,name:'Gilet en mousse',icon:'🛡️',kind:'Encaisse 45 % des dégâts'},{id:'kit',c:400,name:'Pince à désamorcer',icon:'✂️',kind:'Désamorce 2 fois plus vite',def:1},
+ {id:'bombe',c:300,max:1},{id:'fumi',c:300,max:1},{id:'flash',c:200,max:2}];
+const isRounds=m=>m==='elim'||m==='bomb';
+const GUNGAME=['tomatator','gresil','tromblon','longpif','bulleur','maillet'];
+
+// ---------- Skins ----------
+// look : forme spéciale ajoutée au bonhomme de base
+const SKINS=[
+ {id:'kofi',    name:'Kofi',               skin:'#3b2416',top:'#22a447',bot:'#1b8a3b',shoe:'#167a33',look:'kofi',   desc:'Locks noires, tout en vert, sac à dos rouge. Le boss.'},
+ {id:'pepette', name:'Pépette',            skin:'#ffd2b0',top:'#ffd23f',bot:'#ff5fa2',shoe:'#2b1d4f',look:'pepette',desc:'Couettes roses et énergie infinie.'},
+ {id:'capitaine',name:'Capitaine Moustache',skin:'#f2b48c',top:'#2f4a9e',bot:'#1e2f66',shoe:'#111',   look:'capitaine',desc:'Une moustache qui a vu des tempêtes.'},
+ {id:'nounours',name:'Gros Nounours',      skin:'#a8673a',top:'#a8673a',bot:'#8a5229',shoe:'#5a3418',look:'nounours',desc:'Costume d’ours tout doux, tir pas doux.'},
+ {id:'citron',  name:'Ninja Citron',       skin:'#ffe14d',top:'#ffe14d',bot:'#2b1d4f',shoe:'#2b1d4f',look:'citron',  desc:'Acide, rapide et silencieux.'},
+ {id:'astro',   name:'Astro Pipo',         skin:'#ffd2b0',top:'#f4f4ff',bot:'#c9c9e0',shoe:'#ff8a3d',look:'astro',   desc:'A perdu sa fusée, garde son casque.'},
+ {id:'mamie',   name:'Mamie Turbo',        skin:'#f6c9a8',top:'#9b59d0',bot:'#5b3a8a',shoe:'#7a4a2a',look:'mamie',   desc:'Lunettes, chignon et réflexes de chat.'},
+ {id:'biscuit', name:'Biscuit-3000',       skin:'#b9c3cf',top:'#8fa1b3',bot:'#6b7c8f',shoe:'#3c4656',look:'robot',   desc:'Robot pâtissier reconverti.'},
+ {id:'patate',  name:'Pirate Patate',      skin:'#e7b98a',top:'#e8e0d0',bot:'#5a3a1a',shoe:'#2b1d1d',look:'pirate',  desc:'Bandana rouge et cache-œil.'},
+ {id:'glacon',  name:'Glaçon le Yéti',     skin:'#e8f6ff',top:'#e8f6ff',bot:'#cfe9fb',shoe:'#8fc6ea',look:'yeti',    desc:'Poilu, glacé, jamais enrhumé.'},
+ {id:'minou',   name:'Minou Pixel',        skin:'#ffb067',top:'#ff8a3d',bot:'#2b1d4f',shoe:'#fff',   look:'chat',    desc:'Oreilles de chat et neuf vies (pas en jeu).'},
+ {id:'dino',    name:'Dino Fred',          skin:'#ffd2b0',top:'#8f6bff',bot:'#6a48d6',shoe:'#ffd23f',look:'dino',    desc:'Capuche de dino à pics.'},
+];
+
+// ---------- Cartes ----------
+// Grille ASCII (1 case = 2 m). On écrit la moitié haute ; la moitié basse est la symétrie centrale.
+// . sol  # mur haut  w muret  b caisse  1-5 hauteur (0,8 m x n, marchable)  J tremplin
+// A/B apparitions équipe rouge/bleue  F/G drapeaux  K colline  H soin  W arme  P déco (arbre, sucre d'orge…)
+const MAPS=[
+ {id:'bonbon',name:'Ville Bonbon',desc:'Rues pastel, toits accessibles.',sky:['#7fd3ff','#ffe3f3'],ground:'#ffe6a8',g2:'#ffd27a',wall:['#ff9ec7','#9fd8ff','#c3a6ff','#ffd166'],crate:'#ff7aa8',plat:'#b4f08a',prop:'cane',fog:'#ffe3f3',light:'#fff2e0',
+  rows:[
+  "AA....b.....P.....b.....",
+  "AAF....b...12333........",
+  "AA.........3333...ww..H.",
+  "...ww......3333...ww....",
+  "...ww..b..........b.....",
+  "...ww.......P.....bb....",
+  "......J......##.....b...",
+  ".b........wwww#.........",
+  "W.........w.........ww..",
+  "...bb.....w.........ww..",
+  "......2.......bb........",
+  "...b..3.....K.bb..J.....",
+ ]},
+ {id:'oasis',name:'Oasis Cactus',desc:'Désert ouvert, idéal au fusil.',sky:['#ffb36b','#fff1c9'],ground:'#f3d28b',g2:'#e8bf6a',wall:['#e48a4e','#d9774a','#f0a868'],crate:'#c98b4a',plat:'#f6b36b',prop:'cactus',fog:'#fff1c9',light:'#fff0d0',
+  rows:[
+  "AAA.......P........w....",
+  "AFA...b........b...w..H.",
+  "AAA..............P......",
+  "........123......w......",
+  "..P.......3..b...w..b...",
+  "......b...3.........b...",
+  "..........#####.........",
+  "...w..............J.....",
+  "...w....b....P.....bb...",
+  "W..w.........b..........",
+  ".........ww.........P...",
+  "..b......ww.K...b.......",
+ ]},
+ {id:'temple',name:'Temple Jungle',desc:'Ruines, escaliers et tours.',sky:['#5fd4a8','#e8ffd8'],ground:'#8fcf5f',g2:'#7cbf4d',wall:['#b8b29a','#a39d84','#c9c3a8'],crate:'#8a6a3a',plat:'#c9c3a8',prop:'palm',fog:'#d8f5c8',light:'#f4ffe0',
+  rows:[
+  "AA..P.......#.......P...",
+  "AAF.....b...#....123....",
+  "AA.......P..#......3..H.",
+  ".....##.........b..3....",
+  ".....#2........P........",
+  "..b..#3.....##.....b....",
+  ".....#3.....##.....b....",
+  "..........J.......####..",
+  "W....bb..............#..",
+  ".........12333.......#..",
+  "...P.......333....P.....",
+  "........b..33.K.........",
+ ]},
+ {id:'banquise',name:'Station Banquise',desc:'Igloos, glace et cristaux.',sky:['#8ec9ff','#f4fbff'],ground:'#eef8ff',g2:'#d6ecfb',wall:['#a9d8f5','#c6e7fb','#ffffff'],crate:'#5cc6ff',plat:'#bfe3fa',prop:'crystal',fog:'#eaf6ff',light:'#f0f8ff',
+  rows:[
+  "AA.....ww........P......",
+  "AAF....ww...b.......b.H.",
+  "AA..........b...........",
+  "....P....J........www...",
+  "..b...............w.....",
+  "..b....123333.....w..P..",
+  ".......  3333...........",
+  "...ww....3333....b......",
+  "...ww...........bb......",
+  "W........P..............",
+  ".....b.........ww...J...",
+  ".....b..ww..K..ww.......",
+ ]},
+ {id:'neon',name:'Néon Arcade',desc:'Arène de nuit, toute en néons.',sky:['#1a0f3d','#5b2a8a'],ground:'#2d2366',g2:'#3a2d80',wall:['#ff5fa2','#5cc6ff','#9be564','#ffd23f'],crate:'#ff8a3d',plat:'#7a5cff',prop:'lamp',fog:'#3a2470',light:'#d8c8ff',night:1,
+  rows:[
+  "AA......#.......#.......",
+  "AAF.....#...b...#.....H.",
+  "AA..........b...........",
+  "....bb.....J.......bb...",
+  "........1233........b...",
+  "..##.......3............",
+  "..#........3...#####....",
+  "..#..b..........#.......",
+  "W....b..........#...b...",
+  "..........P.........b...",
+  ".....##.............J...",
+  ".....##.....K...bb......",
+ ]},
+ {id:'ring',name:'Ring Pouet',desc:'Petite arène pour les duels.',small:1,sky:['#ff9ec7','#fff3c4'],ground:'#fff3c4',g2:'#ffe08a',wall:['#ff5fa2','#5cc6ff'],crate:'#9be564',plat:'#ffd23f',prop:'cane',fog:'#fff3c4',light:'#fff',
+  rows:[
+  "A......b.....",
+  "AF..b......H.",
+  "A.......b....",
+  ".....123.....",
+  "..b....3..J..",
+  "W......3.....",
+  ".....b......K",
+ ]},
+];
+
+// ---------- Modes ----------
+const MODES=[
+ {id:'tdm', name:'Match à mort',    icon:'💥',teams:1,desc:'Deux équipes, le plus de K.O. gagne.',goal:'K.O.'},
+ {id:'ffa', name:'Chacun pour soi', icon:'🎯',teams:0,desc:'Tous contre tous.',goal:'K.O.'},
+ {id:'ctf', name:'Capture du drapeau',icon:'🚩',teams:1,desc:'Vole le drapeau adverse, ramène-le chez toi.',goal:'captures'},
+ {id:'koth',name:'Roi de la colline',icon:'👑',teams:1,desc:'Tiens la zone pour marquer des points.',goal:'points'},
+ {id:'bomb',name:'Bombe',          icon:'💣',teams:1,desc:'Façon CS : pose la bombe sur un site ou désamorce-la. Achats entre les manches.',goal:'manches'},
+ {id:'elim',name:'Élimination',     icon:'☠️',teams:1,desc:'Une seule vie par manche. Gagne les manches.',goal:'manches'},
+ {id:'gun', name:'Escalade d’armes',icon:'🪜',teams:0,desc:'Chaque K.O. change ton arme. Finis au maillet !',goal:'niveaux'},
+ {id:'train',name:'Stand de tir',   icon:'🎪',teams:0,desc:'Entraînement sur cibles, sans adversaire.',goal:'cibles',solo:1},
+];
+const FORMATS=[{id:'1v1',n:1},{id:'2v2',n:2},{id:'3v3',n:3},{id:'5v5',n:5}];
+const MUTS=[
+ {id:'none',name:'Aucun'},{id:'oneshot',name:'Un coup, un K.O.'},{id:'tomates',name:'Tomates seulement'},
+ {id:'bigheads',name:'Têtes géantes'},{id:'pistol',name:'Bulleur seulement'},{id:'melee',name:'Maillets seulement'},{id:'vamp',name:'Vampire (soin par K.O.)'},
+];
+const BOTNAMES=['Pistache','Zigoto','Biscotte','Turbo','Gribouille','Noisette','Bidule','Pompon','Ratatouille','Cornichon','Chouquette','Moustique','Tartine','Patapouf','Brindille','Saucisse','Clafoutis','Gaufrette'];
+const TEAMN=['Rouges','Bleus'], TEAMC=['#ff5a5a','#4aa8ff'];
+
+// ---------- Sélection sauvegardée ----------
+const DEF_SEL={mode:'tdm',fmt:'2v2',map:'bonbon',skin:'kofi',prim:'gresil',
+  cust:{bots:true,diff:1,score:0,time:5,hp:100,grav:1,speed:1,ff:false,resp:3,mut:'none',dj:false,pick:true,rounds:3,eco:true},
+  set:{sens:1,fov:80,vol:.7,mus:.5,inv:false,tp:false,bob:true,name:'',fs:true}};
+const sel=JSON.parse(JSON.stringify(DEF_SEL));
+try{const s=JSON.parse(lsGet('blastouf-sel')||'null');if(s){for(const k of ['mode','fmt','map','skin','prim'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}
+const STATS={games:0,wins:0,kills:0,deaths:0,heads:0,xp:0,best:0};
+try{Object.assign(STATS,JSON.parse(lsGet('blastouf-stats')||'{}'))}catch(e){}
+const saveStats=()=>lsSet('blastouf-stats',JSON.stringify(STATS));
+const level=()=>1+Math.floor(Math.sqrt(STATS.xp/120));

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cc6ff"/><stop offset="1" stop-color="#bfe9ff"/></linearGradient></defs>
+  <rect width="280" height="160" fill="url(#sky)"/>
+  <rect y="118" width="280" height="42" fill="#9be564"/>
+  <rect x="18" y="80" width="46" height="40" rx="6" fill="#ffd23f" stroke="#2b1d4f" stroke-width="4"/>
+  <rect x="214" y="66" width="48" height="54" rx="6" fill="#ff5fa2" stroke="#2b1d4f" stroke-width="4"/>
+  <circle cx="198" cy="52" r="13" fill="#ff4d3d" stroke="#2b1d4f" stroke-width="4"/>
+  <path d="M193 40 l5 -7 l5 7 z" fill="#3c8a2f" stroke="#2b1d4f" stroke-width="2"/>
+  <circle cx="232" cy="38" r="9" fill="#4aa8ff" stroke="#2b1d4f" stroke-width="3"/>
+  <path d="M96 138 L150 104 L176 104 L182 116 L160 126 L118 152 Z" fill="#ff7ac8" stroke="#2b1d4f" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="150" y="96" width="44" height="14" rx="5" fill="#ffd23f" stroke="#2b1d4f" stroke-width="4"/>
+  <circle cx="186" cy="74" r="6" fill="#fff" stroke="#2b1d4f" stroke-width="3"/>
+  <text x="140" y="34" text-anchor="middle" font-family="Lilita One, Arial Black, sans-serif" font-size="32" fill="#fff" stroke="#2b1d4f" stroke-width="6" paint-order="stroke">BLASTOUF</text>
+</svg>
