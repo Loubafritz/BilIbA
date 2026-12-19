@@ -14,7 +14,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const FB = 'https://biliba-default-rtdb.europe-west1.firebasedatabase.app';
 
 function startFakeStore() {
-  return { writes: [], publicRooms: {}, realWrites: [] };
+  return { writes: [], publicRooms: {}, realWrites: [], saves: {} };
 }
 
 async function setupContext(ctx, opt) {
@@ -75,8 +75,11 @@ async function setupContext(ctx, opt) {
     const real = /^\/arcade_hub_v26\/(sig|relay)\//.test(p);
     if (m === 'GET') {
       if (/^\/arcade_hub_v26\/publicRooms(\.json|\/)/.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(store.publicRooms) });
+      // (v1.7) sauvegardes de jeux : simulées en mémoire (jamais lues ni écrites dans la vraie base)
+      if (/^\/biliba_saves_v1\//.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(store.saves[p] === undefined ? null : store.saves[p]) });
       return route.continue();
     }
+    if (/^\/biliba_saves_v1\//.test(p)) { if (m === 'DELETE') delete store.saves[p]; else { try { store.saves[p] = JSON.parse(req.postData() || 'null'); } catch (_) {} } }
     if (real) { store.realWrites.push(m + ' ' + p); return route.continue(); }
     store.writes.push(m + ' ' + p);
     const pr = /^\/arcade_hub_v26\/publicRooms\/([^/]+)\.json$/.exec(p);

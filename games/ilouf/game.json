@@ -7,6 +7,7 @@
   "emoji": "🏝️",
   "players": "1–8",
   "multiplayer": true,
+  "spectate": false,
   "categories": ["p2p", "fun"],
   "accent": "#1FA6C9",
   "accentSoft": "#E1F5FA",

@@ -3,7 +3,7 @@
 // =====================================================================
 const scr=$('screen'),menu=$('menu'),hud=$('hud'),panel=$('panel'),pcard=$('pcard');
 const isTouch=matchMedia('(pointer:coarse)').matches&&navigator.maxTouchPoints>0||/[?&]touch/.test(location.search);
-const SET=Object.assign({vol:.7,mus:.45,sens:1,fs:true,shadows:true,cam:1,name:''},store.getJSON('set',{}));
+const SET=Object.assign({vol:.7,mus:.45,sens:1,fs:false,shadows:true,cam:1,name:''},store.getJSON('set',{}));
 const saveSet=()=>store.setJSON('set',SET);
 let menuTab='jouer',loading=true,mode={sell:1,buy:1,craft:1};
 const TUTO=[
