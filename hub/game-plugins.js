@@ -47,7 +47,7 @@
     const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
     const seg = location.pathname.split('/').filter(Boolean)[0];
     if (m && seg) return { owner: m[1], repo: seg };
-    return { owner: 'Loubafritz', repo: 'biliba-game' };
+    return { owner: 'Loubafritz', repo: 'biliba' };
   };
   const readJSON = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (_) { return def; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };

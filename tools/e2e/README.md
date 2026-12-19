@@ -6,7 +6,7 @@ node tools/e2e/run.js multi    # 2 navigateurs : salon privé/public, chaque jeu
 node tools/e2e/run.js all --games=plugin:kofi-rythmique,plugin:cs-source
 ```
 
-- Le dépôt local est servi à l'adresse officielle `https://loubafritz.github.io/biliba-game/`
+- Le dépôt local est servi à l'adresse officielle `https://loubafritz.github.io/biliba/`
   (le verrou de domaine du site reste actif).
 - Base Firebase **réelle**, mais seules les écritures sous `arcade_hub_v26/sig/` et
   `arcade_hub_v26/relay/` partent vraiment. Comptes, présence, salons publics, records et

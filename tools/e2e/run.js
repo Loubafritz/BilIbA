@@ -1,4 +1,4 @@
-/* Usage : node tools/e2e/run.js [solo|multi|all] [--games=id1,id2] [--repo=biliba-game]
+/* Usage : node tools/e2e/run.js [solo|multi|all] [--games=id1,id2] [--repo=biliba]
    Voir harness.js. Sort en code 1 si une vérification échoue. */
 'use strict';
 const path = require('path');
@@ -13,7 +13,7 @@ const ok = (name, pass, info = '') => { results.push({ name, pass, info }); cons
 
 async function openHub(browser, store, label) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const base = await H.setupContext(ctx, { root: ROOT, repo: opt.repo || 'biliba-game', store });
+  const base = await H.setupContext(ctx, { root: ROOT, repo: opt.repo || 'biliba', store });
   const page = await ctx.newPage();
   const errors = H.watch(page, label);
   await page.goto(base + (opt.nodev ? '' : '?bgdev=_template'), { waitUntil: 'load' });

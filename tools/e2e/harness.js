@@ -18,7 +18,7 @@ function startFakeStore() {
 }
 
 async function setupContext(ctx, opt) {
-  const root = opt.root, repo = opt.repo || 'biliba-game';
+  const root = opt.root, repo = opt.repo || 'biliba';
   const store = opt.store;
   const base = `https://loubafritz.github.io/${repo}/`;
   await ctx.route(`https://loubafritz.github.io/${repo}/**`, async route => {
