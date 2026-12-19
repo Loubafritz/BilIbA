@@ -11,7 +11,7 @@
   "categories": ["p2p", "fun"],
   "accent": "#1FA6C9",
   "accentSoft": "#E1F5FA",
-  "version": "1",
+  "version": "2",
   "entry": "index.html",
   "art": "art.svg",
   "author": "Mattheo",

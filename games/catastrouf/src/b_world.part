@@ -2,7 +2,7 @@
 //  MONDE : cases et colonnes (hauteurs), collisions, rayons, navigation des bots
 // =====================================================================
 let W=null;
-const CELL=2,SEA_FLOOR=-1.6,SEA_LV=-.25,STEP=.55;
+const CELL=2,SEA_FLOOR=-1.6,SEA_LV=-.25,POND_LV=-.15,STEP=.55;
 function cellTop0(def,g,x,z){const c=g[z][x];
   if(c==='-')return null;if(c==='o')return -1.2;
   if(c>='1'&&c<='9')return (c.charCodeAt(0)-48)*.5;

@@ -10,7 +10,7 @@
   "categories": ["p2p", "fun"],
   "accent": "#FF8A3D",
   "accentSoft": "#FFEEDF",
-  "version": "1",
+  "version": "2",
   "entry": "index.html",
   "art": "art.svg",
   "order": 17,

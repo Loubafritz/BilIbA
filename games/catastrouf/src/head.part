@@ -40,6 +40,7 @@ button{font-family:inherit;color:var(--ink)}
 .tile i.sw{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);vertical-align:-2px;margin-right:2px}
 .seg{display:inline-flex;border:3px solid var(--ink);border-radius:14px;overflow:hidden;margin:4px 0 6px;box-shadow:0 4px 0 var(--ink);flex-wrap:wrap}
 .seg button{font:900 14px Nunito,sans-serif;border:0;background:#fff;padding:8px 13px;cursor:pointer;min-height:40px}
+.lvlp{margin:2px 0 8px;font-weight:800;opacity:.8}
 .seg button+button{border-left:3px solid var(--ink)}
 .seg button[aria-pressed=true]{background:var(--pink);color:#fff}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;text-align:left;padding:4px 0;border-bottom:2px dashed #e4dff5}
