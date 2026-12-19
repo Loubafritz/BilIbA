@@ -217,6 +217,11 @@ Détails : [`games/README.md`](games/README.md).
 - Le dépôt `biliba-game` devient `biliba` : le site est maintenant sur `https://loubafritz.github.io/biliba/` (l'ancienne adresse `/biliba-game/` n'existe plus). L'ancien site v28 est archivé dans le dépôt `biliba-v28`.
 - Liens mis à jour : version.json (`playUrl`, `downloadUrl`), bouton « version officielle », vérificateur de mise à jour, lien GitHub des releases, banc de test e2e.
 - Inchangé : la base Firebase, les comptes, le stockage local (même domaine) et l'étiquette interne des salons (`site: 'biliba-game'`).
+- Admin › Dépannage : « Analyser » / « Purger l'abandonné » (Invitations et réseau) n'échouent plus en « Failed to fetch » : les lectures/suppressions dans la base réessaient automatiquement en cas d'erreur réseau.
+- **CS:Source retiré** : le jeu n'apparaît plus, et tout ce qui y est lié est masqué (ELO, rangs, onglet du classement, défis et badges CS, K/D du profil, points ELO dans le score global). Les fichiers et les données sont conservés : `window.BILIBA_CS_RETIRED = false` dans `core/version.js` le fait revenir.
+- Restes de Fall Guys retirés : plus de défis « buts » / « cerceaux » ; les couronnes et qualifications s'appellent « Roulé-Boulé ».
+- Admin › Comptes : bouton « 👤 Profil » (ouvre le profil du joueur) ; « 🔑 Accéder » permet de changer le nom affiché (le pseudo de connexion ne change pas), les couronnes/qualifications, les records de chaque jeu (modifier, supprimer, ajouter) et le nombre de parties par jeu.
+- Profil : le meilleur temps Turbo Tacot s'affiche à nouveau dans les records.
 - Vignettes animées pour Blastouf, Cachouf, Catastrouf, Tours de Bonbons, Kofi Aventure, Gang des Chaussettes et Îlouf ; Catastrouf v2 ; Kofi Aventure : « Retour Biliba » dans la pause ; Tours de Bonbons : plus de plein écran automatique.
 
 ### v1.7 (18/12/2026)

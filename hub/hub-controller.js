@@ -791,7 +791,7 @@ const ARCADE_HUB = {
       if (logBox) logBox.style.display = 'flex';
 
       const pr = document.getElementById('hubProfRank');
-      if (pr) { pr.textContent = acc.rank.tag; pr.style.background = acc.rank.bg; pr.style.color = acc.rank.fg; }
+      if (pr) { pr.textContent = acc.rank.tag; pr.style.background = acc.rank.bg; pr.style.color = acc.rank.fg; pr.style.display = window.BILIBA_CS_RETIRED ? 'none' : ''; }
       const pid = document.getElementById('hubProfId'); if (pid) pid.textContent = '';
       const pn = document.getElementById('hubProfName'); if (pn) pn.textContent = (acc.isAdmin ? '👑 ' : '') + acc.name;
       const prb = document.getElementById('hubProfRoleBadge');
@@ -800,20 +800,22 @@ const ARCADE_HUB = {
         else if (acc.isAdmin) { prb.textContent = '👑 ADMIN'; prb.className = 'hub-role-badge admin'; }
         else { prb.textContent = '👤 JOUEUR'; prb.className = 'hub-role-badge player'; }
       }
-      const pt = document.getElementById('hubProfRankTitle'); if (pt) pt.textContent = acc.rank.name;
+      const pt = document.getElementById('hubProfRankTitle'); if (pt) pt.textContent = window.BILIBA_CS_RETIRED ? (acc.isAdmin ? 'Admin' : 'Joueur') : acc.rank.name;
       const ps = document.getElementById('hubProfSub');
-      if (ps) ps.textContent = `${acc.elo} ELO • ${acc.stats.wins || 0} Victoires CS • 👑 ${Math.max(fgStatsHub().crowns, acc.fgCrowns || 0)} Couronne(s) Fall Guys`;
+      if (ps) ps.textContent = window.BILIBA_CS_RETIRED ? `👑 ${Math.max(fgStatsHub().crowns, acc.fgCrowns || 0)} Couronne(s) Roulé-Boulé` : `${acc.elo} ELO • ${acc.stats.wins || 0} Victoires CS • 👑 ${Math.max(fgStatsHub().crowns, acc.fgCrowns || 0)} Couronne(s) Roulé-Boulé`;
       const paBtn = document.getElementById('hubProfAdminOpenBtn');
       if (paBtn) paBtn.style.display = isAdminSess ? '' : 'none';
       const sr = document.getElementById('hubProfStatsRow');
       if (sr) {
         const kd = ((acc.stats.kills || 0) / Math.max(1, acc.stats.deaths || 0)).toFixed(2);
-        sr.innerHTML = [
+        sr.innerHTML = (window.BILIBA_CS_RETIRED ? [
+          [Math.max(fgStatsHub().crowns, acc.fgCrowns || 0), '👑 Couronnes'],
+        ] : [
           [acc.elo, 'ELO CS:GO'],
           [acc.stats.kills || 0, 'Kills CS'],
           [kd, 'Ratio K/D'],
-          [Math.max(fgStatsHub().crowns, acc.fgCrowns || 0), '👑 Couronnes FG'],
-        ].map(([v, l]) => `<div style="background:rgba(255,255,255,0.06);border-radius:9px;padding:7px 9px;text-align:center;"><div style="font-size:15px;font-weight:900;color:#ffe47a;">${v}</div><div style="font-size:10.5px;color:#9eb2d4;">${l}</div></div>`).join('');
+          [Math.max(fgStatsHub().crowns, acc.fgCrowns || 0), '👑 Couronnes RB'],
+        ]).map(([v, l]) => `<div style="background:rgba(255,255,255,0.06);border-radius:9px;padding:7px 9px;text-align:center;"><div style="font-size:15px;font-weight:900;color:#ffe47a;">${v}</div><div style="font-size:10.5px;color:#9eb2d4;">${l}</div></div>`).join('');
       }
     } else {
       if (pillName) pillName.textContent = 'Connexion';
@@ -917,11 +919,12 @@ const ARCADE_HUB = {
             ${roleBadge}${banBadge}${onBadge}${actTag}
           </div>
           <div style="font-size:11.5px;color:var(--ap-muted);font-weight:600;">
-            [${a.rank.tag}] ${a.elo} ELO • ${a.stats.kills || 0} Kills • 👑 ${a.fgCrowns || 0} FG • Créé le ${created} • Source: ${a.source}
+            ${window.BILIBA_CS_RETIRED ? `👑 ${a.fgCrowns || 0} couronne(s)` : `[${a.rank.tag}] ${a.elo} ELO • ${a.stats.kills || 0} Kills • 👑 ${a.fgCrowns || 0} RB`} • Créé le ${created} • Source: ${a.source}
             ${a.banned && safeReason ? ` • <span style="color:#DC2626;font-weight:700;">Motif : ${safeReason}</span>` : ''}
           </div>
         </div>
         <div class="hub-admin-acts">
+          <button class="hub-mini-act" data-act="profile" data-k="${a.key}">👤 Profil</button>
           <button class="hub-mini-act cyan" data-act="inspect" data-k="${a.key}">🔑 Accéder</button>
           <button class="hub-mini-act gold" data-act="role" data-k="${a.key}" ${a.isFounder ? 'disabled title="Le Fondateur reste toujours Admin"' : ''}>${a.isAdmin ? '⬇️ Retirer Admin' : '👑 +Admin'}</button>
           <button class="hub-mini-act ${a.banned ? 'ok' : 'warn'}" data-act="ban" data-k="${a.key}" ${a.isFounder ? 'disabled title="Impossible de bannir le Fondateur"' : ''}>${a.banned ? '✅ Débannir' : '🚫 Bannir'}</button>
@@ -935,7 +938,10 @@ const ARCADE_HUB = {
         const act = btn.dataset.act, k = btn.dataset.k;
         const target = all.find(x => x.key === k);
         if (!target) return;
-        if (act === 'inspect') {
+        if (act === 'profile') {
+          // (v1.8) profil complet du joueur (dernière connexion, stats, parties) — hub/hub-profiles.js
+          if (window.BILIBA_PROFILES && window.BILIBA_PROFILES.open) window.BILIBA_PROFILES.open({ key: target.key, name: target.name });
+        } else if (act === 'inspect') {
           this.openAdminInspect(target);
         } else if (act === 'role') {
           const next = target.isAdmin ? 'player' : 'admin';
@@ -987,11 +993,96 @@ const ARCADE_HUB = {
     document.getElementById('hubAdminInspectTitle').textContent = `🔑 Accès & Contrôle du compte — ${target.name}`;
     document.getElementById('hubAdminInspectMeta').innerHTML =
       `Rôle : <strong>${target.isFounder ? '👑 Administrateur Fondateur' : (target.isAdmin ? '👑 Administrateur' : '👤 Joueur')}</strong> • Statut : <strong>${target.banned ? '🚫 Banni (' + (target.banReason || '—').replace(/</g, '&lt;') + ')' : (target.isOnline ? '🟢 En ligne' : '⚪ Hors ligne')}</strong><br/>` +
-      `Stats CS : ${target.stats.kills || 0} Kills / ${target.stats.deaths || 0} Morts / ${target.stats.wins || 0} Victoires • Fall Guys : 👑 ${target.fgCrowns || 0} Couronnes / 🏅 ${target.fgQuals || 0} Qualifs`;
+      (window.BILIBA_CS_RETIRED ? '' : `Stats CS : ${target.stats.kills || 0} Kills / ${target.stats.deaths || 0} Morts / ${target.stats.wins || 0} Victoires • `) + `Roulé-Boulé : 👑 ${target.fgCrowns || 0} Couronnes / 🏅 ${target.fgQuals || 0} Qualifs`;
     document.getElementById('hubAdminEditElo').value = target.elo;
+    { const lbl = document.getElementById('hubAdminEditElo').closest('label'); if (lbl) lbl.style.display = window.BILIBA_CS_RETIRED ? 'none' : ''; } // (v1.8) CS:Source retiré
     document.getElementById('hubAdminEditCrowns').value = target.fgCrowns || 0;
     document.getElementById('hubAdminEditPwd').value = '';
+    this.renderAdminEditMore(target);
     box.classList.add('open');
+  },
+  // (v1.8) Admin : nom affiché + qualifs + records et parties de tous les jeux (modifiables / supprimables)
+  renderAdminEditMore(target) {
+    const raw = (window.ACCOUNTS && ACCOUNTS.db && ACCOUNTS.db.accounts && ACCOUNTS.db.accounts[target.key]) || {};
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const nameEl = document.getElementById('hubAdminEditName');
+    if (nameEl) { nameEl.value = raw.name || target.name || ''; nameEl.dataset.orig = nameEl.value; nameEl.title = 'Le pseudo de connexion reste « ' + (target.key || '') + ' »'; }
+    const qEl = document.getElementById('hubAdminEditQuals');
+    if (qEl) qEl.value = raw.fgQuals || target.fgQuals || 0;
+    const more = document.getElementById('hubAdminEditMore');
+    if (!more) return;
+    const mans = (window.BILIBA_PLUGINS && BILIBA_PLUGINS._manifests) ? BILIBA_PLUGINS._manifests : new Map();
+    const gameName = id => {
+      const g = String(id || '').replace(/^plugin:/, '');
+      const m = mans.get ? mans.get(g) : null;
+      if (m) return (m.emoji ? m.emoji + ' ' : '') + (m.short || m.name || g);
+      return ({ rb: '🎳 Roulé-Boulé', 'roule-boule': '🎳 Roulé-Boulé', tt: '🏎️ Turbo Tacot', 'turbo-tacot': '🏎️ Turbo Tacot', bp: '💨 Bouée Prout', 'bouee-prout': '💨 Bouée Prout', pc: '🍳 Panique en Cuisine', 'panique-cuisine': '🍳 Panique en Cuisine', gm: '🍡 Guimauves', guimauves: '🍡 Guimauves', kr: '🥁 Kofi Rythmique', 'kofi-rythmique': '🥁 Kofi Rythmique' })[g] || g;
+    };
+    const TRACKS = { prairie: '🌿 Prairie Pépère', dunes: '🏜️ Dunes Dorées', col: '❄️ Col Givré', neonice: '❄️ Glace-Néon Nocturne' };
+    const inp = (attrs, val, w) => `<input class="hub-input" type="number" step="any" ${attrs} value="${esc(val)}" data-orig="${esc(val)}" style="width:${w || 90}px;padding:4px 6px;font-size:12px;" />`;
+    const row = (label, inputs) => `<div class="hub-adm-rec" style="display:flex;align-items:center;gap:6px;justify-content:space-between;padding:4px 0;border-bottom:1px dashed rgba(127,127,127,.18);font-size:12px;"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</span>${inputs}</div>`;
+    const recRows = [];
+    for (const [tid, r] of Object.entries(raw.ttRecords || {})) if (r && typeof r.time === 'number') recRows.push(row(esc(gameName('turbo-tacot') + ' · ' + (TRACKS[tid] || tid)) + ' <span style="opacity:.6">(s)</span>', inp(`data-rk="tt" data-id="${esc(tid)}"`, r.time)));
+    if (raw.bpBest && typeof raw.bpBest.time === 'number') recRows.push(row(esc(gameName('bouee-prout')) + ' <span style="opacity:.6">(s)</span>', inp('data-rk="bp" data-id="bp"', raw.bpBest.time)));
+    for (const [kid, r] of Object.entries(raw.pcRecords || {})) if (r && typeof r === 'object') recRows.push(row(esc(gameName('panique-cuisine') + ' · ' + ((typeof PC_KITCHENS !== 'undefined' && PC_KITCHENS[kid]) || kid)),
+      inp(`data-rk="pc" data-id="${esc(kid)}" data-f="score" title="Score"`, r.score || 0, 80) + inp(`data-rk="pc" data-id="${esc(kid)}" data-f="stars" min="0" max="3" title="Étoiles (0-3)"`, r.stars || 0, 48)));
+    for (const [gid, boards] of Object.entries(raw.pluginRecords || {})) {
+      if (!boards || typeof boards !== 'object' || gid.startsWith('_') || (gid === 'cs-source' && window.BILIBA_CS_RETIRED)) continue;
+      for (const [bd, e] of Object.entries(boards)) if (e && typeof e.value === 'number')
+        recRows.push(row(esc(gameName(gid) + (bd !== 'best' ? ' · ' + bd : '')) + (e.label ? ' <span style="opacity:.6">(' + esc(e.label) + ')</span>' : ''), inp(`data-rk="plugin" data-id="${esc(gid)}" data-bd="${esc(bd)}"`, e.value)));
+    }
+    const playRows = Object.entries(raw.plays || {}).filter(([g]) => !(window.BILIBA_CS_RETIRED && /cs-source|^cs$/.test(g)))
+      .map(([g, n]) => row(esc(gameName(g)), inp(`data-pk="${esc(g)}" min="0"`, Number(n) || 0, 70)));
+    const opts = [...(mans.keys ? mans.keys() : [])].filter(g => !(g === 'cs-source' && window.BILIBA_CS_RETIRED))
+      .map(g => `<option value="${esc(g)}">${esc(gameName(g))}</option>`).join('');
+    const sec = t => `<div style="font-size:11.5px;font-weight:800;color:var(--ap-muted);margin:10px 0 2px;">${t}</div>`;
+    more.innerHTML =
+      sec('🏆 Records <span style="font-weight:600;opacity:.75">— vide = supprimer</span>') +
+      (recRows.join('') || '<div style="font-size:12px;opacity:.6;padding:4px 0;">Aucun record.</div>') +
+      `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px;">➕ <select id="hubAdmAddRecGame" class="hub-input" style="padding:4px 6px;font-size:12px;max-width:170px;"><option value="">Ajouter un record…</option>${opts}</select>${inp('id="hubAdmAddRecVal" placeholder="valeur"', '', 90)}</div>` +
+      sec('🎮 Parties jouées <span style="font-weight:600;opacity:.75">— 0 = supprimer</span>') +
+      (playRows.join('') || '<div style="font-size:12px;opacity:.6;padding:4px 0;">Aucune partie comptée.</div>') +
+      `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px;">➕ <select id="hubAdmAddPlayGame" class="hub-input" style="padding:4px 6px;font-size:12px;max-width:170px;"><option value="">Ajouter des parties…</option>${opts}</select>${inp('id="hubAdmAddPlayVal" placeholder="nombre" min="0"', '', 70)}</div>`;
+  },
+  collectAdminEditPatch() {
+    const patch = {};
+    const nameEl = document.getElementById('hubAdminEditName');
+    if (nameEl && nameEl.value.trim() && nameEl.value.trim() !== (nameEl.dataset.orig || '')) patch.name = nameEl.value.trim();
+    const q = Number((document.getElementById('hubAdminEditQuals') || {}).value);
+    if (isFinite(q)) patch.fgQuals = q;
+    const more = document.getElementById('hubAdminEditMore');
+    if (!more) return patch;
+    const val = el => (el.value.trim() === '' ? null : Number(el.value));
+    const changed = el => el.value.trim() !== (el.dataset.orig || '');
+    const rec = {};
+    const pcSeen = {};
+    more.querySelectorAll('[data-rk]').forEach(el => {
+      const k = el.dataset.rk, id = el.dataset.id;
+      if (k === 'pc') {
+        if (pcSeen[id]) return; pcSeen[id] = 1;
+        const sc = more.querySelector(`[data-rk="pc"][data-id="${CSS.escape(id)}"][data-f="score"]`);
+        const st = more.querySelector(`[data-rk="pc"][data-id="${CSS.escape(id)}"][data-f="stars"]`);
+        if (!changed(sc) && !changed(st)) return;
+        rec.pc = rec.pc || {};
+        rec.pc[id] = (sc.value.trim() === '' && st.value.trim() === '') ? null : { score: Number(sc.value) || 0, stars: Number(st.value) || 0 };
+        return;
+      }
+      if (!changed(el)) return;
+      const v = val(el);
+      if (v !== null && !isFinite(v)) return;
+      if (k === 'tt') { rec.tt = rec.tt || {}; rec.tt[id] = v; }
+      else if (k === 'bp') rec.bp = v;
+      else if (k === 'plugin') { rec.plugin = rec.plugin || {}; (rec.plugin[id] = rec.plugin[id] || {})[el.dataset.bd] = v; }
+    });
+    const ag = (document.getElementById('hubAdmAddRecGame') || {}).value, av = (document.getElementById('hubAdmAddRecVal') || {}).value;
+    if (ag && av !== '' && isFinite(Number(av))) { rec.plugin = rec.plugin || {}; (rec.plugin[ag] = rec.plugin[ag] || {}).best = Number(av); }
+    if (Object.keys(rec).length) patch.records = rec;
+    const plays = {};
+    more.querySelectorAll('[data-pk]').forEach(el => { if (changed(el)) plays[el.dataset.pk] = val(el) === null ? null : Number(el.value); });
+    const pg = (document.getElementById('hubAdmAddPlayGame') || {}).value, pv = (document.getElementById('hubAdmAddPlayVal') || {}).value;
+    if (pg && pv !== '' && isFinite(Number(pv))) plays[pg] = Number(pv);
+    if (Object.keys(plays).length) patch.plays = plays;
+    return patch;
   },
   refreshPartyUI() {
     if (!window.CS_BRIDGE) return;
@@ -1061,7 +1152,7 @@ const ARCADE_HUB = {
           rosEl.innerHTML = '<div class="hub-roster-row"><span>⏳ Connexion au salon en cours…</span><span style="color:var(--ap-muted);font-size:11px;">Patientez</span></div>';
         } else {
           rosEl.innerHTML = p.players.map(pl => {
-            const rTag = pl.rank ? `<span class="hub-acct-rank" style="background:${pl.rank.bg};color:${pl.rank.fg};margin-right:6px;">${pl.rank.tag}</span>` : '';
+            const rTag = (pl.rank && !window.BILIBA_CS_RETIRED) ? `<span class="hub-acct-rank" style="background:${pl.rank.bg};color:${pl.rank.fg};margin-right:6px;">${pl.rank.tag}</span>` : '';
             const crown = (/louis/i.test(pl.name) || (window.CS_BRIDGE && window.CS_BRIDGE.isAdminName && window.CS_BRIDGE.isAdminName(pl.name))) ? '👑 ' : '';
             const kick = (isHost && !pl.isHost) ? `<button class="hub-btn-danger" data-hkick="${pl.cid}" style="padding:1px 7px;font-size:10.5px;margin-left:6px;">✕</button>` : '';
             const rtt = pl.isHost ? 'Hôte' : `${pl.rttMs || 2} ms`;
@@ -1190,6 +1281,12 @@ const ARCADE_HUB = {
     const esc = (s) => String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const trackNames = { prairie: '🌿 Prairie Pépère', dunes: '🏜️ Dunes Dorées', col: '❄️ Col Givré', neonice: '❄️ Glace-Néon Nocturne' };
 
+    // (v1.8) CS:Source retiré : ni carte « Top ELO », ni onglet CS:Source
+    if (window.BILIBA_CS_RETIRED) {
+      const csCard = document.querySelector('#hubRecordsStrip .hub-rec-card.cs'); if (csCard) csCard.style.display = 'none';
+      const csTab = document.querySelector('[data-lbtab="cs"]'); if (csTab) csTab.style.display = 'none';
+      if (this._lbTab === 'cs') this._lbTab = 'global';
+    }
     // 1. Update 4-Card All-Time Hall of Records strip
     const byCs = [...players].sort((a, b) => (b.elo - a.elo) || (b.kills - a.kills));
     const topCs = byCs[0];
@@ -1340,13 +1437,13 @@ const ARCADE_HUB = {
     listEl.innerHTML = sorted.slice(0, 15).map((p, idx) => {
       const posTxt = idx < 3 ? medals[idx] : ('#' + (idx + 1));
       const rowCls = 'hub-lb-row' + (idx < 3 ? (' top' + (idx + 1)) : '') + (p.isMe ? ' is-me' : '');
-      const rankBadge = `<span class="hub-acct-rank" style="background:${p.rank.bg};color:${p.rank.fg};padding:2px 5px;font-size:9.5px;">${p.rank.tag}</span>`;
+      const rankBadge = window.BILIBA_CS_RETIRED ? '' : `<span class="hub-acct-rank" style="background:${p.rank.bg};color:${p.rank.fg};padding:2px 5px;font-size:9.5px;">${p.rank.tag}</span>`;
       const meTag = p.isMe ? '<span class="hub-lb-me-tag">TOI</span>' : '';
       const uBadge = p.badge || (p.isMe ? myLocalBadge : '');
       const badgeTag = uBadge ? `<span class="hub-user-badge">${esc(uBadge)}</span>` : '';
       let details = '', score = '';
       if (tab === 'global') {
-        details = `<span class="hub-lb-chip">🔫 ${p.elo} ELO</span><span class="hub-lb-chip">👑 ${p.fgCrowns}</span>`
+        details = (window.BILIBA_CS_RETIRED ? '' : `<span class="hub-lb-chip">🔫 ${p.elo} ELO</span>`) + `<span class="hub-lb-chip">👑 ${p.fgCrowns}</span>`
           + (p.ttBest ? `<span class="hub-lb-chip">🏎️ ${this._fmtSec(p.ttBest.time)}</span>` : '')
           + (p.bpBest ? `<span class="hub-lb-chip">🛟 ${this._fmtSec(p.bpBest.time)}</span>` : '')
           + (p.pcStars ? `<span class="hub-lb-chip">🍳 ${p.pcStars}⭐</span>` : '');
@@ -2139,10 +2236,16 @@ document.getElementById('hubAdminSaveEditBtn').onclick = () => {
   const elo = Number(document.getElementById('hubAdminEditElo').value);
   const fgCrowns = Number(document.getElementById('hubAdminEditCrowns').value);
   const newPwd = document.getElementById('hubAdminEditPwd').value;
-  const res = window.CS_BRIDGE.adminUpdateAccount(ARCADE_HUB._adminInspectKey, { elo, fgCrowns, newPwd });
+  const patch = Object.assign({ fgCrowns, newPwd }, ARCADE_HUB.collectAdminEditPatch());
+  if (!window.BILIBA_CS_RETIRED) patch.elo = elo;
+  const res = window.CS_BRIDGE.adminUpdateAccount(ARCADE_HUB._adminInspectKey, patch);
   document.getElementById('hubAdminEditPwd').value = '';
   ARCADE_HUB.setAdminStatus(res.msg, res.ok ? 'ok' : 'err');
   ARCADE_HUB.refreshAll();
+  if (res.ok) {
+    const t = (window.CS_BRIDGE.adminListAccounts() || []).find(x => x.key === ARCADE_HUB._adminInspectKey);
+    if (t) ARCADE_HUB.openAdminInspect(t);
+  }
 };
 document.getElementById('hubAdminImpersonateBtn').onclick = () => {
   if (!window.CS_BRIDGE || !ARCADE_HUB._adminInspectKey) return;

@@ -80,15 +80,26 @@
   /* ---------------- Accès base ---------------- */
   const base = () => (window.ACCOUNTS && ACCOUNTS.getCloudUrl ? ACCOUNTS.getCloudUrl() : '') || '';
   const root = () => base() ? base() + '/arcade_hub_v26' : '';
+  // (v1.8) Requêtes enchaînées vers la base : le navigateur réutilise parfois une connexion que Firebase
+  // vient de fermer → « Failed to fetch » (environ une requête sur trois pendant les analyses).
+  // On réessaie jusqu'à 3 fois une erreur RÉSEAU (jamais une réponse HTTP d'erreur).
+  async function fetchRetry(url, opts) {
+    let last;
+    for (let a = 0; a < 3; a++) {
+      try { return await fetch(url, opts); }
+      catch (e) { last = e; await new Promise(r => setTimeout(r, 300 * (a + 1))); }
+    }
+    throw new Error('Réseau indisponible (' + (last && last.message || 'échec') + ')');
+  }
   async function getJSON(path, query) {
     const r = root(); if (!r) throw new Error('Base cloud non configurée');
-    const res = await fetch(r + '/' + path + '.json' + (query ? '?' + query : ''), { cache: 'no-store' });
+    const res = await fetchRetry(r + '/' + path + '.json' + (query ? '?' + query : ''), { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
   }
   async function del(path) {
     const r = root(); if (!r) throw new Error('Base cloud non configurée');
-    const res = await fetch(r + '/' + path + '.json', { method: 'DELETE' });
+    const res = await fetchRetry(r + '/' + path + '.json', { method: 'DELETE' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
   }
   const seg = s => encodeURIComponent(String(s));

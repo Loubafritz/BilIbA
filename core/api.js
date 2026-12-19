@@ -111,7 +111,7 @@ const BILIBA_CORE = {
         key: u.key || null,
         isGuest,
         isAdmin: !!u.isAdmin,
-        badge: String(u.badge || '').slice(0, 24),
+        badge: CHALLENGES.visibleBadge(u.badge),
         isMe,
         elo: typeof u.elo === 'number' ? Math.round(u.elo) : null,
         rank: typeof u.elo === 'number' ? getRankInfo(u.elo) : null,
@@ -268,14 +268,14 @@ const BILIBA_CORE = {
       }
       // Unified BilIbA Score across all games
       const globalScore = Math.round(
-        elo + kills * 2 + wins * 15 + fgCrowns * 120 + fgQuals * 18 + ttCount * 75 + (bpBest ? 100 : 0) + pcStars * 25
+        (window.BILIBA_CS_RETIRED ? 0 : elo + kills * 2 + wins * 15) + fgCrowns * 120 + fgQuals * 18 + ttCount * 75 + (bpBest ? 100 : 0) + pcStars * 25
       );
       return {
         id: a.id || 0,
         key: a.key,
         name: a.name,
         isAdmin: ACCOUNTS.isAdmin(a) || /louis/i.test(a.name),
-        badge: String(a.badge || '').slice(0, 24),
+        badge: CHALLENGES.visibleBadge(a.badge),
         isMe: a.key === activeKey,
         elo, rank, kills, deaths, wins, hs,
         kd: (kills / Math.max(1, deaths)).toFixed(2),

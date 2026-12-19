@@ -191,7 +191,7 @@
       if (!m.classList.contains('open')) return;
       const me = acc();
       // mon propre compte : la version locale est la plus récente
-      const a = (me && me.key === key) ? Object.assign({}, remote || {}, me) : (remote || local);
+      const a = (me && me.key === key) ? Object.assign({}, remote || {}, me) : ((local && remote && (Number(local.updatedAt) || 0) > (Number(remote.updatedAt) || 0)) ? local : (remote || local)); // (v1.8) la plus récente gagne (modif admin pas encore synchronisée)
       if (a) { body.innerHTML = render(a, w); wire(body, a, w); }
       else if (!local) body.innerHTML = '<div class="bp-empty">Compte introuvable.</div>';
     }
@@ -204,7 +204,7 @@
     const u = presenceOf(a, w);
     const me = acc(); const isMe = !!(me && a.key && me.key === a.key);
     const admin = a.key ? isAdminAcc(a) || a.role === 'admin' : false;
-    const r = a.key ? rankOf(a.elo) : null;
+    const r = (a.key && !window.BILIBA_CS_RETIRED) ? rankOf(a.elo) : null;
     const plays = (a.plays && typeof a.plays === 'object') ? a.plays : {};
     const playMs = (a.playMs && typeof a.playMs === 'object') ? a.playMs : {};
     const ids = [...new Set([...Object.keys(plays), ...Object.keys(playMs)])];
@@ -224,7 +224,7 @@
       tiles.push([fav ? esc(gname(fav)) : '—', 'Jeu préféré']);
       if (a.lastGame) tiles.push([esc(gname(a.lastGame)), 'Dernier jeu · ' + esc(ago(a.lastGameAt))]);
       if (a.fgCrowns || a.fgQuals) tiles.push([(a.fgCrowns || 0) + ' 👑', (a.fgQuals || 0) + ' qualifications']);
-      if (st.matches) tiles.push([(st.kills / Math.max(1, st.deaths)).toFixed(2), 'K/D CS · ' + st.wins + '/' + st.matches + ' victoires']);
+      if (st.matches && !window.BILIBA_CS_RETIRED) tiles.push([(st.kills / Math.max(1, st.deaths)).toFixed(2), 'K/D CS · ' + st.wins + '/' + st.matches + ' victoires']);
     }
     const gamesRows = ids.slice(0, 6).map(k => `<div class="bp-row"><span>${esc(gname(k))}</span><span class="bp-mut">${plays[k] || 0} partie${(plays[k] || 0) > 1 ? 's' : ''} · ${dur(playMs[k])}</span></div>`).join('');
     const recs = [];
@@ -234,7 +234,8 @@
       for (const [bd, e] of Object.entries(boards)) if (e && typeof e.value === 'number') recs.push([gname(g) + (bd !== 'best' ? ' · ' + bd : ''), fmtNum(e.value) + (e.label ? ' ' + e.label : '')]);
     }
     if (a.bpBest && a.bpBest.time) recs.push([gname('bouee-prout'), fmtSec(a.bpBest.time)]);
-    if (a.ttBest && a.ttBest.time) recs.push([gname('turbo-tacot'), fmtSec(a.ttBest.time)]);
+    { const tts = Object.values((a.ttRecords && typeof a.ttRecords === 'object') ? a.ttRecords : {}).map(r => r && r.time).filter(t => typeof t === 'number' && t > 0); // (v1.8) meilleur temps Turbo Tacot
+      if (tts.length) recs.push([gname('turbo-tacot'), fmtSec(Math.min(...tts))]); }
     const recRows = recs.slice(0, 10).map(x => `<div class="bp-row"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('');
     const isFriend = a.key && window.BILIBA_HUB_EXTRAS && BILIBA_HUB_EXTRAS.friends && !!BILIBA_HUB_EXTRAS.friends()[a.key];
     const btns = [];
@@ -246,7 +247,7 @@
     const initial = esc(String(a.name || '?').trim().charAt(0).toUpperCase() || '?');
     return `<div class="bp-head"><div class="bp-av">${initial}</div><div class="bp-id">
         <div class="bp-name">${admin ? '👑 ' : ''}${esc(a.name || 'Invité')}${isMe ? ' <span class="hub-lb-me-tag">TOI</span>' : ''}</div>
-        <div class="bp-sub">${r ? `<span class="hub-acct-rank" style="background:${r.bg};color:${r.fg};padding:2px 6px;font-size:10px">${esc(r.tag)}</span> ${Math.round(a.elo || 920)} ELO` : (a.key ? '' : 'Invité (sans compte)')}${a.badge ? ` <span class="hub-user-badge">${esc(a.badge)}</span>` : ''}${a.banned ? ' <span class="bp-ban">banni</span>' : ''}</div>
+        <div class="bp-sub">${r ? `<span class="hub-acct-rank" style="background:${r.bg};color:${r.fg};padding:2px 6px;font-size:10px">${esc(r.tag)}</span> ${Math.round(a.elo || 920)} ELO` : (a.key ? '' : 'Invité (sans compte)')}${(window.CHALLENGES && CHALLENGES.visibleBadge ? CHALLENGES.visibleBadge(a.badge) : a.badge) ? ` <span class="hub-user-badge">${esc(window.CHALLENGES && CHALLENGES.visibleBadge ? CHALLENGES.visibleBadge(a.badge) : a.badge)}</span>` : ''}${a.banned ? ' <span class="bp-ban">banni</span>' : ''}</div>
       </div></div>
       <div class="bp-status">${status}</div>
       ${a.key && a.createdAt ? `<div class="bp-mut bp-since">Membre depuis le ${esc(new Date(a.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }))}</div>` : ''}

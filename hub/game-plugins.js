@@ -146,6 +146,7 @@
     for (const it of loaded) {
       if (!it) continue;
       const { id, m } = it;
+      if (id === 'cs-source' && window.BILIBA_CS_RETIRED) continue; // (v1.8) jeu retiré (voir core/version.js)
       const entry = {
         id: 'plugin:' + id, plugin: id,
         short: String(m.short || m.name).slice(0, 28), name: String(m.name).slice(0, 48),
