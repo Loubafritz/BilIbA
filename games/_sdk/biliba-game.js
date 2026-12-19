@@ -37,6 +37,13 @@
                                  ou ceux déclarés dans game.json "challenges")
      BILIBA.addProgress({ crown })  qualification (+ couronne) Roulé-Boulé / Fall Guys sur le compte
 
+   SAUVEGARDE DE PROGRESSION DANS LE PROFIL (v1.7)
+     BILIBA.loadData()           → Promise { ok, data, at, cloud, profile } : la progression de CE jeu rangée dans
+                                 le profil du joueur (compte Biliba connecté = cloud, sinon cet appareil).
+                                 ok:false si le hub ne sait pas faire (ancien hub) : le jeu garde alors sa copie locale.
+     BILIBA.saveData(obj)        range obj (sérialisable en JSON, 250 Ko max) dans le profil ; saveData(null) efface.
+     BILIBA.hasProfileSave       vrai dès que le hub a répondu à loadData (sauvegarde de profil disponible).
+
    DIVERS
      BILIBA.storage              localStorage préfixé par l'id du jeu : get/set/remove/getJSON/setJSON
      BILIBA.toast(msg)           petit message du hub
@@ -63,8 +70,26 @@
     setJSON(k, v) { try { localStorage.setItem(prefix + k, JSON.stringify(v)); } catch (_) {} }
   };
 
+  // (v1.7) Sauvegarde de progression dans le profil du joueur : le hub la range dans le compte (cloud).
+  const saveWaits = new Map(); let saveSeq = 0;
+  const parseSave = v => { if (v == null) return null; if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch (_) { return null; } };
   const api = {
     inHub,
+    hasProfileSave: false,
+    loadData() {
+      return new Promise(res => {
+        if (!inHub) { const r = storage.getJSON('__profile_save', null); res({ ok: true, data: r ? parseSave(r.d) : null, at: r ? r.at || 0 : 0, cloud: false, profile: 'local' }); return; }
+        const id = ++saveSeq; saveWaits.set(id, res);
+        send({ type: 'BG_SAVE_GET', id });
+        setTimeout(() => { if (saveWaits.has(id)) { saveWaits.delete(id); res({ ok: false, data: null, at: 0, cloud: false, profile: '' }); } }, 5000);
+      });
+    },
+    saveData(obj) {
+      let json = null;
+      if (obj != null) { try { json = JSON.stringify(obj); } catch (_) { return false; } if (json.length > 250000) { console.warn('[BILIBA] saveData : sauvegarde trop grosse (250 Ko max)'); return false; } }
+      if (!inHub) { if (json == null) storage.remove('__profile_save'); else storage.setJSON('__profile_save', { at: Date.now(), d: json }); return true; }
+      send({ type: 'BG_SAVE_SET', data: json }); return true;
+    },
     gameId: GAME_ID,
     party: SOLO,
     partyReceived: false,
@@ -113,6 +138,11 @@
       case 'BG_CLIENT_STATE': emit('state', d.state); break;
       case 'BG_CLIENT_EVENT': emit('event', d.ev, null); break;
       case 'BG_PEER_LEFT': emit('peerLeft', d.cid, d.name, d.reason, d.msg); break;
+      case 'BG_SAVE_DATA': {
+        api.hasProfileSave = true;
+        const w = saveWaits.get(d.id); if (!w) break; saveWaits.delete(d.id);
+        w({ ok: d.ok !== false, data: parseSave(d.data), at: Number(d.at) || 0, cloud: !!d.cloud, profile: String(d.profile || '') }); break;
+      }
       case 'BG_RECORDS': api.worldRecords = Object.assign({}, d.records || {}, { plugin: d.plugin || {} }); emit('records', api.worldRecords); break;
     }
   });

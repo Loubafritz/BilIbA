@@ -19,11 +19,12 @@
                  BG_EVENT{ev, to?}, BG_RESULT{score, label?, higherIsBetter?},
                  BG_CHALLENGE{id, n}, BG_RECORD{board, value, label?, higherIsBetter?},
                  BG_SYNC_RECORDS, BG_PROGRESS{crown}, BG_TOAST{msg, kind},
-                 BG_SET_SKIN{skin}, BG_REFRESH
+                 BG_SET_SKIN{skin}, BG_REFRESH,
+                 BG_SAVE_GET{id}, BG_SAVE_SET{data} (v1.7 : progression du jeu rangée dans le profil)
      hub → jeu : BG_PARTY_STATE{party}, BG_HOST_INPUT{cid,input},
                  BG_HOST_EVENT{cid,ev}, BG_CLIENT_STATE{state},
                  BG_CLIENT_EVENT{ev}, BG_PEER_LEFT{cid,name,reason,msg},
-                 BG_RECORDS{records}
+                 BG_RECORDS{records}, BG_SAVE_DATA{id, ok, data, at, cloud, profile}
    Réseau (Salon Biliba) — LE canal unique de tous les jeux (v1) :
    état/entrée emballés {_bg:id, d:...}, événements {type:'BG_EVENT', gid:id, ev:...},
    lancement synchronisé HUB_LAUNCH {game:'plugin:<id>'}.
@@ -316,7 +317,13 @@
     }
     else if (d.type === 'BG_RETURN_HUB') { if (window.ARCADE_HUB) window.ARCADE_HUB.openHub(true); }
     // (v1.4) Spectateur : il regarde la partie d'un autre, rien ne compte pour lui (scores, records, défis).
-    else if (C && C.isSpectating && C.isSpectating() && /^BG_(RESULT|RECORD|CHALLENGE|PROGRESS|SYNC_RECORDS|SUMMARY)$/.test(d.type)) { /* ignoré */ }
+    else if (C && C.isSpectating && C.isSpectating() && /^BG_(RESULT|RECORD|CHALLENGE|PROGRESS|SYNC_RECORDS|SUMMARY|SAVE_SET)$/.test(d.type)) { /* ignoré */ }
+    // (v1.7) Sauvegarde de progression du jeu dans le profil du joueur (core/api.js : loadGameSave / saveGameSave)
+    else if (d.type === 'BG_SAVE_GET') {
+      const reply = r => { if (active && active.id === id) post({ type: 'BG_SAVE_DATA', id: d.id, ok: !!r, data: r ? r.data : null, at: r ? r.at : 0, cloud: !!(r && r.cloud), profile: r ? r.profile : '' }); };
+      if (C && C.loadGameSave) C.loadGameSave(id).then(reply, () => reply(null)); else reply(null);
+    }
+    else if (d.type === 'BG_SAVE_SET' && C && C.saveGameSave) C.saveGameSave(id, typeof d.data === 'string' ? d.data : null);
     else if (d.type === 'BG_STATE' && d.state != null && C && C.broadcastGameState) C.broadcastGameState(id, d.state);
     else if (d.type === 'BG_INPUT' && d.input != null && C && C.sendGameInput) C.sendGameInput(id, d.input);
     else if (d.type === 'BG_EVENT' && d.ev != null && C && C.sendGameEvent) C.sendGameEvent(id, d.ev, d.to ? { to: String(d.to) } : (d.exclude ? { exclude: String(d.exclude) } : {}));

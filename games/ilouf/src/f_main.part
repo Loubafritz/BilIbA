@@ -1,0 +1,268 @@
+// =====================================================================
+//  SONS, MUSIQUE, COMMANDES, RÉSEAU (coop Biliba), BOUCLE, CAMÉRA, DÉMARRAGE
+// =====================================================================
+let AC=null,master=null,musBus=null,sfxBus=null;
+function audioInit(){if(AC){if(AC.state==='suspended')AC.resume();return}try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.connect(AC.destination);sfxBus=AC.createGain();sfxBus.connect(master);musBus=AC.createGain();musBus.connect(master);setVol();music.play(music.want||'menu')}catch(e){AC=null}}
+function setVol(){if(!AC)return;sfxBus.gain.value=SET.vol;musBus.gain.value=SET.mus*.5}
+let noiseBuf=null;function nb(){if(!noiseBuf){noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}return noiseBuf}
+function tone(f,d,type,v,f2,when,out){if(!AC)return;out=out||sfxBus;const t=AC.currentTime+(when||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v||.2,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(out);o.start(t);o.stop(t+d+.05)}
+function noise(d,v,ff,q,type,when,ff2,out){if(!AC)return;out=out||sfxBus;const t=AC.currentTime+(when||0),s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=nb();f.type=type||'bandpass';f.frequency.setValueAtTime(ff||1000,t);if(ff2)f.frequency.exponentialRampToValueAtTime(ff2,t+d);f.Q.value=q||1;
+  g.gain.setValueAtTime(v||.2,t);g.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f);f.connect(g);g.connect(out);s.start(t);s.stop(t+d+.05)}
+function sfx(n){if(!AC)return;switch(n){
+  case 'tick':tone(880,.05,'square',.05);break;case 'open':tone(520,.08,'triangle',.12);tone(780,.1,'triangle',.1,null,.06);break;
+  case 'dig':noise(.15,.25,500,1,'lowpass',0,200);tone(120,.1,'sine',.15);break;case 'plant':tone(600,.08,'triangle',.12,900);tone(900,.08,'triangle',.08,null,.06);break;
+  case 'water':noise(.35,.15,2500,.8,'bandpass',0,1200);break;case 'fill':noise(.5,.18,700,1,'bandpass',0,2200);break;
+  case 'chop':noise(.08,.35,1800,2);tone(220,.08,'square',.1,120);break;case 'mine':tone(1400,.06,'square',.12,900);noise(.1,.25,3000,3);break;
+  case 'whoosh':noise(.15,.1,1200,1,'bandpass',0,400);break;case 'harvest':tone(660,.07,'triangle',.15);tone(990,.1,'triangle',.12,null,.07);break;
+  case 'pop':tone(700,.06,'sine',.2,1200);break;case 'pet':tone(500,.12,'sine',.15,700);tone(800,.15,'sine',.1,null,.1);break;
+  case 'place':tone(300,.08,'square',.1);noise(.08,.2,800,1);break;case 'nope':tone(220,.12,'square',.1,160);break;
+  case 'cast':noise(.25,.15,2000,1,'bandpass',0,600);break;case 'plouf':noise(.3,.3,900,1,'lowpass',0,200);tone(300,.15,'sine',.15,100);break;
+  case 'bite':tone(1200,.08,'square',.15);tone(1500,.1,'square',.15,null,.1);break;case 'hook':tone(400,.1,'sawtooth',.12,800);break;
+  case 'reel':tone(1800+Math.random()*400,.02,'square',.03);break;case 'reelin':noise(.2,.1,3000,1);break;
+  case 'catch':[523,659,784,1046].forEach((f,i)=>tone(f,.14,'triangle',.15,null,i*.08));break;case 'boing':tone(200,.3,'sine',.2,600);break;
+  case 'fanfare':[523,659,784,1046,784,1046].forEach((f,i)=>tone(f,.18,'triangle',.16,null,i*.1));break;
+  case 'level':[392,523,659,784,1046,1318].forEach((f,i)=>tone(f,.2,'square',.08,null,i*.08));break;
+  case 'coin':tone(988,.06,'square',.08);tone(1319,.12,'square',.08,null,.06);break;case 'craft':noise(.06,.2,2500,2);noise(.06,.2,2500,2,null,.12);tone(700,.1,'triangle',.1,null,.2);break;
+  case 'eat':for(let i=0;i<3;i++)noise(.05,.2,900,2,null,i*.1);break;case 'morning':[784,988,1175,1568].forEach((f,i)=>tone(f,.25,'sine',.12,null,i*.15));break;
+  case 'start':[392,523,659].forEach((f,i)=>tone(f,.18,'triangle',.14,null,i*.1));break;case 'jump':tone(300,.12,'sine',.12,600);break}}
+const music={cur:null,want:'menu',timer:null,step:0,
+  play(name){this.want=name;if(!AC||this.cur===name)return;this.cur=name;clearInterval(this.timer);this.step=0;
+    const day=name!=='night';const sp=name==='night'?.3:name==='menu'?.24:.21;const scale=day?[262,294,330,392,440,523,587,659,784]:[220,247,262,330,392,440,494,523,659];
+    const mel=name==='menu'?[0,2,4,5,4,2,4,7,5,4,2,0,2,4,2,1]:name==='night'?[4,2,0,2,4,5,4,2,0,-1,0,2,1,0,-1,0]:[4,5,7,5,4,2,0,2,4,4,2,0,1,2,4,5];
+    const bass=day?[131,98,110,87]:[110,82,98,73];
+    this.timer=setInterval(()=>{if(!AC||AC.state!=='running')return;const s=this.step++;
+      if(s%4===0)tone(bass[(s>>4)%4],sp*3.5,'sine',.16,null,0,musBus);if(s%2===1&&day)noise(.03,.05,7000,1,'highpass',0,null,musBus);
+      if(s%2===0){const m=mel[(s>>1)%16];if(m>=0&&(s>>1)%2===0||name==='menu')tone(scale[Math.max(0,m)%9],sp*1.6,name==='night'?'sine':'triangle',.07,null,0,musBus)}
+      if(s%8===6&&day)tone(scale[(s>>3)%3+4]*2,sp*.8,'sine',.03,null,0,musBus)},sp*1000)}};
+
+// =====================================================================
+//  COMMANDES
+// =====================================================================
+const keys={};let mouseL=false,locked=false,camYaw=0,camPitch=.55,holdT=0;
+function lockPointer(){if(isTouch||TEST)return;try{const r=cv.requestPointerLock&&cv.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+function unlockPointer(){try{if(document.pointerLockElement)document.exitPointerLock()}catch(e){}}
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;mouseL=false});
+// bloque Ctrl+D (favoris), Ctrl+S, Ctrl+F… pour qu'aucune fenêtre du navigateur ne s'ouvre en jouant
+const BLOCK_CTRL=new Set(['KeyD','KeyW','KeyA','KeyS','KeyZ','KeyQ','KeyR','KeyF','KeyG','KeyE','KeyT','KeyB','KeyV','KeyC','KeyH','KeyJ','KeyK','KeyL','KeyN','KeyP','KeyU','KeyO','KeyI','KeyY','KeyX','KeyM','Space','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Tab']);
+addEventListener('keydown',e=>{const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA')return;
+  if((e.ctrlKey||e.metaKey)&&e.code!=='F12'&&(BLOCK_CTRL.has(e.code)||'dwaszqrfgetbvchjklnpuoiyxm'.includes((e.key||'').toLowerCase()))){e.preventDefault();e.stopPropagation()}
+  if(G&&(e.altKey||e.code==='Space'||e.code==='Tab'||/^F[1-7]$/.test(e.code)||e.code==='F5'))e.preventDefault();
+},true);
+function goFull(){if(!SET.fs||isSpec()||TEST)return;try{const el=document.documentElement;if(!document.fullscreenElement&&el.requestFullscreen){const r=el.requestFullscreen({navigationUI:'hide'});if(r&&r.then)r.then(lockKb).catch(()=>{})}else lockKb()}catch(e){}}
+function lockKb(){try{if(navigator.keyboard&&navigator.keyboard.lock)navigator.keyboard.lock(['KeyW','KeyA','KeyS','KeyD','KeyZ','KeyQ','KeyR','KeyF','KeyE','KeyC','KeyV','KeyX','ControlLeft','ControlRight','Escape','Tab']).catch(()=>{})}catch(e){}}
+document.addEventListener('fullscreenchange',()=>{try{if(!document.fullscreenElement&&navigator.keyboard&&navigator.keyboard.unlock)navigator.keyboard.unlock()}catch(e){}});
+addEventListener('keydown',e=>{const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA')return;audioInit();
+  if(e.code==='Tab')e.preventDefault();
+  if(!G){return}
+  if(e.code==='Escape'){if(ui.panelK)ui.closePanel();else{ui.openPanel('pause')}return}
+  if(ui.panelK){if(e.code==='KeyE'||e.code==='Tab'&&ui.panelK==='bag'){ui.closePanel()}return}
+  if(keys[e.code])return;keys[e.code]=true;if(isSpec())return;
+  const d=/^Digit([1-8])$/.exec(e.code);if(d){selectSlot(+d[1]-1);return}
+  switch(e.code){
+  case 'Tab':ui.openPanel('bag','sac');break;
+  case 'KeyE':interact();break;
+  case 'KeyX':pickupDeco();break;
+  case 'KeyR':G.ghostR=(G.ghostR+1)%4;sfx('tick');break;
+  case 'KeyF':seedCycle(1);break;
+  case 'KeyC':SET.cam=(SET.cam+1)%3;saveSet();break;
+  case 'KeyV':G.me.dance=!G.me.dance;break;
+  case 'Space':if(G.me.onGround&&!G.me.sit){G.me.vy=6;G.me.onGround=false;sfx('jump')}break;
+  }});
+addEventListener('keyup',e=>{keys[e.code]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;mouseL=false;if(G&&G.fish&&G.fish.st==='reel')G.fish.hold=false});
+function pressMain(){if(!G||ui.panelK)return;mouseL=true;holdT=.38;
+  if(G.me.slot==='canne'){if(G.fish&&G.fish.st==='reel'){G.fish.hold=true;return}fishClick();return}useTool()}
+function releaseMain(){mouseL=false;if(!G)return;if(G.fish){if(G.fish.st==='charge')fishRelease();else if(G.fish.st==='reel')G.fish.hold=false}}
+cv.addEventListener('mousedown',e=>{audioInit();if(!G||isTouch||isSpec())return;if(ui.panelK)return;if(!locked&&!TEST){lockPointer();return}
+  if(e.button===0)pressMain();if(e.button===2)interact()});
+addEventListener('mouseup',e=>{if(e.button===0&&mouseL)releaseMain()});
+addEventListener('mousemove',e=>{if(!locked||!G)return;camYaw-=e.movementX*.0026*SET.sens;camPitch=cl(camPitch+e.movementY*.0022*SET.sens,.12,1.25)});
+addEventListener('wheel',e=>{if(!G||ui.panelK||!scr.hidden)return;const cur=SLOTS.indexOf(G.me.slot);selectSlot(cur+(e.deltaY>0?1:-1))},{passive:true});
+addEventListener('contextmenu',e=>e.preventDefault());
+$('pauseb').onclick=e=>{e.stopPropagation();ui.openPanel('pause')};$('bagb').onclick=e=>{e.stopPropagation();ui.openPanel('bag','sac')};
+panel.addEventListener('mousedown',e=>{if(e.target===panel)ui.closePanel()});
+$('hubb').onclick=()=>{saveNow();B.returnToHub()};
+// ---------- tactile ----------
+const touch={mx:0,mz:0,stickId:null,camId:null,lx:0,ly:0};
+if(isTouch){const st=$('tStick'),knob=st.querySelector('i');
+  st.addEventListener('touchstart',e=>{e.preventDefault();audioInit();const t=e.changedTouches[0];touch.stickId=t.identifier;touch.sx=t.clientX;touch.sy=t.clientY},{passive:false});
+  addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier===touch.stickId){const dx=cl((t.clientX-touch.sx)/50,-1,1),dz=cl((t.clientY-touch.sy)/50,-1,1);touch.mx=dx;touch.mz=dz;knob.style.transform='translate('+dx*30+'px,'+dz*30+'px)'}
+    else if(t.identifier===touch.camId){camYaw-=(t.clientX-touch.lx)*.006;camPitch=cl(camPitch+(t.clientY-touch.ly)*.004,.12,1.25);touch.lx=t.clientX;touch.ly=t.clientY}}},{passive:false});
+  addEventListener('touchend',e=>{for(const t of e.changedTouches){if(t.identifier===touch.stickId){touch.stickId=null;touch.mx=touch.mz=0;knob.style.transform=''}if(t.identifier===touch.camId)touch.camId=null}});
+  cv.addEventListener('touchstart',e=>{const t=e.changedTouches[0];if(t.clientX>innerWidth*.35&&touch.camId==null){touch.camId=t.identifier;touch.lx=t.clientX;touch.ly=t.clientY}},{passive:true});
+  const tb=(id,down,up)=>{const el=$(id);el.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();audioInit();down()},{passive:false});if(up)el.addEventListener('touchend',e=>{e.preventDefault();up()},{passive:false})};
+  tb('tMain',pressMain,releaseMain);tb('tE',()=>interact());tb('tJump',()=>{if(G&&G.me.onGround){G.me.vy=6;G.me.onGround=false}});tb('tX',()=>pickupDeco());tb('tR',()=>{if(G)G.ghostR=(G.ghostR+1)%4})}
+
+// =====================================================================
+//  RÉSEAU : l'hôte fait autorité sur l'île, chaque joueur garde SA progression sur SON profil
+// =====================================================================
+const NET={sendT:0,snapPending:false,sels:{},
+  myName(){return (B.isSolo()?(SET.name||B.account&&!B.account.isGuest&&B.account.name||'Toi'):(B.party.myNick||'Joueur')).slice(0,16)},
+  event(ev){if(!B.isSolo())B.sendEvent(ev)},
+  eventTo(cid,ev){if(B.isHost())B.sendEventTo(cid,ev)},
+  hello(){if(B.isClient()&&P)B.sendEvent({e:'hello',skin:P.skin,lvl:P.lvl})},
+  start(){if(B.isClient()||!P)return;audioInit();
+    let world;const isl=MYSAVE&&MYSAVE.island;let away=0;
+    if(isl){world=unpackWorld(isl);away=offlineDays(isl);for(let k=0;k<away;k++)newDay(world,true,P.lvl)}else world=newWorld(Math.floor(Math.random()*1e9),this.myName());
+    world.owner=this.myName();
+    let roster;if(B.isSolo())roster=[{id:0,name:this.myName(),skin:P.skin,me:true}];
+    else roster=B.party.players.slice(0,8).map((p,i)=>({id:i,cid:p.cid,name:String(p.name||'Joueur').slice(0,16),skin:p.cid===B.party.myCid?P.skin:(this.sels[p.cid]&&this.sels[p.cid].skin)||'kofi'}));
+    for(const r of roster)if(this.sels[r.cid])r.lvl=this.sels[r.cid].lvl;
+    startIsland(world,roster);G.ownerLvl=P.lvl;goFull();lockPointer();
+    if(away)setTimeout(()=>ui.banner('Pendant ton absence…','Ton île a poussé de '+away+' jour'+(away>1?'s':'')+' 🌱'),900);
+    if(B.isHost())this.sendSnap();saveSoon()},
+  snapSoon(){this.snapPending=true},
+  roster(){return G.players.map(p=>({id:p.id,cid:p.cid,name:p.name,skin:p.skin}))},
+  sendSnap(cid){const ev={e:'snap',w:packWorld(W),roster:this.roster(),olvl:P.lvl};if(cid)this.eventTo(cid,ev);else this.event(ev);this.snapPending=false;OPQ.length=0},
+  tick(dt){if(B.isSolo()||!G)return;
+    if(B.isHost()){if(this.snapPending)this.sendSnap();else if(OPQ.length){this.event({e:'ops',ops:OPQ.splice(0)})}}
+    this.sendT-=dt;if(this.sendT>0)return;this.sendT=1/12;
+    if(B.isHost()){this.aT=(this.aT|0)+1;const S={t:r2(W.time),d:W.day,wx:W.weather==='rain'?1:0,p:G.players.map(packPl)};if(this.aT%2===0)S.a=W.animals.map(a=>[a.i,r1(a.x),r1(a.z),r1(a.yaw||0),(a.vx||a.vz)?1:0]);B.sendState(S)}
+    else if(B.isClient()&&!isSpec()){B.sendInput(packPl(G.me))}},
+  applyState(S){if(!G||!S||!Array.isArray(S.p))return;W.time=S.t;if(S.d!==W.day&&S.d>W.day){W.day=S.d;ui.banner('Jour '+W.day,S.wx?'🌧️ Pluie : tout est arrosé !':'☀️ Beau temps sur l’île');sfx('morning')}W.weather=S.wx?'rain':'sun';
+    for(const s of S.p){const p=G.players.find(q=>q.id===s[0]);if(!p||(p===G.me&&!isSpec()))continue;unpackPl(p,s)}
+    if(S.a)for(const s of S.a){const a=W.animals.find(q=>q.i===s[0]);if(a)a.nt=[s[1],s[2],s[3],s[4]]}},
+  onInput(cid,inp){if(!G||!B.isHost()||!Array.isArray(inp))return;const p=G.players.find(q=>q.cid===cid);if(!p)return;unpackPl(p,inp,true)},
+  onEvent(ev,cid){if(!ev||typeof ev.e!=='string')return;
+    if(B.isHost()){
+      if(ev.e==='hello'){this.sels[cid]={skin:SKIN_I[ev.skin]!=null?ev.skin:'kofi',lvl:ev.lvl|0};if(G){const p=G.players.find(q=>q.cid===cid);if(p){p.skin=this.sels[cid].skin}}return}
+      if(ev.e==='need'){if(!G)return;let p=G.players.find(q=>q.cid===cid);if(!p){const pl=(B.party.players||[]).find(q=>q.cid===cid);const id=Math.max(-1,...G.players.map(q=>q.id))+1;p=mkPlayer(id,pl?String(pl.name).slice(0,16):'Copain',(this.sels[cid]||{}).skin||'kofi',cid,true);G.players.push(p);ui.feed(p.name+' arrive sur l’île !');this.sendSnap();return}this.sendSnap(cid);return}
+      if(!G)return;const p=G.players.find(q=>q.cid===cid);if(!p)return;
+      if(ev.e==='act'){const r=hostAct(p,ev.a);if(r)this.eventTo(cid,{e:'res',r})}
+      else if(ev.e==='skin'){p.skin=SKIN_I[ev.s]!=null?ev.s:'kofi';if(p.P3D){scene.remove(p.P3D.root);p.P3D=null}this.event({e:'skin',i:p.id,s:p.skin})}
+      else if(ev.e==='eat')shareBuff(p);
+      else if(ev.e==='fx'){fxEvent(ev);this.event(ev)}
+      else if(ev.e==='feed'){ui.feed(String(ev.txt).slice(0,80));this.event(ev)}
+    }else if(B.isClient()){
+      if(ev.e==='snap'&&ev.w){const nw=unpackWorld(ev.w);if(!G){startIsland(nw,ev.roster.map(r=>Object.assign({},r)));goFull();lockPointer()}else{const keep=G.me;W=nw;R.dirtyLand=true;R.dirtyObjs=true;R.dirtyCells=true;
+          for(const r of ev.roster){if(!G.players.find(q=>q.id===r.id))G.players.push(mkPlayer(r.id,r.name,r.skin,r.cid,r.cid!==B.party.myCid))}
+          for(const p of G.players.slice())if(!ev.roster.find(r=>r.id===p.id)&&p!==keep){if(p.P3D)scene.remove(p.P3D.root);G.players.splice(G.players.indexOf(p),1)}
+          clearAnimals()}G.ownerLvl=ev.olvl|0;ui.dirty=true;return}
+      if(!G)return;
+      if(ev.e==='ops'&&Array.isArray(ev.ops))applyOps(ev.ops);
+      else if(ev.e==='res'&&ev.r)applyRes(ev.r);
+      else if(ev.e==='skin'){const p=G.players.find(q=>q.id===ev.i);if(p&&p!==G.me){p.skin=ev.s;if(p.P3D){scene.remove(p.P3D.root);p.P3D=null}}}
+      else if(ev.e==='fx')fxEvent(ev);
+      else if(ev.e==='feed')ui.feed(String(ev.txt).slice(0,80));
+      else if(ev.e==='buff'){applyBuff(G.me,'vite',120);applyBuff(G.me,'chance',120);ui.hint((ev.from||'Un copain')+' partage son gâteau ! 🎂')}
+      else if(ev.e==='lobby'){leaveIsland()}}},
+  onPeerLeft(cid,name){if(!G){buildMenu();return}if(B.isHost()){const p=G.players.find(q=>q.cid===cid);if(p){if(p.P3D)scene.remove(p.P3D.root);G.players.splice(G.players.indexOf(p),1);this.snapSoon()}}ui.feed((name||'Un joueur')+' a quitté l’île')}
+};
+function fxEvent(ev){if(!G)return;const p=G.players.find(q=>q.id===ev.i);
+  if(ev.k==='catch'&&p&&p!==G.me){p.show={f:ev.f,t:2.2};confetti(p.x,1.6,p.z,14)}
+  else if(ev.k==='lvl'&&p&&p!==G.me){confetti(p.x,2,p.z,30);ui.feed(p.name+' passe niveau '+ev.n+' !')}
+  else if(ev.k==='proj'&&!G.auth){const t=String(ev.txt||'');ui.banner('🎉 '+t.split(' : ')[0],t.split(' : ')[1]||'');sfx('fanfare')}
+  else if(ev.k==='stars'&&!G.auth){ui.banner('⭐'.repeat(ev.n|0),'L’île gagne une étoile de charme !');sfx('fanfare')}}
+// joueur : [id,x,y,z,yaw,flags,slot,act,bx,bz,item,fish]
+function packPl(p){const fl=(p.onGround?1:0)|(p.sit?2:0)|(p.dance?4:0)|((p.fs|0)<<3);const F=p===G.me&&G.fish&&G.fish.bob?G.fish.bob:null;
+  return [p.id,r2(p.x),r2(p.y),r2(p.z),r2(p.yaw),fl,SLOTS.indexOf(p.slot),p.act|0,F?r1(F.x):0,F?r1(F.z):0,p===G.me?(P.item&&p.slot==='objet'?P.item:p.slot==='graines'?'g':''):p.item||'',p.show?FISH_I[p.show.f]+1:0]}
+function unpackPl(p,s,fromClient){p.nt={x:+s[1]||0,y:+s[2]||0,z:+s[3]||0,yaw:+s[4]||0};const fl=s[5]|0;p.onGround=!!(fl&1);p.sit=!!(fl&2);p.dance=!!(fl&4);p.fs=(fl>>3)&3;p.slot=SLOTS[s[6]]||'main';
+  if((s[7]|0)!==p.actSeen){if(p.actSeen!=null&&p.P3D){p.P3D.anim.act=1;p.P3D.anim.actK=p.slot}p.actSeen=s[7]|0}p.bx=+s[8]||0;p.bz=+s[9]||0;p.item=ITEMS[s[10]]?s[10]:'';
+  if(!p.seen){p.seen=true;p.x=p.nt.x;p.z=p.nt.z;p.y=p.nt.y}}
+B.onParty(p=>{if(B.isClient()&&!G){NET.hello();if(P)B.sendEvent({e:'need'})}if(!G&&!loading){if(SAVE.profileKey()!==bootKey)boot();else buildMenu()}});
+B.on('input',(cid,inp)=>{try{NET.onInput(cid,inp)}catch(e){console.warn(GID,e)}});
+B.on('state',st=>{try{NET.applyState(st)}catch(e){console.warn(GID,e)}});
+B.on('event',(ev,cid)=>{try{NET.onEvent(ev,cid)}catch(e){console.warn(GID,e)}});
+B.on('peerLeft',(cid,name)=>{try{NET.onPeerLeft(cid,name)}catch(e){}});
+B.onLeave(()=>{saveNow()});
+addEventListener('pagehide',()=>{try{saveNow()}catch(e){}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&P)try{saveNow()}catch(e){}});
+
+// =====================================================================
+//  BOUCLE DE JEU
+// =====================================================================
+const TIMESCALE=(()=>{const m=/[?&]fast(?:=(\d+))?/.exec(location.search);return m?(+m[1]||3):1})();
+let last=performance.now();
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000)*TIMESCALE;last=now;R.t+=dt;
+  try{if(G)step(dt);else menuStep(dt);syncRender(dt)}catch(e){console.error(e)}
+  if(!NORENDER)renderer.render(scene,cam)}
+function step(dt){const me=G.me;G.t+=dt;
+  G.autoT=(G.autoT||0)+dt;if(G.autoT>20){G.autoT=0;if(!isSpec())saveNow()}
+  if(!isSpec()&&!ui.panelK)moveMe(dt);else if(isSpec())interpPlayer(me,dt);
+  if(G.fish)updFishing(dt);
+  if(mouseL&&!ui.panelK&&me.slot!=='canne'&&!isSpec()){holdT-=dt;if(holdT<=0){holdT=.4;useTool()}}
+  for(const p of G.players){for(const k in p.buff){p.buff[k]-=dt;if(p.buff[k]<=0)delete p.buff[k]}if(p.show){p.show.t-=dt;if(p.show.t<=0)p.show=null}}
+  if(me.actCD>0)me.actCD-=dt;
+  updTime(dt);updAnimals(dt);
+  for(const p of G.players)if(p!==me)interpPlayer(p,dt);
+  NET.tick(dt);
+  G.saveT-=dt;if(G.saveT<=0){G.saveT=45;saveNow()}
+  const nk=nightK(W.time);if(nk>.6&&music.cur==='day')music.play('night');else if(nk<.3&&music.cur==='night')music.play('day');
+  ui.upd(dt);
+  // curseur et fantôme de déco
+  if(!isSpec()&&!ui.panelK){const s=me.slot;const it=P.item&&has(P.item)?ITEMS[P.item]:null;
+    if(s==='objet'&&it&&it.cat==='deco'){const D=DECOR[DECOR_I[it.deco]];const [x,z,w,h]=decoAnchor(me,D,G.ghostR);const ok=canPlace(D,x,z,w,h);setGhost(D.id,x,z,G.ghostR,ok);setCursor(x,z,w,h,ok)}
+    else{setGhost(null);if(['houe','arrosoir','graines','hache','pioche','main'].includes(s)){const [cx,cz]=frontCell(me);if(inb(cx,cz)){const ok=!!clickHint(me)||!!curTarget&&curTarget.k!=='hint';setCursor(cx,cz,1,1,ok)}}else setCursor(null)}}
+  else{setCursor(null);setGhost(null)}
+  updCamera(dt);G.occT=(G.occT||0)-dt;if(G.occT<=0){G.occT=.15;camOcclusion(me)}}
+function moveMe(dt){const me=G.me;let mx=0,mz=0;
+  if(keys.KeyW||keys.KeyZ||keys.ArrowUp)mz-=1;if(keys.KeyS||keys.ArrowDown)mz+=1;if(keys.KeyA||keys.KeyQ||keys.ArrowLeft)mx-=1;if(keys.KeyD||keys.ArrowRight)mx+=1;
+  if(isTouch){mx+=touch.mx;mz+=touch.mz}
+  const l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}
+  if(me.sit){if(l>.2)standUp();else{me.vx=me.vz=0;return}}
+  if(G.fish&&G.fish.st==='reel'){mx=mz=0}
+  const run=keys.ShiftLeft||keys.ShiftRight;let sp=(run?6.4:4.2)*(me.buff.vite>0?1.35:1);
+  const fx=-Math.sin(camYaw),fz=-Math.cos(camYaw),rx=Math.cos(camYaw),rz=-Math.sin(camYaw);
+  const vx=(fx*-mz+rx*mx)*sp,vz=(fz*-mz+rz*mx)*sp;
+  me.vx=lerp(me.vx,vx,Math.min(1,dt*12));me.vz=lerp(me.vz,vz,Math.min(1,dt*12));
+  if(l>.1){me.yaw=lerpAng(me.yaw,Math.atan2(vx,vz),Math.min(1,dt*12));if(me.dance)me.dance=false}
+  const nx=me.x+me.vx*dt,nz=me.z+me.vz*dt;
+  if(!blockedAt(W,nx,me.z,.3))me.x=nx;else me.vx=0;if(!blockedAt(W,me.x,nz,.3))me.z=nz;else me.vz=0;
+  if(blockedAt(W,me.x,me.z,.3)){// coincé (déco posée sur soi, terrain changé) : on se dégage
+    for(let r=.5;r<6;r+=.5){let done=false;for(let a=0;a<8;a++){const tx=me.x+Math.cos(a*PI/4)*r,tz=me.z+Math.sin(a*PI/4)*r;if(!blockedAt(W,tx,tz,.3)){me.x=tx;me.z=tz;done=true;break}}if(done)break}}
+  const gy=groundY(W,me.x,me.z);me.vy-=18*dt;me.y+=me.vy*dt;if(me.y<=gy){me.y=gy;me.vy=0;me.onGround=true}else if(me.y>gy+.05)me.onGround=false}
+const lerpAng=(a,b,t)=>a+wrapA(b-a)*t;
+function interpPlayer(p,dt){if(!p.nt)return;const k=Math.min(1,dt*10);const ox=p.x,oz=p.z;p.x=lerp(p.x,p.nt.x,k);p.z=lerp(p.z,p.nt.z,k);p.y=lerp(p.y,p.nt.y,k);p.yaw=lerpAng(p.yaw,p.nt.yaw,k);p.vx=(p.x-ox)/Math.max(dt,1e-4);p.vz=(p.z-oz)/Math.max(dt,1e-4);
+  if(Math.hypot(p.nt.x-p.x,p.nt.z-p.z)>6){p.x=p.nt.x;p.z=p.nt.z}}
+function updCamera(dt){const me=G.me;const d=[5,7.5,11][SET.cam|0]||7.5;const tx=me.x,ty=me.y+1.3,tz=me.z;
+  let cx=tx+Math.sin(camYaw)*Math.cos(camPitch)*d,cy=ty+Math.sin(camPitch)*d,cz=tz+Math.cos(camYaw)*Math.cos(camPitch)*d;cy=Math.max(cy,.8);
+  cam.position.set(lerp(cam.position.x,cx,Math.min(1,dt*10)),lerp(cam.position.y,cy,Math.min(1,dt*10)),lerp(cam.position.z,cz,Math.min(1,dt*10)));cam.lookAt(tx,ty,tz)}
+// menu : vue de l'île qui tourne doucement, avec mon perso devant la maison
+let menuP=null;
+function menuWorld(){const isl=MYSAVE&&MYSAVE.island;W=isl?unpackWorld(isl):newWorld(424242,'');R.dirtyLand=true;R.dirtyObjs=true;R.dirtyCells=true;clearAnimals();menuChar(true)}
+function menuChar(force){if(menuP&&!force)return;if(menuP)scene.remove(menuP.root);if(!P)return;menuP=buildChar(P.skin);const h=BUILDS.maison;menuP.root.position.set(h.x+1.5,.25,h.z+h.h+1.3);scene.add(menuP.root)}
+function menuStep(dt){if(!W)return;const a=R.t*.05;const cx=C0+2,cz=C0+2;cam.position.set(cx+Math.sin(a)*26,15,cz+Math.cos(a)*26);cam.lookAt(cx,0,cz-1);
+  if(menuP){menuP.root.rotation.y=a+Math.sin(R.t)*.2;animChar(menuP,{dance:1,onGround:true},dt)}
+  updAnimals(dt)}
+// =====================================================================
+//  SYNCHRO DU RENDU (persos, animaux, pêche)
+// =====================================================================
+R.animals={};R.lines={};R.bobs={};R.held={};
+function syncRender(dt){if(!W)return;
+  if(R.dirtyLand){buildLand();rebuildBuildings();rebuildProps();rebuildCells();R.dirtyBuild=false;miniBase=null}
+  if(R.dirtyBuild&&!ui.panelK){rebuildBuildings();R.dirtyBuild=false}
+  if(R.dirtyObjs)rebuildProps();if(R.dirtyCells)rebuildCells();
+  R.ok=true;animWater(R.t);
+  const focus=G?G.me:{x:C0,z:C0};updSky(dt,W.time,W.weather==='rain',focus);
+  if(menuP)menuP.root.visible=!G;
+  if(R.capitaine){const c=R.capitaine;c.anim.t+=dt;c.armR.rotation.set(-2.4+Math.sin(c.anim.t*3)*.4,0,-.2);c.head.rotation.y=Math.sin(c.anim.t*.7)*.4}
+  // animaux
+  const seenA={};for(const a of W.animals){let A=R.animals[a.i];if(!A){A=animalModel(a.sp);R.animals[a.i]=A;scene.add(A.root)}seenA[a.i]=1;A.root.position.set(a.x,groundY(W,a.x,a.z),a.z);A.root.rotation.y=a.yaw||0;animAnimal(A,a,dt)}
+  for(const k in R.animals)if(!seenA[k]){scene.remove(R.animals[k].root);delete R.animals[k]}
+  if(G){for(const p of G.players){if(!p.P3D){p.P3D=buildChar(p.skin);scene.add(p.P3D.root)}const M=p.P3D;M.root.position.set(p.x,p.y,p.z);M.root.rotation.y=p.yaw;
+      const item=p===G.me?(p.slot==='objet'?P.item:''):(p.slot==='objet'?p.item:'');setHand(M,p.slot,item);animChar(M,p,dt);
+      // poisson montré au-dessus de la tête
+      let hd=R.held[p.id];if(p.show){if(!hd||hd.userData.f!==p.show.f){if(hd)scene.remove(hd);hd=fishModel(FISH[FISH_I[p.show.f]]);hd.userData.f=p.show.f;scene.add(hd);R.held[p.id]=hd}hd.position.set(p.x,p.y+2.6+Math.sin(R.t*4)*.05,p.z);hd.rotation.y=R.t*2;M.armL.rotation.set(-2.9,0,.2);M.armR.rotation.set(-2.9,0,-.2)}
+      else if(hd){scene.remove(hd);delete R.held[p.id]}
+      // bouchon et fil
+      let bob=null;if(p===G.me&&G.fish&&G.fish.bob){bob=G.fish.bob}else if(p!==G.me&&p.fs&&(p.bx||p.bz))bob={x:p.bx,z:p.bz,y:0};
+      if(bob&&p.slot==='canne'){let b=R.bobs[p.id];if(!b){b=bobberModel();scene.add(b);R.bobs[p.id]=b}b.position.set(bob.x,bob.y,bob.z);let l=R.lines[p.id];if(!l){l=lineObj();R.lines[p.id]=l}
+        M.root.updateMatrixWorld(true);const tip=M.tip?M.tip.getWorldPosition(new THREE.Vector3()):new THREE.Vector3(p.x,p.y+2,p.z);setLine(l,tip,{x:bob.x,y:bob.y+.15,z:bob.z},p.fs===3?.05:.4);l.visible=b.visible=true}
+      else{if(R.bobs[p.id])R.bobs[p.id].visible=false;if(R.lines[p.id])R.lines[p.id].visible=false}}
+    for(const id in R.bobs)if(!G.players.find(p=>p.id==id)){scene.remove(R.bobs[id]);scene.remove(R.lines[id]);delete R.bobs[id];delete R.lines[id]}}
+  updFX(dt);updTags()}
+
+// =====================================================================
+//  DÉMARRAGE : on attend le profil du hub, on charge LA sauvegarde DE CE PROFIL
+// =====================================================================
+let bootKey=null;
+async function boot(){loading=true;buildMenu();
+  if(B.inHub&&!B.partyReceived){for(let i=0;i<30&&!B.partyReceived;i++)await new Promise(r=>setTimeout(r,100))}
+  bootKey=SAVE.profileKey();
+  const d=await SAVE.load();MYSAVE=d&&d.player?d:null;P=fixPlayer(MYSAVE&&MYSAVE.player);if(!MYSAVE){MYSAVE={player:P,island:null}}
+  loading=false;menuWorld();buildMenu();applySettings();
+  if(B.isClient())NET.hello(),B.sendEvent({e:'need'})}
+if(TEST){window.__T={get G(){return G},get W(){return W},get P(){return P},set P(v){P=v},get MYSAVE(){return MYSAVE},NET,SAVE,hostAct,send,useTool,interact,selectSlot,fishClick,fishRelease,fishHook,fishLand,rollCatch,saveNow,leaveIsland,newDay,ui,panelAct,R,cam,
+  setCam:(y,p)=>{camYaw=y;camPitch=p},keys,canPlace,decoAnchor,useItem,completeProj,projState,applyOps,packWorld,unpackWorld,buildMenu,OPQ}}
+requestAnimationFrame(frame);boot();

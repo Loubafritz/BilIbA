@@ -1,9 +1,10 @@
 {
-  "version": "v1.6",
+  "version": "v1.7",
   "date": "2026-12-18",
-  "title": "Œil admin visible à côté de l'étoile",
+  "title": "Sauvegarde de progression des jeux dans le profil",
   "notes": [
-    "Œil admin visible à côté de l'étoile"
+    "Nouveau SDK : BILIBA.loadData() / BILIBA.saveData(obj) rangent la progression d'un jeu dans le profil du joueur (cloud si compte connecté, sinon cet appareil).",
+    "Règles de la base : nouveau nœud biliba_saves_v1 (lecture/écriture par le seul propriétaire du compte)."
   ],
   "downloadUrl": "https://loubafritz.github.io/biliba-game/",
   "playUrl": "https://loubafritz.github.io/biliba-game/"

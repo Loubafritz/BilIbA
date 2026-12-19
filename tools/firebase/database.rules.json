@@ -28,6 +28,13 @@
       "publicRooms": { ".write": true },
       "sig": { ".write": true },
       "relay": { ".write": true }
+    },
+    "biliba_saves_v1": {
+      "$k": {
+        ".read": "auth != null && root.child('arcade_hub_v26/accounts/' + $k + '/uid').val() === auth.uid",
+        ".write": "auth != null && root.child('arcade_hub_v26/accounts/' + $k + '/uid').val() === auth.uid",
+        "$gid": { ".validate": "!newData.exists() || (newData.child('d').isString() && newData.child('d').val().length <= 250000 && newData.child('at').isNumber())" }
+      }
     }
   }
 }

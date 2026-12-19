@@ -1,0 +1,262 @@
+// =====================================================================
+//  DONNÉES : outils, SDK, sauvegarde sur le profil, objets, cultures, poissons, déco, recettes
+// =====================================================================
+const $=id=>document.getElementById(id);
+const cl=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rnd=(a,b)=>a+Math.random()*(b-a), rint=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[Math.floor(Math.random()*a.length)];
+const wrapA=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
+const fmtN=n=>Math.round(n).toLocaleString('fr-FR');
+const TEST=/[?&]test/.test(location.search);
+const GID='ilouf';
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// ---------- SDK Biliba (fichier ouvert seul sans le dossier _sdk : SDK « solo » minimal) ----------
+if(!window.BILIBA){const h={party:[],state:[],input:[],event:[],peerLeft:[],records:[]};const SOLO={role:'SOLO',myCid:'solo',myNick:'Joueur',players:[{cid:'solo',name:'Joueur',isHost:true}]};const P=GID+'_';
+  const st={get(k){try{return localStorage.getItem(P+k)}catch(e){return null}},set(k,v){try{localStorage.setItem(P+k,String(v))}catch(e){}},remove(k){try{localStorage.removeItem(P+k)}catch(e){}},getJSON(k,d=null){try{const v=JSON.parse(localStorage.getItem(P+k)||'null');return v==null?d:v}catch(e){return d}},setJSON(k,v){try{localStorage.setItem(P+k,JSON.stringify(v))}catch(e){}}};
+  window.BILIBA={inHub:false,gameId:GID,party:SOLO,partyReceived:true,account:{name:'Joueur',isGuest:true,skin:'kofi'},worldRecords:{},storage:st,on(k,f){if(h[k])h[k].push(f);return this},off(){return this},onParty(f){f(SOLO);return this},
+    isHost:()=>false,isClient:()=>false,isSolo:()=>true,isSpectator:()=>false,sendState(){},sendInput(){},sendEvent(){},sendEventTo(){},result(){},submitRecord(){},challenge(){},addProgress(){},setSkin(){},toast(){},refreshHub(){},setSummary(){},returnToHub(){history.back()},onLeave(){return this}}}
+const B=window.BILIBA;
+const store=B.storage;
+const isSpec=()=>!!(B.isSpectator&&B.isSpectator());
+
+// =====================================================================
+//  SAUVEGARDE SUR LE PROFIL
+//  1) Hub Biliba avec la sauvegarde de profil (SDK : BILIBA.loadData / BILIBA.saveData, voir INTEGRATION-BILIBA.md) :
+//     la progression est rangée dans le compte du joueur (cloud), retrouvée sur n'importe quel appareil.
+//  2) Sinon : BILIBA.storage (localStorage préfixé « ilouf_ ») avec une clé PAR PROFIL (clé du compte Biliba, ou « invite »).
+//  Les deux sont toujours écrits ; au chargement, la copie la plus récente gagne.
+// =====================================================================
+const SAVE={
+  ver:1,last:null,cloud:false,cloudOk:false,status:'',
+  profileKey(){const a=B.account||{};if(a.isGuest||!a.name)return 'invite';return 'p_'+String(a.key||a.name).toLowerCase().replace(/[^a-z0-9_-]/g,'_').slice(0,32)},
+  profileName(){const a=B.account||{};return a.isGuest||!a.name?'Invité':String(a.name).slice(0,20)},
+  hasProfileApi(){return typeof B.loadData==='function'&&typeof B.saveData==='function'},
+  readLocal(){const d=store.getJSON('save_'+this.profileKey(),null);return d&&typeof d==='object'?d:null},
+  async load(){
+    let local=this.readLocal(),remote=null;this.cloud=false;this.cloudOk=false;
+    if(this.hasProfileApi()&&B.inHub){try{const r=await Promise.race([B.loadData(),new Promise(res=>setTimeout(()=>res(null),6000))]);
+      if(r&&r.ok){this.cloudOk=true;this.cloud=!!r.cloud;if(r.data&&typeof r.data==='object')remote=r.data}}catch(e){console.warn(GID,'loadData',e)}}
+    let best=local;if(remote&&(!local||(remote.at||0)>=(local.at||0)))best=remote;
+    this.last=best;return best},
+  write(data){if(!data)return;data.v=this.ver;data.at=Date.now();data.profile=this.profileName();
+    store.setJSON('save_'+this.profileKey(),data);
+    if(this.cloudOk){try{B.saveData(data);this.status='cloud'}catch(e){this.status='local'}}else this.status='local';
+    this.last=data;return this.status},
+  wipe(){store.remove('save_'+this.profileKey());if(this.cloudOk)try{B.saveData(null)}catch(e){}this.last=null},
+  // code à copier pour déplacer sa sauvegarde à la main
+  exportCode(d){try{return 'ILOUF1:'+btoa(unescape(encodeURIComponent(JSON.stringify(d||this.last||{}))))}catch(e){return ''}},
+  importCode(s){s=String(s||'').trim();if(!s.startsWith('ILOUF1:'))return null;try{const d=JSON.parse(decodeURIComponent(escape(atob(s.slice(7)))));return d&&typeof d==='object'&&d.player?d:null}catch(e){return null}}
+};
+
+// =====================================================================
+//  SKINS (Kofi par défaut : locks noires, peau noire, tout en vert, sac rouge)
+// =====================================================================
+const SKINS=[
+ {id:'kofi',     name:'Kofi',               skin:'#3b2416',top:'#22a447',bot:'#1b8a3b',shoe:'#167a33',look:'kofi',     desc:'Locks noires, tout en vert, sac à dos rouge. Le roi de l’île.'},
+ {id:'fermiere', name:'Margotte la Fermière',skin:'#f2c49c',top:'#ff8fb8',bot:'#4a7ad8',shoe:'#7a4a2a',look:'fermier',  desc:'Salopette bleue et chapeau de paille. Parle aux carottes.'},
+ {id:'pepette',  name:'Pépette',            skin:'#ffd2b0',top:'#ffd23f',bot:'#ff5fa2',shoe:'#2b1d4f',look:'pepette',  desc:'Couettes roses, rit tout le temps.'},
+ {id:'capitaine',name:'Capitaine Moustache',skin:'#f2b48c',top:'#2f4a9e',bot:'#1e2f66',shoe:'#111',   look:'capitaine',desc:'Vieux loup de mer. A pêché une baleine… de poche.'},
+ {id:'nounours', name:'Gros Nounours',      skin:'#a8673a',top:'#a8673a',bot:'#8a5229',shoe:'#5a3418',look:'nounours', desc:'Adore le miel de la ruche.'},
+ {id:'citron',   name:'Ninja Citron',       skin:'#ffe14d',top:'#ffe14d',bot:'#2b1d4f',shoe:'#2b1d4f',look:'citron',   desc:'Arrose les plantes sans un bruit.'},
+ {id:'astro',    name:'Astro Pipo',         skin:'#ffd2b0',top:'#f4f4ff',bot:'#c9c9e0',shoe:'#ff8a3d',look:'astro',    desc:'Cultive des choux étoilés venus de l’espace.'},
+ {id:'mamie',    name:'Mamie Turbo',        skin:'#f6c9a8',top:'#9b59d0',bot:'#5b3a8a',shoe:'#7a4a2a',look:'mamie',    desc:'Reine de la tarte à la citrouille.'},
+ {id:'biscuit',  name:'Biscuit-3000',       skin:'#b9c3cf',top:'#8fa1b3',bot:'#6b7c8f',shoe:'#3c4656',look:'robot',    desc:'Robot jardinier. Ne rouille pas sous la pluie.'},
+ {id:'patate',   name:'Pirate Patate',      skin:'#e7b98a',top:'#e8e0d0',bot:'#5a3a1a',shoe:'#2b1d1d',look:'pirate',   desc:'Cherche les coffres au fond de la mer.'},
+ {id:'glacon',   name:'Glaçon le Yéti',     skin:'#e8f6ff',top:'#e8f6ff',bot:'#cfe9fb',shoe:'#8fc6ea',look:'yeti',     desc:'En vacances au soleil, enfin.'},
+ {id:'minou',    name:'Minou Pixel',        skin:'#ffb067',top:'#ff8a3d',bot:'#2b1d4f',shoe:'#fff',   look:'chat',     desc:'Pêche surtout pour manger le poisson.'},
+ {id:'dino',     name:'Dino Fred',          skin:'#ffd2b0',top:'#8f6bff',bot:'#6a48d6',shoe:'#ffd23f',look:'dino',     desc:'Capuche de dino à pics.'},
+ {id:'fantome',  name:'Boubou le Fantôme',  skin:'#ffffff',top:'#ffffff',bot:'#f0f0ff',shoe:'#e0e0f0',look:'fantome',  desc:'Hante gentiment le potager la nuit.'},
+];
+const SKIN_I=Object.fromEntries(SKINS.map((s,i)=>[s.id,i]));
+
+// =====================================================================
+//  OBJETS (inventaire) — p = prix de vente
+// =====================================================================
+const ITEMS={
+  bois:{n:'Bois',ic:'🪵',p:4,cat:'mat'}, pierre:{n:'Pierre',ic:'🪨',p:3,cat:'mat'}, fibre:{n:'Fibre',ic:'🌿',p:2,cat:'mat'},
+  cristal:{n:'Cristal',ic:'💎',p:60,cat:'mat'}, coquillage:{n:'Coquillage',ic:'🐚',p:14,cat:'mat'}, fleur:{n:'Fleur',ic:'🌸',p:8,cat:'mat'},
+  pomme:{n:'Pomme',ic:'🍎',p:22,cat:'prod'}, miel:{n:'Miel',ic:'🍯',p:95,cat:'prod'},
+  oeuf:{n:'Œuf',ic:'🥚',p:30,cat:'prod'}, oeuf_or:{n:'Œuf doré',ic:'🌟',p:260,cat:'prod'}, lait:{n:'Lait',ic:'🥛',p:85,cat:'prod'}, laine:{n:'Laine',ic:'🧶',p:120,cat:'prod'},
+  botte:{n:'Vieille botte',ic:'👢',p:1,cat:'junk'}, chaussette:{n:'Chaussette perdue',ic:'🧦',p:5,cat:'junk'},
+  bouteille:{n:'Bouteille à la mer',ic:'🍾',p:0,cat:'use',desc:'Ouvre-la (clic) : il y a un message… et un cadeau !'},
+  coffre:{n:'Coffre au trésor',ic:'🧰',p:0,cat:'use',desc:'Ouvre-le (clic) pour découvrir le trésor.'},
+};
+// ---------- Cultures ----------
+//  d = jours de pousse (il faut arroser chaque jour), re = repousse après récolte (jours), p = prix de vente, s = prix des graines
+const CROPS=[
+ {id:'salade',    n:'Salade',      ic:'🥬',s:10, d:1,re:0,p:28, lvl:1, col:'#7ed957',xp:4},
+ {id:'carotte',   n:'Carotte',     ic:'🥕',s:15, d:2,re:0,p:46, lvl:1, col:'#ff8a1f',xp:6},
+ {id:'ble',       n:'Blé',         ic:'🌾',s:6,  d:2,re:0,p:18, lvl:1, col:'#f2c94c',xp:4},
+ {id:'patate',    n:'Patate',      ic:'🥔',s:20, d:2,re:0,p:55, lvl:2, col:'#c8955a',xp:7},
+ {id:'tomate',    n:'Tomate',      ic:'🍅',s:35, d:3,re:1,p:30, lvl:3, col:'#ff3b3b',xp:6},
+ {id:'mais',      n:'Maïs',        ic:'🌽',s:28, d:3,re:0,p:75, lvl:4, col:'#ffd23f',xp:9},
+ {id:'fraise',    n:'Fraise',      ic:'🍓',s:45, d:2,re:1,p:36, lvl:5, col:'#ff2e55',xp:6},
+ {id:'tournesol', n:'Tournesol',   ic:'🌻',s:25, d:2,re:0,p:72, lvl:6, col:'#ffcc00',xp:9},
+ {id:'aubergine', n:'Aubergine',   ic:'🍆',s:50, d:3,re:2,p:62, lvl:7, col:'#7a3fb0',xp:9},
+ {id:'citrouille',n:'Citrouille',  ic:'🎃',s:70, d:4,re:0,p:240,lvl:8, col:'#ff8a1f',xp:22},
+ {id:'pasteque',  n:'Pastèque',    ic:'🍉',s:90, d:5,re:0,p:340,lvl:10,col:'#2f9e44',xp:28},
+ {id:'chou',      n:'Chou étoilé', ic:'💫',s:160,d:6,re:0,p:760,lvl:12,col:'#b07aff',xp:50},
+];
+const CROP_I=Object.fromEntries(CROPS.map((c,i)=>[c.id,i]));
+for(const c of CROPS){ITEMS[c.id]={n:c.n,ic:c.ic,p:c.p,cat:'crop'};ITEMS['g_'+c.id]={n:'Graines de '+c.n.toLowerCase(),ic:'🌱',sub:c.ic,p:Math.max(1,Math.floor(c.s/2)),cat:'seed',crop:c.id}}
+
+// ---------- Poissons ----------
+//  w = où : douce (étangs), mer (près des côtes), large (loin du bord : bout du ponton, îlot)
+//  t = jour/nuit/any, rain = seulement sous la pluie, r = rareté 1..5, d = difficulté (1..5)
+const FISH=[
+ {id:'gardon',  n:'Gardon Grognon',      w:'douce',t:'any', r:1,a:10, b:25, p:30,  d:1,c:['#9aa7b0','#e8eef0','#d06a4a'],sh:'fish'},
+ {id:'tetard',  n:'Têtard Géant',        w:'douce',t:'jour',r:1,a:8,  b:20, p:24,  d:1,c:['#4a4a3a','#8a8a6a','#2a2a1a'],sh:'round'},
+ {id:'carpe',   n:'Carpe Coussin',       w:'douce',t:'any', r:2,a:30, b:70, p:70,  d:2,c:['#c8963e','#f3dca0','#a8702a'],sh:'round'},
+ {id:'perche',  n:'Perche Perchée',      w:'douce',t:'jour',r:2,a:15, b:40, p:62,  d:2,c:['#9bbf4a','#f0f0c0','#ff7a3a'],sh:'stripe'},
+ {id:'truite',  n:'Truite Arc-en-ciel',  w:'douce',t:'any', r:3,a:25, b:60, p:140, d:3,c:['#7ab0a0','#ffe0e8','#ff6fa0'],sh:'fish',rain:1},
+ {id:'brochet', n:'Brochet Bougon',      w:'douce',t:'any', r:3,a:50, b:110,p:180, d:4,c:['#6a8a4a','#d8e4b0','#4a6a2a'],sh:'long'},
+ {id:'anguille',n:'Anguille Spaghetti',  w:'douce',t:'nuit',r:3,a:40, b:120,p:160, d:3,c:['#6a6a3a','#b0b080','#3a3a2a'],sh:'eel'},
+ {id:'ronron',  n:'Poisson-Chat Ronron', w:'douce',t:'nuit',r:4,a:40, b:90, p:260, d:4,c:['#6a5a4a','#c8b8a0','#3a2a1a'],sh:'cat'},
+ {id:'sardine', n:'Sardine Sardonique',  w:'mer',  t:'any', r:1,a:10, b:20, p:24,  d:1,c:['#8fb7d9','#eef6ff','#5a87b0'],sh:'fish'},
+ {id:'maquereau',n:'Maquereau Mou',      w:'mer',  t:'any', r:1,a:20, b:40, p:40,  d:2,c:['#3d7fa8','#e0f0f8','#2a5a80'],sh:'stripe'},
+ {id:'crabe',   n:'Crabe Pince-Mi',      w:'mer',  t:'any', r:2,a:10, b:25, p:66,  d:2,c:['#ff6a4a','#ffc0a0','#c03a2a'],sh:'crab'},
+ {id:'bar',     n:'Bar Bavard',          w:'mer',  t:'jour',r:2,a:30, b:70, p:90,  d:2,c:['#a8b8c8','#f0f4f8','#7a8a9a'],sh:'fish'},
+ {id:'rouget',  n:'Rouget Rougissant',   w:'mer',  t:'jour',r:2,a:15, b:35, p:86,  d:3,c:['#ff7a8a','#ffe0e0','#e04a5a'],sh:'fish'},
+ {id:'poulpe',  n:'Poulpe Pouet',        w:'mer',  t:'nuit',r:3,a:30, b:90, p:170, d:3,c:['#c06ad8','#f0c8ff','#8a3aa8'],sh:'squid'},
+ {id:'raie',    n:'Raie Ravie',          w:'mer',  t:'any', r:3,a:50, b:150,p:200, d:3,c:['#c8a878','#f8f0e0','#8a6a3a'],sh:'flat'},
+ {id:'hippo',   n:'Hippocampe Hop',      w:'mer',  t:'jour',r:4,a:8,  b:18, p:300, d:4,c:['#ffb03a','#fff0b0','#ff7a1a'],sh:'horse'},
+ {id:'thon',    n:'Thon Tonton',         w:'large',t:'any', r:2,a:60, b:180,p:160, d:3,c:['#3a5a9a','#d0e0f0','#ffd23f'],sh:'fish'},
+ {id:'calamar', n:'Calamar Lumino',      w:'large',t:'nuit',r:3,a:40, b:120,p:220, d:3,c:['#5ce0ff','#d0faff','#2aa0d0'],sh:'squid'},
+ {id:'espadon', n:'Espadon Escrime',     w:'large',t:'jour',r:4,a:150,b:300,p:450, d:5,c:['#4a6ab0','#dce8f8','#2a4a8a'],sh:'sword'},
+ {id:'lune',    n:'Poisson-Lune Rêveur', w:'large',t:'nuit',r:4,a:80, b:200,p:400, d:3,c:['#c8c8d8','#f4f4ff','#9a9ab0'],sh:'round'},
+ {id:'lotte',   n:'Lotte Lanterne',      w:'large',t:'nuit',r:4,a:40, b:100,p:380, d:4,c:['#5a4a6a','#9a8aa8','#ffd23f'],sh:'lamp'},
+ {id:'requin',  n:'Requin Câlin',        w:'large',t:'any', r:5,a:200,b:400,p:800, d:5,c:['#7a8ea8','#f0f4f8','#5a6e88'],sh:'shark'},
+ {id:'arcenciel',n:'Poisson Prisme',     w:'large',t:'any', r:5,a:50, b:90, p:1000,d:5,c:['#ff5fa2','#ffd23f','#5cc6ff'],sh:'fish',rain:1},
+ {id:'baleine', n:'Baleine de Poche',    w:'large',t:'any', r:5,a:300,b:600,p:1500,d:5,c:['#4a7ab8','#d8e8f8','#2a5a98'],sh:'whale',leg:1},
+];
+const FISH_I=Object.fromEntries(FISH.map((f,i)=>[f.id,i]));
+for(const f of FISH)ITEMS['f_'+f.id]={n:f.n,ic:'🐟',p:f.p,cat:'fish',fish:f.id};
+const RARW=[0,50,28,13,6,1.6];
+const RARN=['','Commun','Peu commun','Rare','Très rare','Légendaire'];
+const WHERE_N={douce:'Étang',mer:'Mer (bord)',large:'Grand large'};
+const TIME_N={any:'Jour et nuit',jour:'Le jour',nuit:'La nuit'};
+
+// ---------- Cuisine (marmite / feu de camp) ----------
+//  « poisson » = n'importe quel poisson (le moins cher est utilisé), « poisson_mer » = poisson de mer ou du large
+//  buff : vite (vitesse), chance (pêche : poissons rares), tous = partagé avec les copains proches
+const FOODS=[
+ {id:'brochette',n:'Poisson grillé',      ic:'🍢',p:95, need:{poisson:1},                         buff:'chance',lvl:1},
+ {id:'pain',     n:'Pain de campagne',    ic:'🍞',p:75, need:{ble:3},                             buff:'vite',lvl:1},
+ {id:'salade_c', n:'Salade composée',     ic:'🥗',p:115,need:{salade:1,tomate:1},                  buff:'vite',lvl:3},
+ {id:'omelette', n:'Omelette',            ic:'🍳',p:95, need:{oeuf:2},                            buff:'vite',lvl:2},
+ {id:'soupe',    n:'Soupe de poisson',    ic:'🍲',p:230,need:{poisson:1,carotte:1,patate:1},       buff:'chance',lvl:3},
+ {id:'sushi',    n:'Sushi de l’île',      ic:'🍣',p:160,need:{poisson_mer:1,ble:1},                buff:'chance',lvl:4},
+ {id:'smoothie', n:'Smoothie fraise',     ic:'🥤',p:210,need:{fraise:2,lait:1},                    buff:'vite',lvl:5},
+ {id:'confiture',n:'Confiture',           ic:'🫙',p:330,need:{fraise:3,miel:1},                    buff:'vite',lvl:6},
+ {id:'tarte',    n:'Tarte à la citrouille',ic:'🥧',p:470,need:{citrouille:1,ble:2,oeuf:1},         buff:'chance',lvl:8},
+ {id:'gateau',   n:'Gâteau des copains',  ic:'🎂',p:540,need:{ble:2,oeuf:2,lait:1,fraise:1},       buff:'tous',lvl:6},
+];
+for(const f of FOODS)ITEMS[f.id]={n:f.n,ic:f.ic,p:f.p,cat:'food',food:f.id};
+
+// ---------- Déco & objets à poser ----------
+//  ch = charme de l'île, w×h = cases, solid = bloque le passage, rec = recette (établi), price = boutique, lvl = niveau requis
+//  fx : light (brille la nuit), sprink (arroseur, rayon), hive (ruche), tree (pommier), cook (feu de cuisine), seat
+const DECOR=[
+ {id:'cloture',   n:'Clôture en bois',     ic:'🪵',ch:1, w:1,h:1,solid:1,rec:{bois:2},lvl:1},
+ {id:'chemin_p',  n:'Chemin de pierre',    ic:'⬜',ch:1, w:1,h:1,flat:1, rec:{pierre:1},lvl:1},
+ {id:'chemin_b',  n:'Chemin de planches',  ic:'🟫',ch:1, w:1,h:1,flat:1, rec:{bois:1},lvl:1},
+ {id:'panneau',   n:'Panneau',             ic:'🪧',ch:1, w:1,h:1,solid:1,rec:{bois:2},lvl:1},
+ {id:'caisse',    n:'Caisse en bois',      ic:'📦',ch:1, w:1,h:1,solid:1,rec:{bois:3},lvl:1},
+ {id:'lanterne',  n:'Lanterne',            ic:'🏮',ch:3, w:1,h:1,solid:1,rec:{bois:2,pierre:1},lvl:1,fx:'light'},
+ {id:'banc',      n:'Banc',                ic:'🪑',ch:3, w:2,h:1,solid:1,rec:{bois:4},lvl:2,fx:'seat'},
+ {id:'pot',       n:'Pot de fleurs',       ic:'🪴',ch:3, w:1,h:1,solid:1,rec:{pierre:2,fleur:1},lvl:2},
+ {id:'feu',       n:'Feu de camp',         ic:'🔥',ch:4, w:1,h:1,solid:1,rec:{bois:3,pierre:3},lvl:2,fx:'cook'},
+ {id:'epouvantail',n:'Épouvantail',        ic:'🧑‍🌾',ch:4,w:1,h:1,solid:1,rec:{bois:3,fibre:3},lvl:3},
+ {id:'arroseur',  n:'Arroseur',            ic:'💦',ch:2, w:1,h:1,solid:1,rec:{pierre:4,cristal:1},lvl:4,fx:'sprink',rad:1},
+ {id:'ruche',     n:'Ruche',               ic:'🐝',ch:4, w:1,h:1,solid:1,rec:{bois:6,fleur:3},lvl:5,fx:'hive'},
+ {id:'hamac',     n:'Hamac',               ic:'🏝️',ch:5,w:2,h:1,solid:1,rec:{bois:3,fibre:6},lvl:4,fx:'seat'},
+ {id:'fontaine',  n:'Fontaine',            ic:'⛲',ch:10,w:2,h:2,solid:1,rec:{pierre:12,cristal:2},lvl:8,fx:'light'},
+ {id:'arroseur2', n:'Grand arroseur',      ic:'🌧️',ch:3,w:1,h:1,solid:1,rec:{pierre:8,cristal:3},lvl:9,fx:'sprink',rad:2},
+ {id:'fleurs_r',  n:'Massif de fleurs roses',ic:'🌷',ch:2,w:1,h:1,price:45,lvl:1},
+ {id:'fleurs_b',  n:'Massif de fleurs bleues',ic:'💠',ch:2,w:1,h:1,price:45,lvl:1},
+ {id:'boite',     n:'Boîte aux lettres',   ic:'📮',ch:3, w:1,h:1,solid:1,price:100,lvl:1},
+ {id:'palmier',   n:'Palmier',             ic:'🌴',ch:3, w:1,h:1,solid:1,price:120,lvl:2},
+ {id:'nain',      n:'Nain de jardin',      ic:'🧙',ch:4, w:1,h:1,solid:1,price:180,lvl:2},
+ {id:'parasol',   n:'Parasol de plage',    ic:'⛱️',ch:4,w:1,h:1,solid:1,price:150,lvl:3},
+ {id:'pommier',   n:'Pommier',             ic:'🍎',ch:4, w:1,h:1,solid:1,price:300,lvl:3,fx:'tree'},
+ {id:'guirlande', n:'Guirlande lumineuse', ic:'✨',ch:5, w:2,h:1,solid:1,price:220,lvl:4,fx:'light'},
+ {id:'tente',     n:'Tente',               ic:'⛺',ch:6, w:2,h:2,solid:1,price:420,lvl:5},
+ {id:'toboggan',  n:'Toboggan',            ic:'🛝',ch:8, w:2,h:2,solid:1,price:650,lvl:6},
+ {id:'moulin',    n:'Moulin à vent',       ic:'🌬️',ch:12,w:2,h:2,solid:1,price:1500,lvl:9},
+ {id:'statue',    n:'Statue de Kofi',      ic:'🗿',ch:15,w:2,h:2,solid:1,price:2200,lvl:10},
+ {id:'bonhomme',  n:'Bonhomme de neige',   ic:'⛄',ch:6, w:1,h:1,solid:1,lvl:1,gift:1},
+ {id:'aquarium',  n:'Aquarium',            ic:'🐠',ch:12,w:2,h:1,solid:1,lvl:1,gift:1,fx:'light'},
+ {id:'trophee',   n:'Trophée du pêcheur',  ic:'🏆',ch:20,w:1,h:1,solid:1,lvl:1,gift:1},
+];
+const DECOR_I=Object.fromEntries(DECOR.map((d,i)=>[d.id,i]));
+for(const d of DECOR)ITEMS['d_'+d.id]={n:d.n,ic:d.ic,p:Math.max(1,Math.floor((d.price||Object.entries(d.rec||{}).reduce((s,[k,n])=>s+(ITEMS[k]?ITEMS[k].p:5)*n,0)*2||50)/3)),cat:'deco',deco:d.id};
+
+// ---------- Outils (5 niveaux max 3) ----------
+const TOOLS=[
+ {id:'main',    n:'Main',         ic:'✋'},
+ {id:'houe',    n:'Houe',         ic:'⛏️'},
+ {id:'arrosoir',n:'Arrosoir',     ic:'🚿'},
+ {id:'hache',   n:'Hache',        ic:'🪓'},
+ {id:'pioche',  n:'Pioche',       ic:'🔨'},
+ {id:'canne',   n:'Canne à pêche',ic:'🎣'},
+];
+// améliorations (boutique) : niveau 2 et 3
+const UPGR={
+ houe:    [null,null,{n:'Houe large',   d:'Retourne 3 cases d’un coup.',cost:350, need:{pierre:8},lvl:2},{n:'Houe géante',d:'Retourne 3×3 cases.',cost:1800,need:{cristal:2},lvl:6}],
+ arrosoir:[null,null,{n:'Arrosoir large',d:'Arrose 3 cases, 40 d’eau.',cost:400, need:{pierre:10},lvl:3},{n:'Arrosoir géant',d:'Arrose 3×3 cases, 80 d’eau.',cost:2000,need:{cristal:3},lvl:7}],
+ hache:   [null,null,{n:'Hache solide', d:'Abat un arbre en 2 coups.', cost:300, need:{pierre:6},lvl:2},{n:'Hache en cristal',d:'Un seul coup !',cost:1500,need:{cristal:2},lvl:6}],
+ pioche:  [null,null,{n:'Pioche solide',d:'Casse un rocher en 2 coups, plus de cristaux.',cost:300,need:{bois:6},lvl:2},{n:'Pioche en cristal',d:'Un coup, beaucoup de cristaux.',cost:1500,need:{cristal:2},lvl:6}],
+ canne:   [null,null,{n:'Canne pro',    d:'Zone de prise plus grande, poissons rares plus fréquents.',cost:500,need:{bois:5,fibre:5},lvl:3},{n:'Canne dorée',d:'Touches plus rapides, encore plus de raretés.',cost:2500,need:{cristal:3},lvl:8}],
+};
+const CAN_CAP=[0,20,40,80];
+
+// =====================================================================
+//  L'ÎLE : grille de 80×80 cases (1 case = 1 m), zones à débloquer, bâtiments à emplacement fixe
+// =====================================================================
+const N=80,C0=40;
+const ZONES=[
+ {id:0,n:'Le Cœur de l’île',  cx:40,cy:40,r:10.5,cost:0},
+ {id:1,n:'Prairie du Levant', cx:55,cy:41,r:8.2, cost:1500, lvl:2,need:{bois:20},     sign:[49,41],desc:'Une grande prairie plate, parfaite pour les animaux.'},
+ {id:2,n:'Bois des Lucioles', cx:40,cy:24.5,r:8.6,cost:3500,lvl:4,need:{pierre:30},   sign:[40,31],desc:'Une forêt avec un grand étang, des cristaux et des lucioles la nuit.'},
+ {id:3,n:'Plage des Coquillages',cx:25,cy:42,r:8, cost:6000, lvl:6,need:{bois:40},    sign:[31,40],desc:'Du sable, des palmiers et plein de coquillages.'},
+ {id:4,n:'Îlot du Phare',     cx:40.5,cy:66,r:5.2,cost:12000,lvl:9,need:{pierre:60,cristal:5},sign:[41,54],desc:'Un pont vers un îlot avec un phare. Les gros poissons du large rôdent autour.'},
+];
+// bâtiments (emplacements fixes, construits en projet d'île) — x,z = coin de la case en haut à gauche
+const BUILDS={
+ maison:   {n:'Maison',            ic:'🏡',x:38,z:32,w:3,h:3},
+ bazar:    {n:'Bazar du Capitaine',ic:'🛒',x:43,z:45,w:3,h:2,rot:Math.PI},
+ etabli:   {n:'Établi',            ic:'🔧',x:34,z:35,w:2,h:1},
+ marmite:  {n:'Marmite',           ic:'🍲',x:43,z:34,w:1,h:1},
+ tableau:  {n:'Tableau des commandes',ic:'📋',x:44,z:38,w:1,h:1},
+ puits:    {n:'Puits',             ic:'🪣',x:34,z:45,w:1,h:1, cost:400, need:{pierre:15},lvl:1,zone:0,desc:'Remplit l’arrosoir sans aller jusqu’à l’eau.'},
+ poulailler:{n:'Poulailler',       ic:'🐔',x:53,z:36,w:3,h:2, cost:900, need:{bois:20},lvl:2,zone:1,desc:'Jusqu’à 6 poules : un œuf par jour si elles ont à manger.'},
+ etable:   {n:'Étable',            ic:'🐄',x:54,z:45,w:4,h:3, cost:2800,need:{bois:40,pierre:25},lvl:5,zone:1,desc:'Vaches (lait) et moutons (laine), jusqu’à 6 bêtes.'},
+ phare:    {n:'Phare',             ic:'🗼',x:42,z:65,w:2,h:2, zone:4},
+ grande:   {n:'Grande maison',     ic:'🏰',x:38,z:32,w:3,h:3, cost:5000,need:{bois:60,pierre:60},lvl:7,zone:0,desc:'Agrandit la maison (+20 de charme) et ajoute un étage.'},
+};
+const PROJ_LIST=['puits','poulailler','etable','grande'];
+const ANIMALS=[
+ {id:'poule', n:'Poule', ic:'🐔',b:'poulailler',price:150,max:6,prod:'oeuf',every:1,lvl:2},
+ {id:'vache', n:'Vache', ic:'🐄',b:'etable',    price:700,max:6,prod:'lait',every:1,lvl:5},
+ {id:'mouton',n:'Mouton',ic:'🐑',b:'etable',    price:500,max:6,prod:'laine',every:2,lvl:5},
+];
+const AN_I=Object.fromEntries(ANIMALS.map((a,i)=>[a.id,i]));
+const ANIMAL_NAMES=['Cocotte','Pâquerette','Biscotte','Noisette','Praline','Grelot','Caramel','Pompon','Frimousse','Tartine','Bigoudi','Chouquette','Moka','Pistache','Guimauve','Zéphyr'];
+const FEEDS=['ble','mais'];// nourriture des animaux (dans la mangeoire)
+
+// ---------- Niveaux ----------
+const xpFor=l=>Math.round(40*Math.pow(l,1.55));// XP pour passer du niveau l au niveau l+1
+const LVL_MAX=30;
+const CHARM_STARS=[0,40,120,260,480];// seuils des étoiles de l'île (1 à 5)
+
+// ---------- Défis du hub (game.json "challenges") ----------
+const CHAL={pecheur:'pecheur',jardinier:'jardinier',fermier:'fermier',decorateur:'decorateur'};
+
+// ---------- Temps ----------
+const DAY_LEN=600;// secondes réelles pour une journée (6 h → 6 h)
+const hourOf=t=>(6+t*24)%24;
+const isNightT=t=>{const h=hourOf(t);return h>=20||h<5.5};
+const fmtHour=t=>{const h=hourOf(t);const hh=Math.floor(h),mm=Math.floor((h-hh)*6)*10;return String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')};
+
+const BOT_NAMES=['Pistache','Gribouille','Zébulon','Praline','Moustique','Biscotte','Cornichon','Paillette'];

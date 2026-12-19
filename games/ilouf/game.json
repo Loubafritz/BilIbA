@@ -1,0 +1,24 @@
+{
+  "id": "ilouf",
+  "name": "Îlouf — l’île des copains",
+  "short": "Îlouf",
+  "genre": "Pêche & ferme",
+  "desc": "Île relax en 3D à faire grandir entre amis : pêche, cultures, animaux, artisanat et déco. Progression sauvegardée sur ton profil Biliba.",
+  "emoji": "🏝️",
+  "players": "1–8",
+  "multiplayer": true,
+  "spectate": false,
+  "categories": ["p2p", "fun"],
+  "accent": "#1FA6C9",
+  "accentSoft": "#E1F5FA",
+  "version": "1",
+  "entry": "index.html",
+  "art": "art.svg",
+  "author": "Mattheo",
+  "challenges": [
+    { "id": "pecheur", "title": "🎣 Pêcheur", "desc": "Attrape 10 poissons.", "target": 10, "badge": "🎣 Pêcheur d’Îlouf" },
+    { "id": "jardinier", "title": "🥕 Jardinier", "desc": "Récolte 20 légumes ou fruits.", "target": 20, "badge": "🥕 Main verte" },
+    { "id": "fermier", "title": "🐔 Fermier", "desc": "Ramasse 5 produits de tes animaux.", "target": 5, "badge": "🐔 Fermier" },
+    { "id": "decorateur", "title": "🌸 Décorateur", "desc": "Fais gagner 2 étoiles de charme à ton île.", "target": 1, "badge": "🌸 Décorateur" }
+  ]
+}
