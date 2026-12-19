@@ -1,10 +1,10 @@
-# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.7`)
+# Biliba — Plateforme multi-jeux en ligne : CS:Source, Roulé-Boulé 3D, Turbo Tacot 3D, Bouée Prout 3D, Guimauves, Panique en Cuisine & Kofi Rythmique, multi P2P (`v1.8`)
 
 > **Biliba v1** est la version réorganisée de Biliba (ancien dépôt `biliba`, jusqu'à `v28.19`) : un **cœur** commun (salon multi + comptes) et **tous les jeux** rangés dans `games/<id>/`, chacun chargé par le même système de jeux « plugins ».
 
-- **Version actuelle** : `v1.7` (*Sauvegarde de progression des jeux dans le profil*).
-- **Site** : `https://loubafritz.github.io/biliba-game/`
-- **Dépôt GitHub** : `Loubafritz/biliba-game`
+- **Version actuelle** : `v1.8` (*Nouvelle adresse : loubafritz.github.io/biliba*).
+- **Site** : `https://loubafritz.github.io/biliba/`
+- **Dépôt GitHub** : `Loubafritz/biliba` (ancien nom `biliba-game` ; l'ancien site v28 est archivé sous `biliba-v28`)
 - **Jeux** (tous dans `games/<id>/`, avec `game.json`, vignette `art.svg` et le SDK `games/_sdk/biliba-game.js`) :
   - **Counter-Strike: Source** (`games/cs-source/`) — FPS WebGL, 9 cartes, 8 modes, bots, Spectateur Pro, Forge 3D.
   - **Roulé-Boulé 3D** (`games/roule-boule/`) — course d'obstacles, 15 cartes, skin Kofi.
@@ -194,7 +194,7 @@ Détails : [`games/README.md`](games/README.md).
 - **5 arènes** : Le toit, Le chantier (poutres mobiles), Le ferry (tangue), La banquise (glace glissante), La fête foraine (grande roue dont on peut prendre les nacelles, tambours qui montent et descendent), plus le mode Tournante.
 - **Ambiance** : musique procédurale (tempo qui accélère au coup de vent), micro-arrêt sur les gros coups, ralenti sur l'éjection finale, fil des éjections et K.-O., statistiques de fin de partie (manches, éjections, K.-O., coups), parties gagnées enregistrées par niveau, pause avec `Échap`.
 - **Commandes** : `ZQSD`/`WASD` ou Flèches (bouger), `Espace` (sauter), `F` ou Clic G (coup, coup de pied sauté en l'air), `G` ou Clic D maintenu (agripper ; + `Espace` pour soulever, relâcher pour lancer), `E` (narguer), `M` (musique), `Échap` (pause). Manette et joystick tactile pris en charge.
-- Fichier autonome : il ne modifie pas le Hub BilIbA (`index.html` racine) ni `version.json`. Accès direct : `https://loubafritz.github.io/biliba-game/games/guimauves/`.
+- Fichier autonome : il ne modifie pas le Hub BilIbA (`index.html` racine) ni `version.json`. Accès direct : `https://loubafritz.github.io/biliba/games/guimauves/`.
 
 ---
 
@@ -211,6 +211,18 @@ Détails : [`games/README.md`](games/README.md).
 ---
 
 ## 📜 Journal des versions (Changelog)
+
+### v1.8 (19/12/2026)
+- **Nouvelle adresse : loubafritz.github.io/biliba**
+- Le dépôt `biliba-game` devient `biliba` : le site est maintenant sur `https://loubafritz.github.io/biliba/` (l'ancienne adresse `/biliba-game/` n'existe plus). L'ancien site v28 est archivé dans le dépôt `biliba-v28`.
+- Liens mis à jour : version.json (`playUrl`, `downloadUrl`), bouton « version officielle », vérificateur de mise à jour, lien GitHub des releases, banc de test e2e.
+- Inchangé : la base Firebase, les comptes, le stockage local (même domaine) et l'étiquette interne des salons (`site: 'biliba-game'`).
+- Admin › Dépannage : « Analyser » / « Purger l'abandonné » (Invitations et réseau) n'échouent plus en « Failed to fetch » : les lectures/suppressions dans la base réessaient automatiquement en cas d'erreur réseau.
+- **CS:Source retiré** : le jeu n'apparaît plus, et tout ce qui y est lié est masqué (ELO, rangs, onglet du classement, défis et badges CS, K/D du profil, points ELO dans le score global). Les fichiers et les données sont conservés : `window.BILIBA_CS_RETIRED = false` dans `core/version.js` le fait revenir.
+- Restes de Fall Guys retirés : plus de défis « buts » / « cerceaux » ; les couronnes et qualifications s'appellent « Roulé-Boulé ».
+- Admin › Comptes : bouton « 👤 Profil » (ouvre le profil du joueur) ; « 🔑 Accéder » permet de changer le nom affiché (le pseudo de connexion ne change pas), les couronnes/qualifications, les records de chaque jeu (modifier, supprimer, ajouter) et le nombre de parties par jeu.
+- Profil : le meilleur temps Turbo Tacot s'affiche à nouveau dans les records.
+- Vignettes animées pour Blastouf, Cachouf, Catastrouf, Tours de Bonbons, Kofi Aventure, Gang des Chaussettes et Îlouf ; Catastrouf v2 ; Kofi Aventure : « Retour Biliba » dans la pause ; Tours de Bonbons : plus de plein écran automatique.
 
 ### v1.7 (18/12/2026)
 - **Sauvegarde de progression des jeux dans le profil**

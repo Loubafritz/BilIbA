@@ -126,9 +126,9 @@ function toMenu(){G=null;showHUD(false);unlockPointer();$('fade').classList.remo
 // ---------- pause ----------
 function pauseMenu(){if(!G||G.state!=='play'||!scr.hidden)return;G.state='pause';unlockPointer();
   let h='<h2>⏸ Pause</h2><div class="sub">'+esc(G.lv.id+' · '+G.lv.name)+' — '+fmtT(G.t)+'</div>';
-  h+='<div class="row2" style="flex-direction:column;align-items:center"><button class="btn big" id="presume">▶ Reprendre</button><button class="btn" id="pcp">🚩 Retour au drapeau</button><button class="btn" id="prestart">🔁 Recommencer</button><button class="btn ghost" id="pmenu">🗺️ Carte des mondes</button></div>';
+  h+='<div class="row2" style="flex-direction:column;align-items:center"><button class="btn big" id="presume">▶ Reprendre</button><button class="btn" id="pcp">🚩 Retour au drapeau</button><button class="btn" id="prestart">🔁 Recommencer</button><button class="btn ghost" id="pmenu">🗺️ Carte des mondes</button>'+(B.inHub?'<button class="btn ghost" id="phub">🕹️ Retour Biliba</button>':'')+'</div>';
   h+='<div class="opt"><span class="l">Volume des effets</span><input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+sel.set.vol+'"></div><div class="opt"><span class="l">Musique</span><input type="range" min="0" max="1" step=".05" data-rng="mus" value="'+sel.set.mus+'"></div><div class="opt"><span class="l">Sensibilité souris</span><input type="range" min=".2" max="3" step=".05" data-rng="sens" value="'+sel.set.sens+'"></div>';
   setScreen(h);menu.querySelectorAll('[data-rng]').forEach(r=>r.oninput=()=>{sel.set[r.dataset.rng]=+r.value;saveSel();applySettings()});
-  $('presume').onclick=resume;$('pcp').onclick=()=>{resume();backToFlag()};$('prestart').onclick=()=>startLevel(G.lv.id);$('pmenu').onclick=toMenu}
+  $('presume').onclick=resume;$('pcp').onclick=()=>{resume();backToFlag()};$('prestart').onclick=()=>startLevel(G.lv.id);$('pmenu').onclick=toMenu;const ph=$('phub');if(ph)ph.onclick=()=>{try{saveGame();saveSel()}catch(e){}try{B.returnToHub()}catch(e){}}}
 function resume(){if(!G)return;setScreen(null);G.state='play';G.ts=performance.now();lockPointer()}
 function backToFlag(){if(!G||G.me.state!=='play')return;G.me.state='fall';$('fade').classList.add('on');const g=G;setTimeout(()=>{if(G===g)respawn(false)},350)}

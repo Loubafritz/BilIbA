@@ -186,9 +186,11 @@ const HEROS_MODE_MAX=8;// en mode Héros, chaque amélioration va jusqu'au nivea
 // ---------- Sauvegarde (BILIBA.storage, préfixé « tours-bonbons_ ») ----------
 const DEF_SEL={mode:'classic',map:'cuisine',diff:1,skin:'kofi',
   cust:{waves:25,start:250,prep:25,auto:true,bots:true,botN:1,botLv:1,unlock:false,refund:70,cake:0,mod:'none',hero:true,early:true},
-  set:{name:'',vol:.8,mus:.5,fs:true,hints:true,shake:true,zoom:1,ranges:true}};
+  set:{name:'',vol:.8,mus:.5,fs:false,hints:true,shake:true,zoom:1,ranges:true}};
 const sel=JSON.parse(JSON.stringify(DEF_SEL));
 try{const s=store.getJSON('sel',null);if(s){for(const k of ['mode','map','diff','skin'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}
+// plein écran automatique coupé par défaut : on remet aussi à zéro l'ancien réglage enregistré (une seule fois)
+if(!sel.set.fsV2){sel.set.fs=false;sel.set.fsV2=1}
 if(!SKINS.some(s=>s.id===sel.skin))sel.skin='kofi';if(!MAPS.some(m=>m.id===sel.map))sel.map='cuisine';if(!MODES.some(m=>m.id===sel.mode))sel.mode='classic';if(!DIFFS[sel.diff])sel.diff=1;if(!MODS.some(m=>m.id===sel.cust.mod))sel.cust.mod='none';
 const saveSel=()=>store.setJSON('sel',sel);
 const STATS={games:0,wins:0,kills:0,swats:0,waves:0,towers:0,xp:0,bestInf:0,bestRuee:0,wonMaps:{}};

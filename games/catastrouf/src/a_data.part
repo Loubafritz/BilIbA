@@ -193,7 +193,7 @@ const MAPS=[
 const DIS=[
  {id:'tornade',  name:'Tornade Tourbilol',     ic:'🌪️',col:'#9aa8c8',tip:'Éloigne-toi des tourbillons ! Ils aspirent tout et recrachent haut.'},
  {id:'seisme',   name:'Séisme Tremblotte',     ic:'🏚️',col:'#c8a070',tip:'Le sol tremble et se fend : évite les fissures et les chutes de pierres.'},
- {id:'inondation',name:'Grande Flaque',        ic:'🌧️',col:'#5c8ac8',tip:'L’eau monte, monte… grimpe le plus haut possible !'},
+ {id:'inondation',name:'Grande Flaque de lave',ic:'🔥',col:'#ff5a1a',tip:'La lave monte, monte… elle brûle ! Grimpe le plus haut possible !'},
  {id:'meteores', name:'Pluie de météores',     ic:'☄️',col:'#ff7a3a',tip:'Regarde les cercles rouges au sol et sors-en vite !'},
  {id:'eruption', name:'Éruption du Mont Bouillon',ic:'🌋',col:'#ff4a2a',tip:'La lave remonte du sol et des bombes de lave tombent : monte et esquive !'},
  {id:'blizzard', name:'Blizzard Glaglagla',    ic:'❄️',col:'#bfe4ff',tip:'Il gèle ! Mets-toi sous un abri ou près d’un feu de camp.'},
@@ -239,8 +239,9 @@ const MODS=[
 ];
 
 // ---------- Sauvegarde (BILIBA.storage, préfixé « catastrouf_ ») ----------
+const LVL_DESC=['Catastrophes plus lentes et moins de dégâts, pour découvrir.','Les catastrophes te poursuivent : il faut bouger et réfléchir.','Plus rapides, plus fortes, plus nombreuses. Pour les pros.','Tout fait très mal et rien ne pardonne. Bonne chance !'];
 const DEF_SEL={mode:'classic',fmt:'p6',map:'ile',skin:'kofi',labo:'tornade',
-  cust:{rounds:5,dur:45,force:1,hp:100,bots:true,diff:1,shove:true,ghosts:true,items:2,fall:true,announce:true,rotate:false,mod:'none',dis:DIS.map(d=>d.id)},
+  cust:{rounds:5,dur:45,force:1,lvl:1,hp:100,bots:true,diff:1,shove:true,ghosts:true,items:2,fall:true,announce:true,rotate:false,mod:'none',dis:DIS.map(d=>d.id)},
   set:{name:'',sens:1,inv:false,vol:.8,mus:.5,fs:false,fov:75,hints:true,camd:1}};
 const sel=JSON.parse(JSON.stringify(DEF_SEL));
 try{const s=store.getJSON('sel',null);if(s){for(const k of ['mode','fmt','map','skin','labo'])if(s[k]!=null)sel[k]=s[k];Object.assign(sel.cust,s.cust||{});Object.assign(sel.set,s.set||{})}}catch(e){}

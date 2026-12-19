@@ -47,7 +47,7 @@
     const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
     const seg = location.pathname.split('/').filter(Boolean)[0];
     if (m && seg) return { owner: m[1], repo: seg };
-    return { owner: 'Loubafritz', repo: 'biliba-game' };
+    return { owner: 'Loubafritz', repo: 'biliba' };
   };
   const readJSON = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (_) { return def; } };
   const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
@@ -146,6 +146,7 @@
     for (const it of loaded) {
       if (!it) continue;
       const { id, m } = it;
+      if (id === 'cs-source' && window.BILIBA_CS_RETIRED) continue; // (v1.8) jeu retiré (voir core/version.js)
       const entry = {
         id: 'plugin:' + id, plugin: id,
         short: String(m.short || m.name).slice(0, 28), name: String(m.name).slice(0, 48),

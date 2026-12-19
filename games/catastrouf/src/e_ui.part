@@ -24,6 +24,7 @@ function buildMenu(){
   if(menuTab==='jouer'){
     h+='<div class="'+(c?'mp-off':'')+'"><h3>Mode de jeu</h3><div class="grid">'+MODES.filter(m=>!(mp&&m.solo)).map(m=>'<button class="tile" data-mode="'+m.id+'" aria-pressed="'+(m.id===sel.mode)+'"><span class="ic">'+m.ic+'</span><b>'+esc(m.name)+'</b>'+esc(m.desc)+(m.id==='marathon'&&STATS.bestMarathon?'<em>Record : '+STATS.bestMarathon+' catastrophes</em>':'')+'</button>').join('')+'</div>';
     if(!md.solo)h+='<h3>Format</h3>'+seg('fmt',md.fmts.map(f=>[f,FMT_NAME[f]]),sel.fmt);
+    h+='<h3>Difficulté</h3>'+seg('lvl',[[0,'🙂 Facile'],[1,'😬 Normal'],[2,'🔥 Difficile'],[3,'💀 Cauchemar']],sel.cust.lvl)+'<p class="lvlp">'+LVL_DESC[sel.cust.lvl|0]+'</p>';
     if(sel.mode==='labo')h+='<h3>Catastrophe à tester</h3><div class="grid">'+DIS.map(d=>'<button class="tile" data-labo="'+d.id+'" aria-pressed="'+(d.id===sel.labo)+'"><span class="ic">'+d.ic+'</span><b>'+esc(d.name)+'</b>'+esc(d.tip)+'</button>').join('')+'</div>';
     h+='<h3>Carte</h3><div class="grid">'+MAPS.map(m=>'<button class="tile" data-map="'+m.id+'" aria-pressed="'+(m.id===sel.map)+'"><span class="ic">'+m.ic+'</span><b>'+esc(m.name)+'</b>'+esc(m.desc)+'<em><i class="sw" style="background:'+m.grass+'"></i><i class="sw" style="background:'+m.walls[0]+'"></i><i class="sw" style="background:'+m.sea+'"></i></em></button>').join('')
       +'<button class="tile" data-map="rand" aria-pressed="'+(sel.map==='rand')+'"><span class="ic">🎲</span><b>Au hasard</b>Une carte différente à chaque manche !</button></div></div>';
@@ -37,7 +38,6 @@ function buildMenu(){
     h+=o('Intelligence des bots','',seg('diff',[[0,'Distraits'],[1,'Malins'],[2,'Génies']],C.diff));
     h+=o('Nombre de manches','Survie, Chaos et Équipes.',seg('rounds',[[3,'3'],[5,'5'],[8,'8'],[12,'12']],C.rounds));
     h+=o('Durée d’une catastrophe','',seg('dur',[[30,'30 s'],[45,'45 s'],[60,'1 min'],[90,'1:30']],C.dur));
-    h+=o('Force des catastrophes','',seg('force',[[.7,'🌤️ Douce'],[1,'⛈️ Normale'],[1.4,'💀 Apocalypse']],C.force));
     h+=o('Points de vie','',seg('hp',[[50,'50'],[100,'100'],[150,'150'],[250,'250']],C.hp));
     h+=o('Objets bonus','Ballon, parapluie, bouée, trousse, baskets, thermos.',seg('items',[[0,'Aucun'],[1,'Peu'],[2,'Normal'],[3,'Plein']],C.items));
     h+=o('Bousculade','Clic : un coup de Gant-Boing pour pousser les autres (+3 si ça les fait tomber).',tog('shove',C.shove));
@@ -60,7 +60,7 @@ function buildMenu(){
     h+=o('Champ de vision','<input type="range" min="60" max="100" step="1" data-rng="fov" value="'+T.fov+'">');
     h+=o('Volume des effets','<input type="range" min="0" max="1" step=".05" data-rng="vol" value="'+T.vol+'">');
     h+=o('Volume de la musique','<input type="range" min="0" max="1" step=".05" data-rng="mus" value="'+T.mus+'">');
-    h+=o('Inverser la souris (haut/bas)',tog('inv',T.inv));h+=o('Plein écran en jeu (bloque les raccourcis du navigateur)',tog('fs',T.fs));h+=o('Aides : conseils et balise verte vers un endroit sûr',tog('hints',T.hints));
+    h+=o('Inverser la souris (haut/bas)',tog('inv',T.inv));h+=o('Plein écran en jeu (bloque les raccourcis du navigateur)',tog('fs',T.fs));h+=o('Aides : conseils pendant les catastrophes',tog('hints',T.hints));
   }else{
     h+='<div class="rolecard"><div><b>🆘 Le principe</b>Chaque manche, une catastrophe frappe la carte. Lis l’annonce, trouve le bon endroit et tiens jusqu’au bout du chrono. Les survivants marquent <b>+10</b> (+3 sans une égratignure), +1 toutes les 5 s, +5 pour le dernier debout.</div>';
     h+='<div><b>🎁 Les objets</b><kbd>E</kbd> utilise ton objet : 🎈 ballon (tu t’envoles), ☂️ parapluie (rien ne te tombe dessus), 🛟 bouée (l’eau ne fait plus mal), 🩹 trousse (+50 PV), 👟 baskets ressort, 🍵 thermos (ni chaud ni froid).</div></div>';
@@ -160,7 +160,7 @@ const ui={shakeA:0,
       else if((me.cold||0)>60)ht='🥶 Trop froid ! Va sous un abri ou près d’un feu de camp';
       else if((me.heat||0)>60)ht='🥵 Trop chaud ! Mets-toi à l’ombre ou dans l’eau';
       else if(me.climb)ht='🪜 Tu grimpes !';
-      else if(reveal&&ds.length)ht=ds[0].tip+(G.safeCell&&G.beacon&&G.beacon.visible?' · suis la flèche verte':'')}
+      else if(reveal&&ds.length)ht=ds[0].tip}
     else if(!me.alive&&!me.spectator&&st!=='end')ht='👻 Tu es un fantôme · '+(G.cfg.cust.ghosts?'Clic : « Bouh ! » sur un joueur · ':'')+'Espace/Maj : monter/descendre';
     hint.hidden=!ht;if(ht&&hint.textContent!==ht)hint.textContent=ht;
     // scores
@@ -218,7 +218,7 @@ function fxApply(ev){if(!G)return;const P=G.players;
       const dd=Math.hypot(cam.position.x-ev.x,cam.position.z-ev.z);if(dd<14)ui.shakeA=Math.max(ui.shakeA,(1-dd/14)*.8)}
     boomKnock(ev.x,ev.y,ev.z,K.r,K.kb);
     if(!G.auth){const f=G.falls.find(x=>x.id===ev.id);if(f)removeFall(f)}break}
-  case 'crackw':{const c=W.cells[ev.i];if(c&&!c.crack){warnCell(c,1.6);sfx('crack',{x:c.X,y:0,z:c.Z},false,40)}break}
+  case 'crackw':{const c=W.cells[ev.i];if(c&&!c.crack){warnCell(c,1.15);sfx('crack',{x:c.X,y:0,z:c.Z},false,40)}break}
   case 'wavew':{banner('🌊 VAGUE '+DIR_NAME(ev.ax,ev.dir).toUpperCase()+' !','monte vite plus haut qu’elle !',2600);sfx('siren',null,true);break}
   case 'bonk':{const p=P[ev.i];if(p){sfx('bonk',p);if(p===G.me)ui.shakeA=.5}break}
   case 'roundEnd':{const al=ev.al||[];if(ev.pts)ev.pts.forEach((v,i)=>{if(P[i])P[i].roundPts=v});

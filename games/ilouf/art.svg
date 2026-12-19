@@ -1,13 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 160" preserveAspectRatio="xMidYMid slice">
+<style>
+/* (hub) animations de la vignette : au survol, carte sélectionnée et vitrine — comme les jeux historiques */
+.svg-il-sun, .svg-il-wave, .svg-il-tree, .svg-il-bob, .svg-il-fish { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .ap-spot-art .svg-il-sun, .ap-g-card:hover .svg-il-sun, .ap-g-card.selected .svg-il-sun { animation: ilSun 2s ease-in-out infinite; }
+  .ap-spot-art .svg-il-wave, .ap-g-card:hover .svg-il-wave, .ap-g-card.selected .svg-il-wave { animation: ilWave 1.6s ease-in-out infinite; }
+  .ap-spot-art .svg-il-tree, .ap-g-card:hover .svg-il-tree, .ap-g-card.selected .svg-il-tree { animation: ilTree 1.8s ease-in-out infinite; }
+  .ap-spot-art .svg-il-bob, .ap-g-card:hover .svg-il-bob, .ap-g-card.selected .svg-il-bob { animation: ilBob 1.1s ease-in-out infinite; }
+  .ap-spot-art .svg-il-fish, .ap-g-card:hover .svg-il-fish, .ap-g-card.selected .svg-il-fish { animation: ilFish 1.6s ease-in-out infinite; }
+}
+@keyframes ilSun { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes ilWave { 0%,100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
+@keyframes ilTree { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes ilBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+@keyframes ilFish { 0%,30%,100% { transform: translate(0,0) rotate(0deg); } 55% { transform: translate(-6px,-16px) rotate(-30deg); } 80% { transform: translate(-10px,0) rotate(-60deg); } }
+</style>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7FD3F5"/><stop offset="1" stop-color="#CFF1FF"/></linearGradient>
     <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2DB3D8"/><stop offset="1" stop-color="#1677A8"/></linearGradient>
   </defs>
   <rect width="280" height="160" fill="url(#sky)"/>
-  <circle cx="236" cy="30" r="16" fill="#FFE066" stroke="#F2B705" stroke-width="3"/>
+  <circle class="svg-il-sun" cx="236" cy="30" r="16" fill="#FFE066" stroke="#F2B705" stroke-width="3"/>
   <ellipse cx="60" cy="30" rx="22" ry="8" fill="#fff" opacity=".9"/><ellipse cx="78" cy="26" rx="14" ry="8" fill="#fff" opacity=".9"/>
   <rect y="92" width="280" height="68" fill="url(#sea)"/>
-  <path d="M0 104 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0" stroke="#BDEFFF" stroke-width="2.5" fill="none" opacity=".7"/>
+  <path class="svg-il-wave" d="M0 104 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0" stroke="#BDEFFF" stroke-width="2.5" fill="none" opacity=".7"/>
   <ellipse cx="128" cy="104" rx="98" ry="22" fill="#F4D58D" stroke="#1d2b36" stroke-width="3"/>
   <ellipse cx="128" cy="98" rx="84" ry="17" fill="#6BCB4A" stroke="#1d2b36" stroke-width="3"/>
   <rect x="62" y="92" width="34" height="10" rx="3" fill="#8A5A2B" stroke="#1d2b36" stroke-width="2"/>
@@ -17,8 +33,8 @@
   <path d="M102 68 L125 48 L148 68 Z" fill="#E4572E" stroke="#1d2b36" stroke-width="3" stroke-linejoin="round"/>
   <rect x="120" y="76" width="10" height="16" fill="#8A5A2B" stroke="#1d2b36" stroke-width="2"/>
   <rect x="166" y="64" width="6" height="30" fill="#8A5A2B" stroke="#1d2b36" stroke-width="2.5"/>
-  <circle cx="169" cy="56" r="17" fill="#3FAE3A" stroke="#1d2b36" stroke-width="3"/>
-  <circle cx="162" cy="54" r="3" fill="#E4302F"/><circle cx="175" cy="60" r="3" fill="#E4302F"/>
+  <g class="svg-il-tree"><circle cx="169" cy="56" r="17" fill="#3FAE3A" stroke="#1d2b36" stroke-width="3"/>
+  <circle cx="162" cy="54" r="3" fill="#E4302F"/><circle cx="175" cy="60" r="3" fill="#E4302F"/></g>
   <g stroke="#1d2b36" stroke-width="2.5">
     <rect x="212" y="102" width="44" height="6" fill="#B07A45"/>
     <line x1="218" y1="108" x2="218" y2="122"/><line x1="250" y1="108" x2="250" y2="122"/>
@@ -30,8 +46,8 @@
     <rect x="240" y="85" width="6" height="9" rx="2" fill="#D9342B"/>
   </g>
   <path d="M244 82 L270 62" stroke="#6B4423" stroke-width="3"/>
-  <path d="M270 62 L272 118" stroke="#333" stroke-width="1"/>
-  <circle cx="272" cy="118" r="3" fill="#E4302F" stroke="#fff" stroke-width="1"/>
-  <path d="M188 138 q8 -8 16 0 q-8 8 -16 0 Z M204 138 l7 -5 v10 Z" fill="#FFB547" stroke="#1d2b36" stroke-width="2"/>
+  <g class="svg-il-bob"><path d="M270 62 L272 118" stroke="#333" stroke-width="1"/>
+  <circle cx="272" cy="118" r="3" fill="#E4302F" stroke="#fff" stroke-width="1"/></g>
+  <path class="svg-il-fish" d="M188 138 q8 -8 16 0 q-8 8 -16 0 Z M204 138 l7 -5 v10 Z" fill="#FFB547" stroke="#1d2b36" stroke-width="2"/>
   <text x="14" y="148" font-family="Lilita One, Arial Black, sans-serif" font-size="30" fill="#fff" stroke="#1d2b36" stroke-width="5" paint-order="stroke">ÎLOUF</text>
 </svg>

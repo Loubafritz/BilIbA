@@ -230,7 +230,6 @@ function step(dt){
   if(lavaMesh){lavaMesh.position.y=G.lava;lavaMesh.material.map.offset.x+=dt*.02}
   DECO.fires.forEach((f,i)=>{f.scale.y=1+Math.sin(G.t*13+i*2)*.15;f.rotation.y+=dt*2});
   updWeather(dt,G.wind);
-  updBeacon(dt);
   torch.intensity=G.cfg.cust.mod==='nuit'?1.8:0;
   updCamera(dt);ui.hud(dt);
   if(G.state==='dis'&&G.stT<5.5&&G.stT>0){const s=Math.ceil(G.stT);if(s!==G.lastTick){G.lastTick=s;sfx('tick',null,true)}}

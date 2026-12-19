@@ -180,7 +180,7 @@ const TEX={};function tex(k,rep){const key=k+(rep||'');if(!TEX[key]){TEX[key]=pa
 const MAT={};
 function colMat(k){if(!MAT[k])MAT[k]=new THREE.MeshToonMaterial({color:0xffffff,map:k==='ground'?null:tex(k),gradientMap:GRAD});return MAT[k]}
 let waterMesh=null,lavaMesh=null,seaFloor=null,volcano=null;
-const DECO={fires:[],trees:[]};
+const DECO={fires:[],trees:[],pools:[]};let POOLMAT=null;
 function cellMatK(w,c){return c.kind==='grass'||c.kind==='sand'||c.kind==='path'||c.kind==='pond'?'ground':c.kind==='plat'&&w.def.platTex==='rock'?'rock':c.kind==='plat'&&w.def.platTex==='hill'?'ground':c.kind}
 function shade(hex,k){_col.set(hex);_col.offsetHSL(0,0,k);return '#'+_col.getHexString()}
 function cellColor(w,c){const d=w.def;
@@ -193,7 +193,7 @@ function cellColor(w,c){const d=w.def;
   return d.grass}
 function buildMapMeshes(w){
   if(mapGroup){scene.remove(mapGroup);mapGroup.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}
-  const d=w.def,g=new THREE.Group();mapGroup=g;scene.add(g);const [hx,hz]=w.half;w.inst=new Map();DECO.fires=[];DECO.trees=[];
+  const d=w.def,g=new THREE.Group();mapGroup=g;scene.add(g);const [hx,hz]=w.half;w.inst=new Map();DECO.fires=[];DECO.trees=[];DECO.pools=[];
   setSky(d.sky[0],d.sky[1],d.snow?'#e8f0ff':d.sky[1],60,170);
   sun.position.set(hx*.6,45,hz*.35);sun.target.position.set(0,0,0);const sc=sun.shadow.camera;const R=Math.max(hx,hz)+4;sc.left=-R;sc.right=R;sc.top=R;sc.bottom=-R;sc.near=1;sc.far=140;sc.updateProjectionMatrix();
   // fond marin + mer + lave

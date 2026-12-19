@@ -1,4 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="280" height="160" viewBox="0 0 280 160">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 160" preserveAspectRatio="xMidYMid slice">
+<style>
+/* (hub) animations de la vignette : au survol, carte sélectionnée et vitrine — comme les jeux historiques */
+.svg-tb-pop, .svg-tb-ants, .svg-tb-bub, .svg-tb-cherry { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .ap-spot-art .svg-tb-pop, .ap-g-card:hover .svg-tb-pop, .ap-g-card.selected .svg-tb-pop { animation: tbSpin 2.4s linear infinite; }
+  .ap-spot-art .svg-tb-ants, .ap-g-card:hover .svg-tb-ants, .ap-g-card.selected .svg-tb-ants { animation: tbMarch 1.6s ease-in-out infinite; }
+  .ap-spot-art .svg-tb-bub, .ap-g-card:hover .svg-tb-bub, .ap-g-card.selected .svg-tb-bub { animation: tbBub 1.8s ease-in-out infinite; }
+  .ap-spot-art .svg-tb-cherry, .ap-g-card:hover .svg-tb-cherry, .ap-g-card.selected .svg-tb-cherry { animation: tbBounce .9s ease-in-out infinite; }
+}
+@keyframes tbSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes tbMarch { 0%,100% { transform: translateX(0); } 50% { transform: translateX(10px); } }
+@keyframes tbBub { 0%,100% { transform: translate(0,0); } 50% { transform: translate(6px,-8px); } }
+@keyframes tbBounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+</style>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd6ec"/><stop offset="1" stop-color="#fff4e0"/></linearGradient>
   </defs>
@@ -10,27 +24,27 @@
     <rect x="186" y="82" width="70" height="40" rx="6" fill="#ff8fc0"/>
     <rect x="196" y="62" width="50" height="22" rx="5" fill="#fff3fa"/>
     <path d="M186 92 q8 8 14 0 q8 8 14 0 q8 8 14 0 q8 8 14 0 q8 8 14 0" fill="none" stroke="#fff" stroke-width="4"/>
-    <circle cx="221" cy="56" r="7" fill="#ff3b4e"/>
+    <circle class="svg-tb-cherry" cx="221" cy="56" r="7" fill="#ff3b4e"/>
     <line x1="208" y1="62" x2="208" y2="48"/><line x1="234" y1="62" x2="234" y2="48"/>
     <!-- tour sucette -->
     <rect x="36" y="96" width="28" height="18" rx="4" fill="#9be564"/>
     <line x1="50" y1="96" x2="50" y2="60" stroke-width="4"/>
-    <circle cx="50" cy="52" r="16" fill="#ff5fa2"/>
-    <path d="M50 52 m-9 0 a9 9 0 1 1 9 9 a5 5 0 1 1 -5 -5" fill="none" stroke="#fff" stroke-width="3"/>
+    <g class="svg-tb-pop"><circle cx="50" cy="52" r="16" fill="#ff5fa2"/>
+    <path d="M50 52 m-9 0 a9 9 0 1 1 9 9 a5 5 0 1 1 -5 -5" fill="none" stroke="#fff" stroke-width="3"/></g>
     <!-- tour glace -->
     <rect x="96" y="96" width="28" height="18" rx="4" fill="#8fd8ff"/>
     <path d="M100 96 L110 70 L120 96 Z" fill="#e8a25a"/>
     <circle cx="110" cy="64" r="11" fill="#c9f1ff"/>
   </g>
   <!-- fourmis gourmandes -->
-  <g fill="#3a2418" stroke="#2b1d4f" stroke-width="1.5">
+  <g class="svg-tb-ants"><g fill="#3a2418" stroke="#2b1d4f" stroke-width="1.5">
     <g transform="translate(150 128)"><circle cx="0" cy="0" r="5"/><circle cx="8" cy="-1" r="4"/><circle cx="15" cy="-2" r="4.5"/></g>
     <g transform="translate(118 134)"><circle cx="0" cy="0" r="5"/><circle cx="8" cy="-1" r="4"/><circle cx="15" cy="-2" r="4.5"/></g>
     <g transform="translate(78 132)"><circle cx="0" cy="0" r="5"/><circle cx="8" cy="-1" r="4"/><circle cx="15" cy="-2" r="4.5"/></g>
   </g>
-  <circle cx="167" cy="125" r="1.6" fill="#fff"/><circle cx="135" cy="131" r="1.6" fill="#fff"/><circle cx="95" cy="129" r="1.6" fill="#fff"/>
+  <circle cx="167" cy="125" r="1.6" fill="#fff"/><circle cx="135" cy="131" r="1.6" fill="#fff"/><circle cx="95" cy="129" r="1.6" fill="#fff"/></g>
   <!-- bulle de mousse vers les fourmis -->
-  <circle cx="78" cy="78" r="5" fill="#fff" stroke="#2b1d4f" stroke-width="2"/>
-  <circle cx="96" cy="108" r="4" fill="#fff" stroke="#2b1d4f" stroke-width="2"/>
+  <g class="svg-tb-bub"><circle cx="78" cy="78" r="5" fill="#fff" stroke="#2b1d4f" stroke-width="2"/>
+  <circle cx="96" cy="108" r="4" fill="#fff" stroke="#2b1d4f" stroke-width="2"/></g>
   <text x="140" y="30" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="24" fill="#ffd23f" stroke="#2b1d4f" stroke-width="3" paint-order="stroke">TOURS DE <tspan fill="#ff5fa2">BONBONS</tspan></text>
 </svg>

@@ -1,16 +1,28 @@
 <svg viewBox="0 0 280 160" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<style>
+/* (hub) animations de la vignette : au survol, carte sélectionnée et vitrine — comme les jeux historiques */
+.svg-bf-gun, .svg-bf-ball, .svg-bf-bub { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .ap-spot-art .svg-bf-gun, .ap-g-card:hover .svg-bf-gun, .ap-g-card.selected .svg-bf-gun { animation: bfRecoil .6s ease-in-out infinite; }
+  .ap-spot-art .svg-bf-ball, .ap-g-card:hover .svg-bf-ball, .ap-g-card.selected .svg-bf-ball { animation: bfBall 1s ease-in-out infinite; }
+  .ap-spot-art .svg-bf-bub, .ap-g-card:hover .svg-bf-bub, .ap-g-card.selected .svg-bf-bub { animation: bfBub 1.2s ease-out infinite; }
+}
+@keyframes bfRecoil { 0%,60%,100% { transform: translate(0,0) rotate(0deg); } 15% { transform: translate(-7px,4px) rotate(-4deg); } }
+@keyframes bfBall { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+@keyframes bfBub { 0% { transform: translate(0,0); opacity: 1; } 100% { transform: translate(14px,-22px); opacity: 0; } }
+</style>
   <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cc6ff"/><stop offset="1" stop-color="#bfe9ff"/></linearGradient></defs>
   <rect width="280" height="160" fill="url(#sky)"/>
   <rect y="108" width="280" height="52" fill="#9be564"/>
   <path d="M0 108 H280" stroke="#2b1d4f" stroke-width="4"/>
   <rect x="22" y="72" width="40" height="38" rx="6" fill="#ffd23f" stroke="#2b1d4f" stroke-width="4"/>
   <rect x="212" y="58" width="44" height="52" rx="6" fill="#ff5fa2" stroke="#2b1d4f" stroke-width="4"/>
-  <circle cx="188" cy="58" r="12" fill="#ff4d3d" stroke="#2b1d4f" stroke-width="4"/>
-  <path d="M183 47 l5 -7 l5 7 z" fill="#3c8a2f" stroke="#2b1d4f" stroke-width="2"/>
+  <g class="svg-bf-ball"><circle cx="188" cy="58" r="12" fill="#ff4d3d" stroke="#2b1d4f" stroke-width="4"/>
+  <path d="M183 47 l5 -7 l5 7 z" fill="#3c8a2f" stroke="#2b1d4f" stroke-width="2"/></g>
   <circle cx="160" cy="50" r="5" fill="#fff" stroke="#2b1d4f" stroke-width="3"/>
   <circle cx="236" cy="44" r="8" fill="#4aa8ff" stroke="#2b1d4f" stroke-width="3"/>
-  <path d="M84 120 L132 92 L156 92 L162 103 L142 111 L104 134 Z" fill="#ff7ac8" stroke="#2b1d4f" stroke-width="4" stroke-linejoin="round"/>
-  <rect x="132" y="84" width="40" height="13" rx="5" fill="#ffd23f" stroke="#2b1d4f" stroke-width="4"/>
-  <circle cx="110" cy="66" r="4" fill="#ffd23f" stroke="#2b1d4f" stroke-width="2.5"/>
-  <circle cx="124" cy="56" r="3" fill="#ff7ac8" stroke="#2b1d4f" stroke-width="2"/>
+  <g class="svg-bf-gun"><path d="M84 120 L132 92 L156 92 L162 103 L142 111 L104 134 Z" fill="#ff7ac8" stroke="#2b1d4f" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="132" y="84" width="40" height="13" rx="5" fill="#ffd23f" stroke="#2b1d4f" stroke-width="4"/></g>
+  <g class="svg-bf-bub"><circle cx="110" cy="66" r="4" fill="#ffd23f" stroke="#2b1d4f" stroke-width="2.5"/>
+  <circle cx="124" cy="56" r="3" fill="#ff7ac8" stroke="#2b1d4f" stroke-width="2"/></g>
 </svg>

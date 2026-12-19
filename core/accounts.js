@@ -1538,11 +1538,69 @@ const ACCOUNTS = {
     if (!this.isSessionAdmin()) return { ok: false, msg: '⛔ Réservé aux Administrateurs.' };
     const target = this.db.accounts[targetKey];
     if (!target) return { ok: false, msg: '❌ Compte introuvable.' };
+    // (v1.8) Nom affiché, qualifications, records et parties par jeu (le pseudo de CONNEXION ne change pas : c'est la clé du compte)
+    if (typeof patch.name === 'string') {
+      const nm = patch.name.trim().replace(/[<>]/g, '').slice(0, 16);
+      if (nm.length < 2) return { ok: false, msg: '❌ Nom trop court (2 caractères minimum).' };
+      const nk = this.normKey(nm);
+      const clash = Object.values(this.db.accounts).find(a => a && a.key !== target.key && (a.key === nk || this.normKey(a.name) === nk));
+      if (clash) return { ok: false, msg: `❌ Le nom « ${nm} » est déjà pris par un autre compte.` };
+      target.name = nm;
+    }
     if (typeof patch.elo === 'number' && isFinite(patch.elo)) {
       target.elo = Math.max(500, Math.min(5000, Math.round(patch.elo)));
     }
     if (typeof patch.fgCrowns === 'number' && isFinite(patch.fgCrowns)) {
       target.fgCrowns = Math.max(0, Math.round(patch.fgCrowns));
+    }
+    // (v1.8) qualifications, records et parties par jeu (voir plus bas le nom affiché)
+    const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v)) ? Math.max(lo, Math.min(hi, v)) : null;
+    if (num(patch.fgQuals, 0, 1e6) !== null) target.fgQuals = Math.round(patch.fgQuals);
+    const R = patch.records;
+    if (R && typeof R === 'object') {
+      if (R.tt && typeof R.tt === 'object') {
+        if (!target.ttRecords || typeof target.ttRecords !== 'object') target.ttRecords = {};
+        for (const [tid, v] of Object.entries(R.tt)) {
+          if (!/^[a-z0-9_-]{1,24}$/i.test(tid)) continue;
+          if (v === null) delete target.ttRecords[tid];
+          else if (num(v, 1, 36000) !== null) target.ttRecords[tid] = { ...(target.ttRecords[tid] || {}), time: v, at: Date.now() };
+        }
+      }
+      if ('bp' in R) {
+        if (R.bp === null) target.bpBest = null;
+        else if (num(R.bp, 1, 36000) !== null) target.bpBest = { ...(target.bpBest || { players: 1 }), time: R.bp, at: Date.now() };
+      }
+      if (R.pc && typeof R.pc === 'object') {
+        if (!target.pcRecords || typeof target.pcRecords !== 'object') target.pcRecords = {};
+        for (const [kid, v] of Object.entries(R.pc)) {
+          if (!/^[a-z0-9_-]{1,24}$/i.test(kid)) continue;
+          if (v === null) { delete target.pcRecords[kid]; continue; }
+          if (!v || typeof v !== 'object') continue;
+          const sc = num(v.score, 0, 1e7), st = num(v.stars, 0, 3);
+          target.pcRecords[kid] = { ...(target.pcRecords[kid] || {}), score: sc !== null ? Math.round(sc) : ((target.pcRecords[kid] || {}).score || 0), stars: st !== null ? Math.round(st) : ((target.pcRecords[kid] || {}).stars || 0), at: Date.now() };
+        }
+      }
+      if (R.plugin && typeof R.plugin === 'object') {
+        if (!target.pluginRecords || typeof target.pluginRecords !== 'object') target.pluginRecords = {};
+        for (const [gid, boards] of Object.entries(R.plugin)) {
+          if (!/^[a-z0-9_-]{1,40}$/i.test(gid) || !boards || typeof boards !== 'object') continue;
+          if (!target.pluginRecords[gid] || typeof target.pluginRecords[gid] !== 'object') target.pluginRecords[gid] = {};
+          for (const [bd, v] of Object.entries(boards)) {
+            if (!/^[a-z0-9_-]{1,40}$/i.test(bd)) continue;
+            if (v === null) delete target.pluginRecords[gid][bd];
+            else if (num(v, -1e9, 1e9) !== null) target.pluginRecords[gid][bd] = { ...(target.pluginRecords[gid][bd] || {}), value: v, at: Date.now() };
+          }
+          if (!Object.keys(target.pluginRecords[gid]).length) delete target.pluginRecords[gid];
+        }
+      }
+    }
+    if (patch.plays && typeof patch.plays === 'object') {
+      if (!target.plays || typeof target.plays !== 'object') target.plays = {};
+      for (const [gid, v] of Object.entries(patch.plays)) {
+        if (!/^[a-z0-9_:-]{1,48}$/i.test(gid)) continue;
+        if (v === null || v === 0) delete target.plays[gid];
+        else if (num(v, 0, 1e7) !== null) target.plays[gid] = Math.round(v);
+      }
     }
     if (patch.newPwd && String(patch.newPwd).length >= 4) {
       // (v1.3) Le joueur sera relié à un nouvel utilisateur Firebase avec ce mot de passe à sa prochaine connexion.
@@ -1555,7 +1613,8 @@ const ACCOUNTS = {
     target.updatedAt = Date.now();
     this.upsertLeaderboard(this.makePublicCard(target), target.source || 'LOCAL');
     this.saveDB();
-    this._broadcastAdminAction({ action: 'EDIT_STATS', targetKey: target.key, elo: target.elo, fgCrowns: target.fgCrowns });
+    this._broadcastAdminAction({ action: 'EDIT_STATS', targetKey: target.key, elo: target.elo, fgCrowns: target.fgCrowns, fgQuals: target.fgQuals, name: target.name,
+      ttRecords: target.ttRecords || {}, bpBest: target.bpBest || null, pcRecords: target.pcRecords || {}, pluginRecords: target.pluginRecords || {}, plays: target.plays || {} });
     if (this.getCloudUrl()) this.syncCloud(true);
     this.renderAll();
     return { ok: true, msg: `✅ Modifications enregistrées sur "${target.name}".` };
@@ -1614,6 +1673,12 @@ const ACCOUNTS = {
       if (acc) {
         if (typeof ev.elo === 'number') acc.elo = ev.elo;
         if (typeof ev.fgCrowns === 'number') acc.fgCrowns = ev.fgCrowns;
+        // (v1.8) nom affiché, qualifications, records et parties modifiés par un admin
+        if (typeof ev.fgQuals === 'number') acc.fgQuals = ev.fgQuals;
+        if (typeof ev.name === 'string' && ev.name.trim().length >= 2) acc.name = ev.name.trim().replace(/[<>]/g, '').slice(0, 16);
+        for (const f of ['ttRecords', 'pcRecords', 'pluginRecords', 'plays']) if (ev[f] && typeof ev[f] === 'object') acc[f] = JSON.parse(JSON.stringify(ev[f]));
+        if ('bpBest' in ev) acc.bpBest = ev.bpBest && typeof ev.bpBest === 'object' ? { ...ev.bpBest } : null;
+        acc.updatedAt = Date.now();
         this.saveDB();
       }
     }
@@ -2034,7 +2099,7 @@ const BASE_CHALLENGES = [
   { id: 'cs_hs', title: '🎯 Sniper d\'Élite', desc: 'Réussir 5 Headshots sur CS:Source', target: 5, badge: '🎯 Sniper' },
   { id: 'fg_goals', title: '⚽ Buteur Fall Ball', desc: 'Marquer 2 buts en Fall Ball 2v2 / 3v3', target: 2, badge: '⚽ Buteur' },
   { id: 'fg_hoops', title: '⭕ As des Anneaux', desc: 'Marquer 5 pts dans Hoop Daisy', target: 5, badge: '⭕ Voltigeur' },
-  { id: 'fg_crown', title: '👑 Roi Haricot', desc: 'Gagner 1 couronne Fall Guys 3D', target: 1, badge: '👑 Roi Haricot' },
+  { id: 'fg_crown', title: '👑 Roi Haricot', desc: 'Gagner 1 couronne dans Roulé-Boulé', target: 1, badge: '👑 Roi Haricot' },
   { id: 'tt_rec', title: '🏎️ Pilote Néon', desc: 'Signer 1 chrono sur Turbo Tacot 3D', target: 1, badge: '🏎️ Pilote Néon' },
   { id: 'bp_fin', title: '🛟 Prout Suprême', desc: 'Terminer 1 parcours Bouée Prout 3D', target: 1, badge: '🛟 Prout Pro' },
   { id: 'pc_serve', title: '👨‍🍳 Coup de Feu', desc: 'Servir 25 plats dans Panique en Cuisine', target: 25, badge: '👨‍🍳 Chef Panique' },
@@ -2053,7 +2118,11 @@ const CHALLENGES = {
       this._extra.push({ id, title: String(d.title || id).slice(0, 40), desc: String(d.desc || '').slice(0, 80), target: Math.max(1, Math.min(9999, Math.round(+d.target || 1))), badge: String(d.badge || d.title || id).slice(0, 24), gameId: gameId || null });
     }
   },
-  getDefs() { return BASE_CHALLENGES.concat(this._extra); },
+  // (v1.8) CS:Source retiré : ses défis ne sont plus proposés (progression gardée dans le compte)
+  _gone(d) { return d.id === 'fg_goals' || d.id === 'fg_hoops' || (window.BILIBA_CS_RETIRED && /^cs_|^cs-source:/.test(d.id)); }, // (v1.8) Fall Guys supprimé
+  getDefs() { return BASE_CHALLENGES.concat(this._extra).filter(d => !this._gone(d)); },
+  // (v1.8) Un badge d'un défi retiré (CS:Source, Fall Guys) n'est plus affiché
+  visibleBadge(b) { b = String(b || '').slice(0, 24); if (!b) return ''; return BASE_CHALLENGES.concat(this._extra).some(d => this._gone(d) && d.badge === b) ? '' : b; },
   getState() {
     const st = { cs_hs: 0, fg_goals: 0, fg_hoops: 0, fg_crown: 0, tt_rec: 0, bp_fin: 0, pc_serve: 0, pc_star3: 0, pc_vs: 0, ...readJSONLS(CHALLENGE_KEY, {}) };
     // Progression déduite du compte et des sauvegardes locales (mêmes règles qu'avant)
@@ -2087,7 +2156,7 @@ const CHALLENGES = {
     return { value: st[id], target: def.target, unlocked: !!unlocked };
   },
   getActiveBadge() {
-    try { return String(localStorage.getItem(BADGE_KEY) || '').slice(0, 24); } catch (_) { return ''; }
+    try { return this.visibleBadge(localStorage.getItem(BADGE_KEY) || ''); } catch (_) { return ''; }
   },
   setActiveBadge(badge, silent = false) {
     const val = String(badge || '').slice(0, 24);
